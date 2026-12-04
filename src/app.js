@@ -9573,13 +9573,13 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-v301 { position: fixed; left: 0; right: 0; display: flex; justify-content: center; padding: 0 24px; font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif; }
       .ovl-v301.pos-bottom { bottom: 28px; }
       .ovl-v301.pos-top { top: 28px; }
-      .ovl-v301-card { display: flex; align-items: stretch; max-width: 100%; border-radius: 14px; overflow: hidden; background: rgba(14, 16, 22, .88); box-shadow: 0 8px 28px rgba(0,0,0,.45); color: #fff; transform: scale(var(--ovl-scale, 1)); transform-origin: center bottom; }
+      .ovl-v301-card { display: flex; align-items: stretch; flex: none; width: max-content; border-radius: 14px; overflow: hidden; background: rgba(14, 16, 22, .88); box-shadow: 0 8px 28px rgba(0,0,0,.45); color: #fff; transform: scale(var(--ovl-scale, 1)); transform-origin: center bottom; }
       .ovl-v301.pos-top .ovl-v301-card { transform-origin: center top; }
       .ovl-v301-head { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 20px; background: #d84d89; min-width: 150px; }
       .ovl-v301-head small { font-size: 15px; font-weight: 700; opacity: .9; white-space: nowrap; }
       .ovl-v301-head strong { font-size: 30px; font-weight: 900; line-height: 1.05; white-space: nowrap; }
       .ovl-v301-lanes { display: flex; }
-      .ovl-v301-lane { display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-left: 1px solid rgba(255,255,255,.12); min-width: 170px; }
+      .ovl-v301-lane { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-left: 1px solid rgba(255,255,255,.12); min-width: 170px; }
       .ovl-v301-no { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; font-size: 26px; font-weight: 900; color: #111; background: #eee9df; flex: none; }
       .ovl-v301-lane[data-lane="1"] .ovl-v301-no { background: #ff6b6b; }
       .ovl-v301-lane[data-lane="2"] .ovl-v301-no { background: #ffd43b; }
@@ -9710,6 +9710,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (payload) overlayLastPayloadV307 = payload;
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
         app.innerHTML = renderOverlayResultCardV307(overlayResultShowV307, options);
+        fitBroadcastOverlayV309(options);
         return;
       }
       const wrapStart = `<div class="ovl-v301 pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card">`;
@@ -9733,6 +9734,18 @@ function normalizePlayerForFinal(player, extra = {}) {
         ? `<div class="ovl-v301-head"><small>${escapeHtml(stageLabel)}</small><strong>${escapeHtml(target.isFinal && target.groups.length === 1 ? "FINAL" : group.name || "")}</strong></div>`
         : "";
       app.innerHTML = `${wrapStart}${head}<div class="ovl-v301-lanes">${lanes}</div>${wrapEnd}`;
+      fitBroadcastOverlayV309(options);
+    }
+
+    // v309: phone streaming apps give a web widget a small viewport, so shrink the bar to fit its width.
+    function fitBroadcastOverlayV309(options) {
+      const wrap = app.querySelector(".ovl-v301");
+      const card = wrap?.querySelector(".ovl-v301-card");
+      if (!wrap || !card) return;
+      const available = Math.max(100, window.innerWidth - 16);
+      const natural = card.scrollWidth || card.offsetWidth || 0;
+      const fit = natural ? Math.min(1, available / natural) : 1;
+      wrap.style.setProperty("--ovl-scale", String(Math.max(0.2, Math.min(options.scale, options.scale * fit))));
     }
 
     function stopBroadcastOverlayWatchV301() {
@@ -9751,6 +9764,12 @@ function normalizePlayerForFinal(player, extra = {}) {
         style.id = "overlay-style-v301";
         style.textContent = BROADCAST_OVERLAY_STYLE_V301;
         document.head.appendChild(style);
+      }
+      if (!window.__overlayResizeBoundV309) {
+        window.__overlayResizeBoundV309 = true;
+        window.addEventListener("resize", () => {
+          if ((getHashParams().get("view") || "") === "overlay") fitBroadcastOverlayV309(getBroadcastOverlayOptionsV301());
+        });
       }
       stopBroadcastOverlayWatchV301();
       overlayResultSeenV307 = null;
