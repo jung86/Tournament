@@ -6510,6 +6510,8 @@ function parseBooleanCell(value, defaultValue = false) {
         if (db) await db.ref(`${USER_PROFILE_PATH}/${user.uid}`).set(profile);
         currentAuthUser = user;
         currentUserProfile = profile;
+        // The bootstrap super admin needs no approval: reload so auth init promotes the profile and opens the operator screen.
+        if (profileFromAdminEmail(user)) { location.reload(); return; }
         renderPendingPage();
       } catch (error) {
         alert(`계정 신청 실패: ${error.message || error}`);
