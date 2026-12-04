@@ -1858,6 +1858,11 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         round.finalist = null;
         round.stages = [generateStage(players, round.index, 1, plan[0])];
       }
+      // Starting the next round: the last heat of the previous round gets heat 1 off.
+      const previousRoundLastStage = state.qualifierRounds[roundIndex - 1]?.stages?.at(-1);
+      if (round.stages[0] && avoidBackToBackFirstHeatV308(round.stages[0], previousRoundLastStage) && round.stages[0].type !== "pointTieBreak") {
+        round.stages[0].groups.forEach((group, i) => { group.name = `${i + 1}조`; });
+      }
 
       state.finalRace = null;
       state.broadcast = { mode: "stage", roundIndex, stageIndex: 0 };
@@ -1905,10 +1910,30 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       return players.sort((a, b) => (order.get(String(a.id)) ?? -1) - (order.get(String(b.id)) ?? -1));
     }
 
+    // v308 rest rule: players who raced in the last heat that was just run must not race in heat 1 of the
+    // newly drawn stage. Only the order of heats changes; opponents and lanes from the draw stay as they are.
+    function avoidBackToBackFirstHeatV308(stage, previousStage) {
+      const groups = stage?.groups;
+      if (!Array.isArray(groups) || groups.length < 2) return false;
+      const lastGroup = (previousStage?.groups || [])
+        .filter(group => group && (group.slots || []).some(player => player && !player.isEmptyLane))
+        .at(-1);
+      if (!lastGroup) return false;
+      const restingIds = new Set(lastGroup.slots.filter(player => player && !player.isEmptyLane).map(player => String(player.id)));
+      const hasResting = group => (group?.slots || []).some(player => player && !player.isEmptyLane && restingIds.has(String(player.id)));
+      if (!hasResting(groups[0])) return false;
+      const index = groups.findIndex(group => !hasResting(group));
+      if (index <= 0) return false;
+      const [moved] = groups.splice(index, 1);
+      groups.unshift(moved);
+      return true;
+    }
+
     function scheduleDrawnStage(stage, ...sourceStages) {
       if (stage.groups.length < 2) return;
       const priority = sourceStages.filter(Boolean).flatMap(stageAdvancementOrder);
       stage.groups = scheduleGroupsByAdvancement(stage.groups, priority);
+      avoidBackToBackFirstHeatV308(stage, sourceStages.filter(Boolean).at(-1));
       if (stage.type !== "pointTieBreak") stage.groups.forEach((group, i) => { group.name = `${i + 1}조`; });
     }
 

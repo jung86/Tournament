@@ -345,6 +345,7 @@ async function runViewport(browser, viewport) {
     // Compare the actual draw to the published stage, including every opponent and lane.
     const advanceAndCheckDraw = (roundIndex, priority) => {
       let originalGroups;
+      const previousStage = lastStage(roundIndex);
       const draw = generateStage;
       try {
         generateStage = (...args) => {
@@ -358,6 +359,14 @@ async function runViewport(browser, viewport) {
       const earliest = group => Math.min(priority.length, ...actualSlots(group)
         .map(p => priority.indexOf(p.id)).filter(i => i >= 0));
       const expected = originalGroups.sort((a,b) => earliest(a) - earliest(b));
+      // v308 rest rule: whoever raced the previous stage's last heat may not open the new stage.
+      const lastHeatIds = new Set(actualSlots([...previousStage.groups].filter(g => actualSlots(g).length).at(-1) || { slots: [] }).map(p => String(p.id)));
+      const rests = group => actualSlots(group).some(p => lastHeatIds.has(String(p.id)));
+      if (expected.length > 1 && rests(expected[0])) {
+        const free = expected.findIndex(group => !rests(group));
+        if (free > 0) expected.unshift(...expected.splice(free, 1));
+      }
+      assert(expected.length < 2 || !rests(lastStage(roundIndex).groups[0]) || expected.every(rests), "last-heat racers opened the next stage");
       const contents = groups => JSON.stringify(groups.map(g => [g.id, g.slots]));
       const result = lastStage(roundIndex);
       assert(contents(result.groups) === contents(expected), `${state.settings.matchMode} changed drawn opponents, lanes or advancement order`);
@@ -857,6 +866,13 @@ async function runViewport(browser, viewport) {
           const priorityIds = confirmationOrder.flatMap(g => g.advanceIds || []);
           const first = g => priorityIds.findIndex(id => g.slots.some(p => p.id === id));
           const expected = [...drawn].sort((a, b) => (first(a) < 0 ? Infinity : first(a)) - (first(b) < 0 ? Infinity : first(b)));
+          // v308 rest rule: the previous stage's last heat may not open the new stage.
+          const restIds = new Set(actualSlots([...stage.groups].filter(g => actualSlots(g).length).at(-1) || { slots: [] }).map(p => String(p.id)));
+          const rests = g => actualSlots(g).some(p => restIds.has(String(p.id)));
+          if (expected.length > 1 && rests(expected[0])) {
+            const free = expected.findIndex(g => !rests(g));
+            if (free > 0) expected.unshift(...expected.splice(free, 1));
+          }
           assert(JSON.stringify(scheduled.map(g => [g.id, g.slots])) === JSON.stringify(expected.map(g => [g.id, g.slots])),
             "GGP schedule must move whole drawn groups in advancement order");
           if (stage.type === "ggpQualifier") {

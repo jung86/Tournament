@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 307,
-    label: "BUILD v307 OVERLAY RESULT CARD",
-    title: "MINI4WD TOURNAMENT MAKER - v307 OVERLAY RESULT CARD",
+    version: 308,
+    label: "BUILD v308 REST AFTER LAST HEAT",
+    title: "MINI4WD TOURNAMENT MAKER - v308 REST AFTER LAST HEAT",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 307,
-      app: 307,
+      build: 308,
+      app: 308,
       css: 299,
       operatorMobileCss: 285,
       og: 51
