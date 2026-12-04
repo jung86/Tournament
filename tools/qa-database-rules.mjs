@@ -38,7 +38,7 @@ const UID_LEGACY = "qa-operator-legacy";
 const UID_DRAFT = "qa-operator-draft";
 const UID_PENDING = "qa-pending";
 const UID_BOOTSTRAP_ADMIN = "qa-bootstrap-admin";
-const BOOTSTRAP_ADMIN_EMAIL = "chaser.escane@gmail.com";
+const BOOTSTRAP_ADMIN_EMAIL = "kju8624@hanmail.net";
 const EMAILS = {
   [UID_A]: "operator-a@example.test",
   [UID_TAKEOVER]: "operator-takeover@example.test",

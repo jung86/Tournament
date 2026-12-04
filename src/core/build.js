@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 301,
-    label: "BUILD v301 BROADCAST OVERLAY",
-    title: "MINI4WD TOURNAMENT MAKER - v301 BROADCAST OVERLAY",
-    rulesChanged: false,
+    version: 302,
+    label: "BUILD v302 OWN ADMIN ACCOUNT",
+    title: "MINI4WD TOURNAMENT MAKER - v302 OWN ADMIN ACCOUNT",
+    rulesChanged: true,
     assets: Object.freeze({
       config: 156,
-      build: 301,
-      app: 301,
+      build: 302,
+      app: 302,
       css: 299,
       operatorMobileCss: 285,
       og: 51
