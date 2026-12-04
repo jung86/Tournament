@@ -6037,7 +6037,7 @@ function parseBooleanCell(value, defaultValue = false) {
       return ["true", "y", "yes", "1", "활성", "사용", "예"].includes(text);
     }
     /* v33 login, venue roster, dashboard */
-    const ADMIN_EMAILS = ["kju8624@hanmail.net"];
+    const ADMIN_EMAILS = ["j66348572@gmail.com"];
     const USER_PROFILE_PATH = "userProfiles";
     const RESULT_LOGS_PATH = "privateResultLogs";
     const PUBLIC_LIVE_PATH = "publicLive";

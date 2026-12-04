@@ -102,7 +102,7 @@ const firebaseStub = `
   const maliciousLiveId = "qa-live-');__qaXssMarker='live';('";
   const store = {
     userProfiles: {
-      "qa-admin": { uid: "qa-admin", email: "kju8624@hanmail.net", role: "admin", venueId: "all", venueName: "전체", approved: true, permissions: { operate: true, dashboard: true } },
+      "qa-admin": { uid: "qa-admin", email: "j66348572@gmail.com", role: "admin", venueId: "all", venueName: "전체", approved: true, permissions: { operate: true, dashboard: true } },
       "qa-athens": { uid: "qa-athens", email: "athens@example.com", role: "venue", venueId: "athens-world", venueName: "아테네월드", approved: true, permissions: { operate: true, dashboard: true } },
       "qa-pending": { uid: "qa-pending", email: "pending@example.com", role: "pending", venueId: "pending-track", venueName: "승인대기점", approved: false, permissions: { operate: false, dashboard: false } },
       "qa-suspended": { uid: "qa-suspended", email: "stopped@example.com", role: "suspended", venueId: "stopped-track", venueName: "중지점", approved: false, permissions: { operate: false, dashboard: false } }
@@ -190,7 +190,7 @@ const firebaseStub = `
     };
     return api;
   }
-  const fakeUser = { uid: "qa-admin", email: "kju8624@hanmail.net" };
+  const fakeUser = { uid: "qa-admin", email: "j66348572@gmail.com" };
   window.__qaFirebaseStore = store;
   window.__qaFirebaseRemovePaths = [];
   window.__qaRejectFirebaseRemovePaths = [];
