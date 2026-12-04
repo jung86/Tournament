@@ -9567,6 +9567,12 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-v301-lane.is-empty { opacity: .45; }
       .ovl-v301-lane.is-advanced .ovl-v301-name strong::after { content: " ✓"; color: #69db7c; }
       .ovl-v301-wait { padding: 16px 24px; font-size: 22px; font-weight: 800; }
+      .ovl-v307-head { background: #f0b429; color: #111; }
+      .ovl-v307-card .ovl-v301-lane { opacity: .6; }
+      .ovl-v307-card .ovl-v301-lane.ovl-v307-winner { opacity: 1; background: rgba(240,180,41,.18); }
+      .ovl-v307-win, .ovl-v307-pt { font-style: normal; font-size: 22px; font-weight: 900; padding: 4px 10px; border-radius: 8px; background: #f0b429; color: #111; white-space: nowrap; }
+      .ovl-v307-pt { background: #eee9df; }
+      .ovl-v307-card .ovl-v307-winner .ovl-v307-pt { background: #f0b429; }
     `;
 
     function getBroadcastOverlayOptionsV301() {
@@ -9580,7 +9586,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         position: params.get("pos") === "top" ? "top" : "bottom",
         scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : 1,
         showTitle: params.get("title") !== "0",
-        showTeam: params.get("team") !== "0"
+        showTeam: params.get("team") !== "0",
+        // Seconds to show a finished group's result card before moving on; result=0 turns it off.
+        resultSeconds: (() => { const v = Number(params.get("result")); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })()
       };
     }
 
@@ -9600,12 +9608,85 @@ function normalizePlayerForFinal(player, extra = {}) {
       return { target, group, laneCount };
     }
 
+    // v307 result card: when a group finishes, show its winners and heat points for a few seconds.
+    let overlayResultSeenV307 = null;
+    let overlayResultShowV307 = null;
+    let overlayResultTimerV307 = null;
+    let overlayLastPayloadV307 = null;
+
+    function overlayGroupFinishedV307(group, target) {
+      const active = (group?.slots || []).filter(slot => slot && !slot.isEmptyLane);
+      if (!active.length) return false;
+      if (target?.stageType === "points") {
+        const points = group.points || {};
+        return active.every(slot => points[slot.id] !== "" && points[slot.id] != null && Number.isFinite(Number(points[slot.id])));
+      }
+      return (group.advanceIds || []).length > 0;
+    }
+
+    function overlayResultKeyV307(target, group) {
+      return `${target?.title || ""}|${group?.id || group?.name || ""}`;
+    }
+
+    function updateOverlayResultV307(payload, options) {
+      const target = payload ? getBroadcastTarget(payload) : null;
+      const finished = (target?.groups || []).filter(group => overlayGroupFinishedV307(group, target));
+      const keys = finished.map(group => overlayResultKeyV307(target, group));
+      if (overlayResultSeenV307 === null) {
+        // First data after opening: don't replay results that were already final.
+        overlayResultSeenV307 = new Set(keys);
+        return;
+      }
+      const fresh = finished.filter(group => !overlayResultSeenV307.has(overlayResultKeyV307(target, group)));
+      keys.forEach(key => overlayResultSeenV307.add(key));
+      if (!fresh.length || !options.resultSeconds) return;
+      overlayResultShowV307 = { target, group: fresh[fresh.length - 1], until: Date.now() + options.resultSeconds * 1000 };
+      clearTimeout(overlayResultTimerV307);
+      overlayResultTimerV307 = setTimeout(() => {
+        overlayResultShowV307 = null;
+        renderBroadcastOverlayV301(overlayLastPayloadV307);
+      }, options.resultSeconds * 1000 + 50);
+    }
+
+    function renderOverlayResultCardV307(show, options) {
+      const { target, group } = show;
+      const isPoints = target.stageType === "points";
+      const points = group.points || {};
+      const advanced = new Set((group.advanceIds || []).map(String));
+      const isFinalBoard = target.isFinal && (target.groups || []).length === 1;
+      const players = (group.slots || []).filter(slot => slot && !slot.isEmptyLane).map(player => ({
+        player,
+        won: advanced.has(String(player.id)),
+        score: isPoints ? Number(points[player.id]) : null
+      }));
+      if (isPoints) {
+        // A points heat has no advancers; the top scorer of the heat is the winner.
+        const top = Math.max(...players.map(item => Number.isFinite(item.score) ? item.score : -Infinity));
+        players.forEach(item => { item.won = Number.isFinite(top) && item.score === top; });
+      }
+      players.sort((a, b) => (b.won - a.won) || ((b.score ?? 0) - (a.score ?? 0)) || (Number(a.player.lane) - Number(b.player.lane)));
+      const winLabel = isFinalBoard ? "우승" : "진출";
+      const cells = players.map(({ player, won, score }) => {
+        const sub = options.showTeam ? String(player.team || "").trim() : "";
+        const badge = isPoints ? `<em class="ovl-v307-pt">${escapeHtml(Number.isFinite(score) ? score : 0)}P</em>` : won ? `<em class="ovl-v307-win">${winLabel}</em>` : "";
+        return `<div class="ovl-v301-lane${won ? " ovl-v307-winner" : ""}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-v301-no">${escapeHtml(player.lane)}</span><div class="ovl-v301-name"><strong>${escapeHtml(player.name || "")}</strong>${sub ? `<span>${escapeHtml(sub)}</span>` : ""}</div>${badge}</div>`;
+      }).join("");
+      const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "");
+      const head = `<div class="ovl-v301-head ovl-v307-head"><small>${escapeHtml(stageLabel)}</small><strong>${escapeHtml(isFinalBoard ? "FINAL 결과" : `${group.name || ""} 결과`)}</strong></div>`;
+      return `<div class="ovl-v301 pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card ovl-v307-card">${head}<div class="ovl-v301-lanes">${cells}</div></div></div>`;
+    }
+
     function renderBroadcastOverlayV301(payload, message = "") {
       if ((getHashParams().get("view") || "") !== "overlay") return;
       // Inline !important beats page-level !important backgrounds, so OBS sees real transparency.
       document.documentElement.style.setProperty("background", "transparent", "important");
       document.body.style.setProperty("background", "transparent", "important");
       const options = getBroadcastOverlayOptionsV301();
+      if (payload) overlayLastPayloadV307 = payload;
+      if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
+        app.innerHTML = renderOverlayResultCardV307(overlayResultShowV307, options);
+        return;
+      }
       const wrapStart = `<div class="ovl-v301 pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card">`;
       const wrapEnd = `</div></div>`;
       const current = payload ? getBroadcastOverlayGroupV301(payload) : null;
@@ -9647,6 +9728,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         document.head.appendChild(style);
       }
       stopBroadcastOverlayWatchV301();
+      overlayResultSeenV307 = null;
+      overlayResultShowV307 = null;
+      clearTimeout(overlayResultTimerV307);
       renderBroadcastOverlayV301(null, "라이브 연결중");
       const db = initFirebase();
       if (!db) {
@@ -9662,7 +9746,11 @@ function normalizePlayerForFinal(player, extra = {}) {
       };
       if (options.tournamentId) {
         broadcastOverlayRefV301 = db.ref(`${PUBLIC_LIVE_PATH}/${options.tournamentId}`);
-        broadcastOverlayHandlerV301 = snapshot => renderBroadcastOverlayV301(normalize(snapshot.val()), "송출 데이터가 아직 없습니다");
+        broadcastOverlayHandlerV301 = snapshot => {
+          const payload = normalize(snapshot.val());
+          updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
+          renderBroadcastOverlayV301(payload, "송출 데이터가 아직 없습니다");
+        };
       } else {
         broadcastOverlayRefV301 = db.ref(PUBLIC_LIVE_PATH).orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT);
         broadcastOverlayHandlerV301 = snapshot => {
@@ -9671,8 +9759,11 @@ function normalizePlayerForFinal(player, extra = {}) {
             ? Object.fromEntries(Object.entries(all).filter(([, item]) => normalizeKey(item?.venueId || item?.state?.tournament?.venueId || "") === options.venueId))
             : all;
           const latest = findLatestPublicLiveEntryV267(scoped);
+          if ((latest?.id || "") !== broadcastOverlayLastIdV301) overlayResultSeenV307 = null;
           broadcastOverlayLastIdV301 = latest?.id || "";
-          renderBroadcastOverlayV301(latest ? normalize(latest.item) : null, options.venueId ? "이 경기장에서 진행 중인 LIVE가 없습니다" : "진행 중인 LIVE가 없습니다");
+          const payload = latest ? normalize(latest.item) : null;
+          updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
+          renderBroadcastOverlayV301(payload, options.venueId ? "이 경기장에서 진행 중인 LIVE가 없습니다" : "진행 중인 LIVE가 없습니다");
         };
       }
       broadcastOverlayRefV301.on("value", broadcastOverlayHandlerV301, error => {
