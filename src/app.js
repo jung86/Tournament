@@ -79,6 +79,7 @@
           laneCount,
           matchMode: "basic",
           avoidance: "none",
+          rematchAvoidance: "medium",
           forcedGroupCount: "",
           excludeFinalists: true,
           sameLanePrevention: false,
@@ -299,17 +300,88 @@ function shuffle(array) {
     }
 
     function getAttemptCount() {
-      const level = state.settings.avoidance;
-      if (level === "none") return 1;
-      if (level === "low") return 120;
-      if (level === "medium") return 500;
-      return 1500;
+      const attemptsByLevel = { none: 1, low: 120, medium: 500, high: 1500 };
+      const teamAttempts = attemptsByLevel[state.settings.avoidance] ?? 1500;
+      const rematchAttempts = rematchOpponentHistoryV300 && rematchOpponentHistoryV300.size ? (attemptsByLevel[getRematchAvoidanceLevelV300()] ?? 1) : 1;
+      return Math.max(teamAttempts, rematchAttempts);
+    }
+
+    // Opponents already met earlier in this tournament, keyed by a sorted player-id pair.
+    let rematchOpponentHistoryV300 = null;
+
+    function getRematchAvoidanceLevelV300() {
+      const level = state.settings?.rematchAvoidance;
+      return ["none", "low", "medium", "high"].includes(level) ? level : "medium";
+    }
+
+    function rematchPairKeyV300(a, b) {
+      const x = String(a);
+      const y = String(b);
+      return x < y ? `${x}|${y}` : `${y}|${x}`;
+    }
+
+    function collectOpponentHistoryV300() {
+      const history = new Map();
+      function addGroup(group) {
+        const ids = [...new Set((group?.slots || [])
+          .filter(slot => slot && slot.id && !slot.isEmptyLane)
+          .map(slot => String(slot.id)))];
+        for (let i = 0; i < ids.length; i += 1) {
+          for (let j = i + 1; j < ids.length; j += 1) {
+            const key = rematchPairKeyV300(ids[i], ids[j]);
+            history.set(key, (history.get(key) || 0) + 1);
+          }
+        }
+      }
+      (state.qualifierRounds || []).forEach(round => {
+        (round?.stages || []).forEach(stage => (stage?.groups || []).forEach(addGroup));
+      });
+      const finalGroups = Array.isArray(state.finalRace?.groups)
+        ? state.finalRace.groups
+        : [state.finalRace?.group].filter(Boolean);
+      finalGroups.forEach(addGroup);
+      return history;
+    }
+
+    function rematchScoreV300(groups) {
+      const history = rematchOpponentHistoryV300;
+      const level = getRematchAvoidanceLevelV300();
+      if (!history || !history.size || level === "none") return 0;
+      const weight = level === "high" ? 400 : level === "medium" ? 150 : 60;
+      let score = 0;
+      groups.forEach(group => {
+        const ids = group.filter(p => p && p.id && !p.isEmptyLane).map(p => String(p.id));
+        for (let i = 0; i < ids.length; i += 1) {
+          for (let j = i + 1; j < ids.length; j += 1) {
+            const met = history.get(rematchPairKeyV300(ids[i], ids[j])) || 0;
+            // Repeated meetings cost progressively more, so third meetings are avoided before second ones.
+            if (met) score += weight * met * met;
+          }
+        }
+      });
+      return score;
+    }
+
+    function countRematchPairsV300(groups) {
+      const history = rematchOpponentHistoryV300;
+      if (!history || !history.size) return 0;
+      let count = 0;
+      groups.forEach(group => {
+        const ids = group.filter(p => p && p.id && !p.isEmptyLane).map(p => String(p.id));
+        for (let i = 0; i < ids.length; i += 1) {
+          for (let j = i + 1; j < ids.length; j += 1) {
+            if (history.has(rematchPairKeyV300(ids[i], ids[j]))) count += 1;
+          }
+        }
+      });
+      return count;
     }
 
     function scoreGroups(groups) {
-      if (state.settings.avoidance === "none") return 0;
+      const rematchScore = rematchScoreV300(groups);
+      if (state.settings.avoidance === "none") return rematchScore;
 
-      let score = 0;
+      let score = rematchScore;
       groups.forEach(group => {
         const teamCount = new Map();
         group.forEach(p => {
@@ -508,17 +580,25 @@ function shuffle(array) {
 
     function generateStage(players, qualifierIndex, stageIndex, stageName, fixedGroupCount = null) {
       const laneCount = state.settings.laneCount;
-      const tries = players.length <= laneCount ? 1 : getAttemptCount();
+      rematchOpponentHistoryV300 = getRematchAvoidanceLevelV300() === "none" ? null : collectOpponentHistoryV300();
       let best = null;
       let bestScore = Infinity;
-
-      for (let i = 0; i < tries; i += 1) {
-        const candidate = buildCandidateGroups(players, stageName, stageIndex, fixedGroupCount);
-        const score = scoreGroups(candidate);
-        if (score < bestScore) {
-          best = candidate;
-          bestScore = score;
+      let tries = 1;
+      let rematchPairs = 0;
+      try {
+        tries = players.length <= laneCount ? 1 : getAttemptCount();
+        for (let i = 0; i < tries; i += 1) {
+          const candidate = buildCandidateGroups(players, stageName, stageIndex, fixedGroupCount);
+          const score = scoreGroups(candidate);
+          if (score < bestScore) {
+            best = candidate;
+            bestScore = score;
+          }
+          if (bestScore === 0) break;
         }
+        rematchPairs = countRematchPairsV300(best);
+      } finally {
+        rematchOpponentHistoryV300 = null;
       }
 
       return {
@@ -536,6 +616,7 @@ function shuffle(array) {
           attempts: tries,
           score: bestScore,
           sameTeam: sameTeamGroupCount(best),
+          rematchPairs,
           groupSize: getNextGroupSize()
         }
       };
@@ -608,6 +689,7 @@ function shuffle(array) {
       if (!state.settings.matchMode) state.settings.matchMode = "basic";
       if (state.settings.matchMode === "points") state.settings.matchMode = "points3";
       if (state.settings.sameLanePrevention === undefined) state.settings.sameLanePrevention = true;
+      if (!["none", "low", "medium", "high"].includes(state.settings.rematchAvoidance)) state.settings.rematchAvoidance = "medium";
       if (!state.tournament) {
         state.tournament = { name: "", venue: "", raceClass: "오픈", status: "draft", startedAtISO: "", startedAtDisplay: "", endedAtISO: "", endedAtDisplay: "" };
       }
@@ -3160,6 +3242,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <div class="btnrow"><button class="${state.settings.laneCount === 3 ? "active" : ""}" ${isGgpMode() ? "disabled" : ""} onclick="setLaneCount(3)">3레인</button><button class="${state.settings.laneCount === 5 ? "active" : ""}" onclick="setLaneCount(5)">5레인</button></div>
             <label>같은 팀 회피</label>
             <div class="btnrow four">${["none", "low", "medium", "high"].map(level => `<button class="${state.settings.avoidance === level ? "active" : ""}" onclick="setSetting('avoidance', '${level}')">${avoidanceLabel(level)}</button>`).join("")}</div>
+            <label>재대결 회피</label>
+            <div class="btnrow four">${["none", "low", "medium", "high"].map(level => `<button class="${getRematchAvoidanceLevelV300() === level ? "active" : ""}" onclick="setSetting('rematchAvoidance', '${level}')">${avoidanceLabel(level)}</button>`).join("")}</div>
             <label>레인 중복 회피</label>
             <div class="btnrow"><button class="${!state.settings.sameLanePrevention ? "active" : ""}" onclick="setSetting('sameLanePrevention', false)">없음</button><button class="${state.settings.sameLanePrevention ? "active" : ""}" onclick="setSetting('sameLanePrevention', true)">적용</button></div>
             <div class="form-grid"><div><label>조 편성</label><input class="mini-input forced-group-count-input-v265" ${isGgpMode() ? "disabled" : ""} type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="자동" value="${escapeHtml(state.settings.forcedGroupCount)}" oninput="setForcedGroupCountDraft(this.value, this)" onchange="commitForcedGroupCountInput(this)" onblur="commitForcedGroupCountInput(this)" onkeydown="if(event.key==='Enter'){commitForcedGroupCountInput(this); this.blur();}" /></div><div><label>레인 수</label><input type="number" value="${state.settings.laneCount}" disabled /></div></div>
@@ -3187,6 +3271,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
               <div class="finalist-item"><b>대회명</b><br>${escapeHtml(state.tournament.name || "미입력")}</div>
               <div class="finalist-item"><b>경기장</b><br>${escapeHtml(state.tournament.venue || "미입력")}</div>
               <div class="finalist-item"><b>레인 중복 회피</b><br>${state.settings.sameLanePrevention ? "적용" : "없음"}</div>
+              <div class="finalist-item"><b>재대결 회피</b><br>${avoidanceLabel(getRematchAvoidanceLevelV300())}</div>
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
             </div>
           </section>
@@ -8596,6 +8681,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       }
       const plan = makeStagePlan(players.length, state.settings.laneCount);
       round.stagePlan = plan;
+      round.stages = [];
       round.stages = [generateStage(players, round.index, 1, plan[0])];
       return true;
     }

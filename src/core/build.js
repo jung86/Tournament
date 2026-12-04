@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 299,
-    label: "BUILD v299 LIVE HEAD-TO-HEAD RECORDS",
-    title: "MINI4WD TOURNAMENT MAKER - v299 LIVE HEAD-TO-HEAD RECORDS",
+    version: 300,
+    label: "BUILD v300 REMATCH AVOIDANCE",
+    title: "MINI4WD TOURNAMENT MAKER - v300 REMATCH AVOIDANCE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 156,
-      build: 299,
-      app: 299,
+      build: 300,
+      app: 300,
       css: 299,
       operatorMobileCss: 285,
       og: 51
