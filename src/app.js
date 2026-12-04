@@ -3255,7 +3255,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <div class="prep-form-v115">
               <div class="form-grid">
                 <div><label>대회명 <span class="prep-required-v115">필수</span></label><input class="mini-input" required placeholder="예: OPEN CLASS 1차전" value="${escapeHtml(state.tournament.name || "")}" oninput="setTournamentField('name', this.value)" onblur="renderOperator()" /></div>
-                <div><label>경기장 <span class="prep-required-v115">필수</span></label><input class="mini-input" required placeholder="예: ATHENS" value="${escapeHtml(state.tournament.venue || currentVenueName() || "")}" ${isVenueUser() ? "disabled" : ""} oninput="setTournamentField('venue', this.value)" onblur="renderOperator()" /></div>
+                <div><label>경기장 <span class="prep-required-v115">필수</span></label><input class="mini-input" required placeholder="예: ATHENS" list="knownVenuesV310" value="${escapeHtml(state.tournament.venue || currentVenueName() || "")}" ${isVenueUser() ? "disabled" : ""} oninput="setTournamentField('venue', this.value)" onblur="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />${isVenueUser() ? "" : renderVenueDatalistV310()}</div>
               </div>
               <div><label>클래스</label><select class="mini-input" value="${escapeHtml(state.tournament.raceClass || "오픈")}" onchange="setTournamentField('raceClass', this.value)">${CLASS_OPTIONS.map(item => `<option value="${item}" ${normalizeRaceClassName(state.tournament.raceClass) === item ? "selected" : ""}>${item}</option>`).join("")}</select></div>
             </div>
@@ -3555,6 +3555,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const rank = /^(?:GGP|9강|순위결정)\s*(\d+)위/.exec(result);
       if (rank) return Number(rank[1]);
       if (result === "진출" || isCountableWinResultV192(result)) return 0;
+      if (result === "준우승") return 2;
+      if (result === "3위") return 3;
       return ["탈락", "결승참가"].includes(result) ? Infinity : null;
     }
 
@@ -6522,16 +6524,105 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
 
+    /* v310: venue names are picked from (or snapped to) the venues that already exist, so
+       "GEEKS 레이싱" and "geeks레이싱" no longer split records or overlay links into two venues. */
+    let knownVenuesCacheV310 = null;
+    let knownVenuesLoadingV310 = null;
+
+    function cleanVenueNameV310(name) {
+      return String(name || "").replace(/\s+/g, " ").trim();
+    }
+
+    function compactVenueKeyV310(name) {
+      return String(name || "").toLowerCase().replace(/[^a-z0-9가-힣]/g, "");
+    }
+
+    async function loadKnownVenuesV310(force = false) {
+      if (knownVenuesCacheV310 && !force) return knownVenuesCacheV310;
+      if (knownVenuesLoadingV310 && !force) return knownVenuesLoadingV310;
+      knownVenuesLoadingV310 = (async () => {
+        const db = initFirebase();
+        if (!db) return [];
+        const read = path => db.ref(path).get().then(snap => snap.val() || {}).catch(() => ({}));
+        const [venues, directory, profiles] = await Promise.all([
+          read(PUBLIC_VENUES_PATH),
+          read(PUBLIC_VENUE_DIRECTORY_PATH),
+          isAdminUser() ? read(USER_PROFILE_PATH) : Promise.resolve({})
+        ]);
+        const fromProfiles = Object.values(profiles || {})
+          .filter(profile => profile && profile.venueName && profile.venueName !== "전체" && profile.venueId && profile.venueId !== "all" && profile.role !== "pending")
+          .map(profile => ({ venueId: profile.venueId, venueName: profile.venueName }));
+        const list = [];
+        const seen = new Set();
+        [...normalizePublicVenues(venues), ...normalizePublicVenues(directory), ...fromProfiles].forEach(item => {
+          const venueName = cleanVenueNameV310(item.venueName || item.venueId);
+          const venueId = String(item.venueId || normalizeKey(venueName)).trim();
+          const key = compactVenueKeyV310(venueName);
+          if (!venueName || !venueId || venueId === "all" || !key || seen.has(key)) return;
+          seen.add(key);
+          list.push({ venueId, venueName });
+        });
+        list.sort((a, b) => a.venueName.localeCompare(b.venueName, "ko"));
+        knownVenuesCacheV310 = list;
+        return list;
+      })().finally(() => { knownVenuesLoadingV310 = null; });
+      return knownVenuesLoadingV310;
+    }
+
+    function findKnownVenueV310(name, list = knownVenuesCacheV310 || []) {
+      const key = compactVenueKeyV310(name);
+      if (!key) return null;
+      return (list || []).find(venue => compactVenueKeyV310(venue.venueName) === key || compactVenueKeyV310(venue.venueId) === key) || null;
+    }
+
+    // Ask for a venue: a number from the list, or a name. A name that matches an existing venue
+    // (ignoring spaces, case and punctuation) reuses that venue; a brand-new name needs confirmation.
+    async function chooseVenueV310(message, current = "") {
+      const list = await loadKnownVenuesV310(true).catch(() => []);
+      const lines = list.map((venue, index) => `${index + 1}. ${venue.venueName}`);
+      const text = lines.length
+        ? `${message}\n\n기존 경기장 번호를 입력하거나, 새 경기장 이름을 입력하세요.\n${lines.join("\n")}`
+        : `${message}\n\n(등록된 경기장이 아직 없습니다. 새 경기장 이름을 입력하세요.)`;
+      const answer = cleanVenueNameV310(prompt(text, current || ""));
+      if (!answer) return null;
+      if (/^\d+$/.test(answer) && list[Number(answer) - 1]) return { ...list[Number(answer) - 1] };
+      const known = findKnownVenueV310(answer, list);
+      if (known) return { ...known };
+      if (!confirm(`'${answer}'은(는) 등록된 경기장이 아닙니다. 새 경기장으로 만들까요?`)) return null;
+      return { venueName: answer, venueId: normalizeKey(answer) };
+    }
+
+    // Snap a free-typed venue (admin's tournament form) to the existing venue with the same compact name.
+    function snapTournamentVenueV310() {
+      if (isVenueUser() || !state?.tournament) return;
+      const typed = cleanVenueNameV310(state.tournament.venue);
+      const known = findKnownVenueV310(typed);
+      state.tournament.venue = known ? known.venueName : typed;
+    }
+
+    function renderVenueDatalistV310() {
+      if (!knownVenuesCacheV310) {
+        if (!isVenueUser() && !knownVenuesLoadingV310) loadKnownVenuesV310().then(list => {
+          const el = document.getElementById("knownVenuesV310");
+          if (el && !el.children.length) el.innerHTML = list.map(venue => `<option value="${escapeAttr(venue.venueName)}"></option>`).join("");
+        }).catch(() => {});
+        return `<datalist id="knownVenuesV310"></datalist>`;
+      }
+      return `<datalist id="knownVenuesV310">${knownVenuesCacheV310.map(venue => `<option value="${escapeAttr(venue.venueName)}"></option>`).join("")}</datalist>`;
+    }
+
     async function requestVenueAccount() {
       const email = document.getElementById("loginEmail")?.value.trim();
       const password = document.getElementById("loginPassword")?.value;
-      const venueName = prompt("신청할 경기장명을 입력하세요.");
-      if (!email || !password || !venueName) return alert("이메일, 비밀번호, 경기장명이 필요합니다.");
+      if (!email || !password) return alert("이메일과 비밀번호를 먼저 입력하세요.");
+      const venueChoice = await chooseVenueV310("신청할 경기장을 고르세요.");
+      if (!venueChoice) return;
+      const { venueName, venueId: chosenVenueId } = venueChoice;
       try {
         await initAuthState();
         const credential = await firebaseAuth.createUserWithEmailAndPassword(email, password);
         const user = credential.user;
-        const profile = { uid: user.uid, email, role: "pending", venueId: normalizeKey(venueName), venueName, approved: false, requestedAt: new Date().toISOString() };
+        const profile = { uid: user.uid, email, role: "pending", venueId: chosenVenueId, venueName, approved: false, requestedAt: new Date().toISOString() };
         const db = initFirebase();
         if (db) await db.ref(`${USER_PROFILE_PATH}/${user.uid}`).set(profile);
         currentAuthUser = user;
@@ -6766,10 +6857,10 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!isAdminUser()) return;
       const { db, profile } = await fetchUserProfileForAdmin(uid);
       let venueName = profile.venueName && profile.venueName !== '전체' ? profile.venueName : '';
-      venueName = prompt('운영 권한을 부여할 경기장명', venueName || '') || '';
-      if (!venueName) return;
+      const venue = await chooseVenueV310('운영 권한을 부여할 경기장', venueName);
+      if (!venue) return;
       const permissions = { ...(profile.permissions || {}), operate: true, dashboard: profile.permissions?.dashboard !== false };
-      await db.ref(`${USER_PROFILE_PATH}/${uid}`).update({ role: 'venue', approved: true, venueName, venueId: normalizeKey(venueName), permissions, approvedAt: new Date().toISOString() });
+      await db.ref(`${USER_PROFILE_PATH}/${uid}`).update({ role: 'venue', approved: true, venueName: venue.venueName, venueId: venue.venueId, permissions, approvedAt: new Date().toISOString() });
       renderAdminPage();
     }
 
@@ -6787,12 +6878,12 @@ function parseBooleanCell(value, defaultValue = false) {
       const permissions = { ...(profile.permissions || {}), dashboard: Boolean(enabled), operate: profile.permissions?.operate !== false };
       const updates = { permissions };
       if (!profile.role || profile.role === 'pending') {
-        let venueName = profile.venueName || prompt('대시보드 권한을 줄 경기장명', '') || '';
-        if (!venueName) return;
+        const venue = await chooseVenueV310('대시보드 권한을 줄 경기장', profile.venueName || '');
+        if (!venue) return;
         updates.role = 'venue';
         updates.approved = true;
-        updates.venueName = venueName;
-        updates.venueId = normalizeKey(venueName);
+        updates.venueName = venue.venueName;
+        updates.venueId = venue.venueId;
       }
       await db.ref(`${USER_PROFILE_PATH}/${uid}`).update(updates);
       renderAdminPage();
@@ -6810,9 +6901,9 @@ function parseBooleanCell(value, defaultValue = false) {
       if (uid === currentAuthUser?.uid) return alert('현재 로그인한 본인 계정의 관리자 권한은 여기서 해제할 수 없습니다.');
       const { db, profile } = await fetchUserProfileForAdmin(uid);
       let venueName = profile.venueName && profile.venueName !== '전체' ? profile.venueName : '';
-      venueName = prompt('관리자 해제 후 부여할 경기장명', venueName || '') || '';
-      if (!venueName) return;
-      await db.ref(`${USER_PROFILE_PATH}/${uid}`).update({ role: 'venue', approved: true, venueName, venueId: normalizeKey(venueName), permissions: { operate: true, dashboard: true } });
+      const venue = await chooseVenueV310('관리자 해제 후 부여할 경기장', venueName);
+      if (!venue) return;
+      await db.ref(`${USER_PROFILE_PATH}/${uid}`).update({ role: 'venue', approved: true, venueName: venue.venueName, venueId: venue.venueId, permissions: { operate: true, dashboard: true } });
       renderAdminPage();
     }
 
@@ -6826,9 +6917,10 @@ function parseBooleanCell(value, defaultValue = false) {
     async function unsuspendUser(uid) {
       if (!isAdminUser()) return;
       const { db, profile } = await fetchUserProfileForAdmin(uid);
-      const venueName = profile.venueName && profile.venueName !== '전체' ? profile.venueName : (prompt('중지 해제 후 지정할 경기장명', '') || '');
-      if (!venueName) return;
-      await db.ref(`${USER_PROFILE_PATH}/${uid}`).update({ role: 'venue', approved: true, venueName, venueId: normalizeKey(venueName), permissions: { operate: false, dashboard: false } });
+      const hasVenue = profile.venueName && profile.venueName !== '전체' && profile.venueId && profile.venueId !== 'all';
+      const venue = hasVenue ? { venueName: profile.venueName, venueId: profile.venueId } : await chooseVenueV310('중지 해제 후 지정할 경기장', '');
+      if (!venue) return;
+      await db.ref(`${USER_PROFILE_PATH}/${uid}`).update({ role: 'venue', approved: true, venueName: venue.venueName, venueId: venue.venueId, permissions: { operate: false, dashboard: false } });
       renderAdminPage();
     }
 
@@ -7347,6 +7439,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function validateTournamentMetaRequired() {
       ensureStateDefaults();
       if (isVenueUser()) state.tournament.venue = currentVenueName();
+      else snapTournamentVenueV310();
       if (!state.tournament.name.trim()) { showError("대회명을 입력해야 시작할 수 있습니다."); alert("대회명을 입력하세요."); return false; }
       if (!state.tournament.venue.trim()) { showError("경기장을 입력해야 시작할 수 있습니다."); alert("경기장을 입력하세요."); return false; }
       state.tournament.raceClass = normalizeRaceClassName(state.tournament.raceClass);
@@ -8081,7 +8174,7 @@ function exportTournamentCsv() {
         if (wonHeat) item.wins += 1;
         if (row.결과 === "탈락") item.losses += 1;
         if (row.결과 === "최종우승") item.championships += 1;
-        if (["최종결승진출", "결승진출", "결승참가", "최종우승"].includes(row.결과)) item.finals += 1;
+        if (["최종결승진출", "결승진출", "결승참가", "최종우승", "준우승", "3위"].includes(row.결과)) item.finals += 1;
         player.set(key, item);
         const laneStat = lane.get(laneNo) || { lane: laneNo, matches: 0, wins: 0 };
         laneStat.matches += 1;
@@ -9000,10 +9093,50 @@ function normalizePlayerForFinal(player, extra = {}) {
       group.advanceIds = wasSelected
         ? ids.filter(id => !samePlayerIdV280(id, player.id))
         : [...ids, player.id];
+      if (!wasSelected) clearFinalPlaceForPlayerV310(group, player.id);
       logTournamentAction("최종 진출/우승 선택", player.name || playerId);
       renderOperator();
       syncOperatorLiveStateV269("toggleFinalWinner");
       scheduleSettledLiveSyncV272("toggleFinalWinner");
+    }
+
+    /* v310: the final records 2nd and 3rd place (group.placeIds = { "2": id, "3": id }), so season points can
+       tell 준우승 and 3위 apart from the rest of the finalists. */
+    function getFinalPlaceV310(group, playerId) {
+      const places = group?.placeIds || {};
+      if (places["2"] != null && samePlayerIdV280(places["2"], playerId)) return "준우승";
+      if (places["3"] != null && samePlayerIdV280(places["3"], playerId)) return "3위";
+      return "";
+    }
+
+    function clearFinalPlaceForPlayerV310(group, playerId) {
+      if (!group?.placeIds) return;
+      ["2", "3"].forEach(place => {
+        if (group.placeIds[place] != null && samePlayerIdV280(group.placeIds[place], playerId)) delete group.placeIds[place];
+      });
+      if (!Object.keys(group.placeIds).length) delete group.placeIds;
+    }
+
+    function finalPlacesEnabledV310(finalRaceType = state.finalRace?.type) {
+      return !["crowSemi", "ggpSemiFinal"].includes(finalRaceType);
+    }
+
+    function setFinalPlaceV310(groupId, playerId, place) {
+      if (!canModifyTournamentAction("결승 순위 선택") || !state.finalRace || !finalPlacesEnabledV310()) return;
+      const key = String(place);
+      if (!["2", "3"].includes(key)) return;
+      const group = getFinalGroups().find(item => String(item.id) === String(groupId));
+      const player = group?.slots.find(item => samePlayerIdV280(item.id, playerId));
+      if (!group || !player || player.isEmptyLane) return;
+      if ((group.advanceIds || []).some(id => samePlayerIdV280(id, player.id))) return showError("우승자로 선택된 선수입니다. 우승 선택을 먼저 해제하세요.");
+      captureOperatorUndoSnapshotV266("결승 순위 선택");
+      const already = group.placeIds?.[key] != null && samePlayerIdV280(group.placeIds[key], player.id);
+      clearFinalPlaceForPlayerV310(group, player.id);
+      if (!already) group.placeIds = { ...(group.placeIds || {}), [key]: player.id };
+      logTournamentAction(already ? "결승 순위 해제" : `결승 ${key}위 선택`, player.name || playerId);
+      renderOperator();
+      syncOperatorLiveStateV269("setFinalPlace");
+      scheduleSettledLiveSyncV272("setFinalPlace");
     }
 
     function forceFinalLane(groupId, playerId, lane) {
@@ -9045,18 +9178,37 @@ function normalizePlayerForFinal(player, extra = {}) {
           `;
         }
         const selected = (group.advanceIds || []).some(id => samePlayerIdV280(id, player.id));
+        const place = !selected && finalPlacesEnabledV310(finalRaceType) ? getFinalPlaceV310(group, player.id) : "";
+        const placeButtons = !selected && finalPlacesEnabledV310(finalRaceType)
+          ? ["2", "3"].map(key => {
+            const on = place === (key === "2" ? "준우승" : "3위");
+            return `<button class="${on ? "primary" : "ghost"} final-place-btn-v310" aria-pressed="${on}" onclick="setFinalPlaceV310('${escapeAttr(group.id)}','${escapeAttr(player.id)}',${key})">${on ? `${key}위 해제` : `${key}위`}</button>`;
+          }).join("")
+          : "";
         return `
           <div class="slot ${selected ? "selected" : ""}">
             <div class="slot-inner final-slot-actions">
               ${renderPlayerCardMain(player, group)}
               <div class="final-card-actions">
                 <button class="${selected ? "primary" : "ghost"}" onclick="toggleFinalWinner('${escapeAttr(player.id)}','${escapeAttr(group.id)}')">${selected ? "선택 해제" : ["crowSemi", "ggpSemiFinal"].includes(finalRaceType) ? "결승 진출" : "우승 선택"}</button>
+                ${placeButtons}
                 ${isGgpMode() && finalRaceType === "ggpSemiFinal" ? "" : renderFinalLaneTools(group, player)}
               </div>
             </div>
           </div>
         `;
       }).join("")}${isGgpMode() ? renderGgpGroupResult(group, -1, 0) : ""}</article>`;
+    }
+
+    function renderFinalPlacesSummaryV310(groups) {
+      const names = { "2": [], "3": [] };
+      (groups || []).forEach(group => ["2", "3"].forEach(key => {
+        const id = group?.placeIds?.[key];
+        const player = id == null ? null : (group.slots || []).find(item => samePlayerIdV280(item.id, id));
+        if (player) names[key].push(player.name);
+      }));
+      const parts = ["2", "3"].filter(key => names[key].length).map(key => `${key}위 ${names[key].map(escapeHtml).join(", ")}`);
+      return parts.length ? `<em class="final-places-v310" style="display:block;margin-top:6px;font-style:normal;">${parts.join(" · ")}</em>` : "";
     }
 
     function renderFinalRace() {
@@ -9070,7 +9222,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const finishAction = !isCrowSemi && state.tournament.status === "running" && isTournamentFinalResultReady()
         ? `<div class="final-complete-actions-v142"><div class="final-complete-copy-v142"><strong>최종 결승 종료</strong><span>결과를 저장하고 새 대회 준비 상태로 전환합니다.</span></div><button class="primary" onclick="finishTournament()">대회 종료</button></div>`
         : "";
-      return `<section class="final-box"><div class="round-head" style="margin-bottom:12px;"><h2>${escapeHtml(state.finalRace.name || "최종 결승")} ${isBroadcast ? `<span class="round-badge live-badge">● TV 송출중</span>` : ""}</h2><div>${isCrowSemi ? `<button class="primary" onclick="${isGgpMode() ? "createGgpFinalFromSemi()" : "createCrowFinalFromSemi()"}">결승 생성</button>` : ""}</div></div><div class="groups" style="grid-template-columns:${groups.length > 1 ? "repeat(3,minmax(0,1fr))" : "1fr"};">${groups.map(group => renderFinalGroup(group, state.finalRace.type)).join("")}</div>${isGgpMode() && state.finalRace.type === "ggpFinal" && isTournamentFinalResultReady() && !winners.length ? `<p class="hint">최종 결승 진출자 또는 완주자가 없어 우승자 없이 종료합니다.</p>` : ""}${winners.length ? `<div class="champion"><small>${isCrowSemi ? "SEMI RESULT" : "FINAL RESULT"}</small><strong>${winners.map(p => escapeHtml(p.name)).join(", ")}</strong><span>${isCrowSemi ? "결승 진출자" : winners.length > 1 ? "공동 최종 선정" : "최종 우승자"}</span></div>` : ""}${finishAction}</section>`;
+      return `<section class="final-box"><div class="round-head" style="margin-bottom:12px;"><h2>${escapeHtml(state.finalRace.name || "최종 결승")} ${isBroadcast ? `<span class="round-badge live-badge">● TV 송출중</span>` : ""}</h2><div>${isCrowSemi ? `<button class="primary" onclick="${isGgpMode() ? "createGgpFinalFromSemi()" : "createCrowFinalFromSemi()"}">결승 생성</button>` : ""}</div></div><div class="groups" style="grid-template-columns:${groups.length > 1 ? "repeat(3,minmax(0,1fr))" : "1fr"};">${groups.map(group => renderFinalGroup(group, state.finalRace.type)).join("")}</div>${isGgpMode() && state.finalRace.type === "ggpFinal" && isTournamentFinalResultReady() && !winners.length ? `<p class="hint">최종 결승 진출자 또는 완주자가 없어 우승자 없이 종료합니다.</p>` : ""}${winners.length ? `<div class="champion"><small>${isCrowSemi ? "SEMI RESULT" : "FINAL RESULT"}</small><strong>${winners.map(p => escapeHtml(p.name)).join(", ")}</strong><span>${isCrowSemi ? "결승 진출자" : winners.length > 1 ? "공동 최종 선정" : "최종 우승자"}</span>${isCrowSemi ? "" : renderFinalPlacesSummaryV310(groups)}</div>` : ""}${!isCrowSemi && !winners.length ? `<p class="hint">우승자는 "우승 선택", 2위·3위는 각 선수의 "2위"/"3위" 버튼으로 기록합니다. 시즌 포인트에 반영됩니다.</p>` : ""}${finishAction}</section>`;
     }
 
     function getBroadcastTarget(payload) {
@@ -9391,7 +9543,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const isGgpSemi = state.finalRace.type === "ggpSemiFinal" || (savedSemi && state.finalRace.type === "ggpFinal");
         const isCrowSemi = state.finalRace.type === "crowSemi" || (savedSemi && state.finalRace.type === "crowFinal");
         const finalType = isGgpSemi ? "GGP최종준결" : isCrowSemi ? "9강준결" : "FINAL";
-        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: isGgpSemi ? "GGP 최종 준결승" : isCrowSemi ? "9강 최종 준결" : state.finalRace.name || "최종 결승", 단계: finalType, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: "", 결과: player.isEmptyLane ? "빈 레인" : selected ? (isCrowSemi || isGgpSemi ? "결승진출" : "최종우승") : "결승참가", 비고: isGgpSemi ? "ggpSemiFinal" : isCrowSemi ? "crowSemi" : state.finalRace.type || "final" });
+        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: isGgpSemi ? "GGP 최종 준결승" : isCrowSemi ? "9강 최종 준결" : state.finalRace.name || "최종 결승", 단계: finalType, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: "", 결과: player.isEmptyLane ? "빈 레인" : selected ? (isCrowSemi || isGgpSemi ? "결승진출" : "최종우승") : (!isCrowSemi && !isGgpSemi && getFinalPlaceV310(group, player.id)) || "결승참가", 비고: isGgpSemi ? "ggpSemiFinal" : isCrowSemi ? "crowSemi" : state.finalRace.type || "final" });
       }));
       return rows;
     }
@@ -9800,7 +9952,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         broadcastOverlayHandlerV301 = snapshot => {
           const all = snapshot.val() || {};
           const scoped = options.venueId
-            ? Object.fromEntries(Object.entries(all).filter(([, item]) => normalizeKey(item?.venueId || item?.state?.tournament?.venueId || "") === options.venueId))
+            ? Object.fromEntries(Object.entries(all).filter(([, item]) => compactVenueKeyV310(item?.venueId || item?.state?.tournament?.venueId || "") === compactVenueKeyV310(options.venueId)))
             : all;
           const latest = findLatestPublicLiveEntryV267(scoped);
           if ((latest?.id || "") !== broadcastOverlayLastIdV301) overlayResultSeenV307 = null;
@@ -9825,7 +9977,7 @@ function normalizePlayerForFinal(player, extra = {}) {
     // v306 season points: public leaderboard computed from publicHistory (public-read, allowlisted rows).
     // Admins edit the points table and named seasons stored at seasonSettings.
     const SEASON_SETTINGS_PATH = "seasonSettings";
-    const SEASON_DEFAULT_POINTS_V306 = Object.freeze({ champion: 10, finalist: 5, participant: 1 });
+    const SEASON_DEFAULT_POINTS_V306 = Object.freeze({ champion: 10, runnerUp: 7, third: 5, finalist: 3, participant: 1 });
     const seasonViewV306 = { records: [], settings: null, season: "", venue: "전체", raceClass: "전체", isAdmin: false, loading: true, error: "" };
 
     function openSeasonPage() {
@@ -9833,7 +9985,9 @@ function normalizePlayerForFinal(player, extra = {}) {
     }
 
     function normalizeSeasonSettingsV306(raw) {
-      const points = raw?.points || {};
+      let points = raw?.points || {};
+      // v310: settings saved with the old 10/5/1 defaults (before 2nd/3rd existed) move to the new defaults.
+      if (!Object.prototype.hasOwnProperty.call(points, "runnerUp") && Number(points.champion) === 10 && Number(points.finalist) === 5 && Number(points.participant) === 1) points = {};
       const num = (value, fallback) => {
         const n = Number(value);
         return Number.isFinite(n) && n >= 0 && n <= 1000 ? Math.round(n * 10) / 10 : fallback;
@@ -9844,6 +9998,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       return {
         points: {
           champion: num(points.champion, SEASON_DEFAULT_POINTS_V306.champion),
+          runnerUp: num(points.runnerUp, SEASON_DEFAULT_POINTS_V306.runnerUp),
+          third: num(points.third, SEASON_DEFAULT_POINTS_V306.third),
           finalist: num(points.finalist, SEASON_DEFAULT_POINTS_V306.finalist),
           participant: num(points.participant, SEASON_DEFAULT_POINTS_V306.participant)
         },
@@ -9876,7 +10032,7 @@ function normalizePlayerForFinal(player, extra = {}) {
 
     function computeSeasonRankingV306(records, settings) {
       const points = settings?.points || SEASON_DEFAULT_POINTS_V306;
-      const tierRank = { participant: 1, finalist: 2, champion: 3 };
+      const tierRank = { participant: 1, finalist: 2, third: 3, runnerUp: 4, champion: 5 };
       const players = new Map();
       records.forEach(record => {
         const best = new Map();
@@ -9886,6 +10042,8 @@ function normalizePlayerForFinal(player, extra = {}) {
           if (!key) return;
           const result = String(row.결과 || "");
           const tier = result === "최종우승" ? "champion"
+            : result === "준우승" ? "runnerUp"
+            : result === "3위" ? "third"
             : ["결승참가", "최종결승진출", "결승진출"].includes(result) ? "finalist"
             : "participant";
           const current = best.get(key);
@@ -9947,7 +10105,9 @@ function normalizePlayerForFinal(player, extra = {}) {
           <p class="meta">대회 하나에서 받은 가장 좋은 결과 하나만 점수로 들어갑니다. 바꾸면 순위표가 바로 다시 계산됩니다.</p>
           <div class="form-grid">
             <div><label for="seasonPtChampion">우승</label><input id="seasonPtChampion" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.champion)}" /></div>
-            <div><label for="seasonPtFinalist">결승 진출</label><input id="seasonPtFinalist" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.finalist)}" /></div>
+            <div><label for="seasonPtRunnerUp">2위 (준우승)</label><input id="seasonPtRunnerUp" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.runnerUp)}" /></div>
+            <div><label for="seasonPtThird">3위</label><input id="seasonPtThird" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.third)}" /></div>
+            <div><label for="seasonPtFinalist">결승 진출 (4위 이하)</label><input id="seasonPtFinalist" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.finalist)}" /></div>
             <div><label for="seasonPtParticipant">참가</label><input id="seasonPtParticipant" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.participant)}" /></div>
           </div>
           <h4 style="margin-top:14px;">직접 만든 시즌</h4>
@@ -9960,7 +10120,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           <div class="btnrow" style="margin-top:10px;"><button type="button" class="primary" onclick="saveSeasonSettingsV306()">설정 저장</button><button type="button" class="ghost" onclick="addSeasonV306()">시즌 추가</button></div>
         </section>` : "";
       app.innerHTML = `<div class="db-page dashboard-page-v132 app-shell-v212 dashboard-shell-v212">
-        ${renderUnifiedPageHeaderV173({ className: "dashboard-titlebar-v132", kicker: "SEASON", title: "시즌 랭킹", description: `대회 결과로 쌓이는 시즌 포인트입니다. 우승 ${p.champion}점 · 결승 진출 ${p.finalist}점 · 참가 ${p.participant}점`, stats: [{ label: "대회", value: `${filtered.length}건` }, { label: "선수", value: `${ranking.length}명` }] })}
+        ${renderUnifiedPageHeaderV173({ className: "dashboard-titlebar-v132", kicker: "SEASON", title: "시즌 랭킹", description: `대회 결과로 쌓이는 시즌 포인트입니다. 우승 ${p.champion}점 · 2위 ${p.runnerUp}점 · 3위 ${p.third}점 · 결승 진출 ${p.finalist}점 · 참가 ${p.participant}점`, stats: [{ label: "대회", value: `${filtered.length}건` }, { label: "선수", value: `${ranking.length}명` }] })}
         ${currentAuthUser ? accountBadge() : renderPageNav()}
         <section class="card ui-panel-v212 dashboard-filter-panel-v212"><div class="dashboard-filter">
           <div><label for="seasonSelect">시즌</label><select id="seasonSelect" class="mini-input" onchange="seasonViewV306.season=this.value; renderSeasonPageV306()">${options.map(item => `<option value="${escapeAttr(item.id)}" ${item.id === view.season ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></div>
@@ -9994,6 +10154,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         ...base,
         points: {
           champion: document.getElementById("seasonPtChampion")?.value,
+          runnerUp: document.getElementById("seasonPtRunnerUp")?.value,
+          third: document.getElementById("seasonPtThird")?.value,
           finalist: document.getElementById("seasonPtFinalist")?.value,
           participant: document.getElementById("seasonPtParticipant")?.value
         }
