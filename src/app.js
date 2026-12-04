@@ -3272,6 +3272,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
               <div class="finalist-item"><b>경기장</b><br>${escapeHtml(state.tournament.venue || "미입력")}</div>
               <div class="finalist-item"><b>레인 중복 회피</b><br>${state.settings.sameLanePrevention ? "적용" : "없음"}</div>
               <div class="finalist-item"><b>재대결 회피</b><br>${avoidanceLabel(getRematchAvoidanceLevelV300())}</div>
+              <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소" /></div>
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
             </div>
           </section>
@@ -6144,6 +6145,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const params = getHashParams();
         const view = params.get("view") || "";
         if (view === "tv-live" || view === "mobile-live" || view === "live") return true;
+        if (view === "overlay") return true;
         if (view === "live-list" || view === "live-lobby" || view === "lobby") return true;
         if ((view === "tv" || view === "mobile") && params.has("data")) return true;
       } catch (error) {
@@ -8341,6 +8343,13 @@ function flattenPrivateResultLogs(raw = {}) {
         }
         applyResponsiveUxModeV83();
         initFirebase();
+        if (view === "overlay") { startBroadcastOverlayV301(); return; }
+        if (document.documentElement.classList.contains("overlay-v301")) {
+          stopBroadcastOverlayWatchV301();
+          document.documentElement.classList.remove("overlay-v301");
+          document.documentElement.style.removeProperty("background");
+          document.body.style.removeProperty("background");
+        }
         if (view === "tv-live") { setUiSurfaceV149("tv-live"); document.body.classList.add("tv-mode"); app.innerHTML = `<div class="tv-wrap"><div class="tv-empty"><div class="tv-brand-line"><small>MINI4WD TOURNAMENT MAKER</small></div><strong>라이브 연결중</strong></div></div>`; watchFirebaseState("tv-live"); return; }
         if (view === "live-list" || view === "live-lobby" || view === "lobby") { renderLiveLobbyPage(); return; }
         if (view === "mobile-live" || view === "live") {
@@ -9522,6 +9531,156 @@ function normalizePlayerForFinal(player, extra = {}) {
           && firebaseServerNowV279() - entry.updatedAt <= LIVE_STALE_MS
         ))
         .sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+    }
+
+    // v301 broadcast overlay: transparent lower-third for OBS browser sources.
+    // Read-only public viewer. Follows the venue's newest running LIVE so one URL keeps working across tournaments.
+    let broadcastOverlayRefV301 = null;
+    let broadcastOverlayHandlerV301 = null;
+    let broadcastOverlayLastIdV301 = "";
+    const BROADCAST_OVERLAY_STYLE_V301 = `
+      html.overlay-v301, html.overlay-v301 body { background: transparent !important; background-image: none !important; margin: 0; overflow: hidden; }
+      html.overlay-v301 #app { background: transparent !important; padding: 0 !important; margin: 0 !important; min-height: 0 !important; }
+      .ovl-v301 { position: fixed; left: 0; right: 0; display: flex; justify-content: center; padding: 0 24px; font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif; }
+      .ovl-v301.pos-bottom { bottom: 28px; }
+      .ovl-v301.pos-top { top: 28px; }
+      .ovl-v301-card { display: flex; align-items: stretch; max-width: 100%; border-radius: 14px; overflow: hidden; background: rgba(14, 16, 22, .88); box-shadow: 0 8px 28px rgba(0,0,0,.45); color: #fff; transform: scale(var(--ovl-scale, 1)); transform-origin: center bottom; }
+      .ovl-v301.pos-top .ovl-v301-card { transform-origin: center top; }
+      .ovl-v301-head { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 20px; background: #d84d89; min-width: 150px; }
+      .ovl-v301-head small { font-size: 15px; font-weight: 700; opacity: .9; white-space: nowrap; }
+      .ovl-v301-head strong { font-size: 30px; font-weight: 900; line-height: 1.05; white-space: nowrap; }
+      .ovl-v301-lanes { display: flex; }
+      .ovl-v301-lane { display: flex; align-items: center; gap: 12px; padding: 12px 22px; border-left: 1px solid rgba(255,255,255,.12); min-width: 170px; }
+      .ovl-v301-no { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; font-size: 26px; font-weight: 900; color: #111; background: #eee9df; flex: none; }
+      .ovl-v301-lane[data-lane="1"] .ovl-v301-no { background: #ff6b6b; }
+      .ovl-v301-lane[data-lane="2"] .ovl-v301-no { background: #ffd43b; }
+      .ovl-v301-lane[data-lane="3"] .ovl-v301-no { background: #4dabf7; }
+      .ovl-v301-lane[data-lane="4"] .ovl-v301-no { background: #69db7c; }
+      .ovl-v301-lane[data-lane="5"] .ovl-v301-no { background: #da77f2; }
+      .ovl-v301-name { display: flex; flex-direction: column; min-width: 0; }
+      .ovl-v301-name strong { font-size: 30px; font-weight: 900; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+      .ovl-v301-name span { font-size: 16px; font-weight: 600; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+      .ovl-v301-lane.is-empty { opacity: .45; }
+      .ovl-v301-lane.is-advanced .ovl-v301-name strong::after { content: " ✓"; color: #69db7c; }
+      .ovl-v301-wait { padding: 16px 24px; font-size: 22px; font-weight: 800; }
+    `;
+
+    function getBroadcastOverlayOptionsV301() {
+      const params = getHashParams();
+      const scale = Number(params.get("scale"));
+      // normalizeKey("") returns "default", so only normalize values that were actually given.
+      const keyOrEmpty = value => String(value || "").trim() ? normalizeKey(value) : "";
+      return {
+        venueId: keyOrEmpty(params.get("venue")),
+        tournamentId: keyOrEmpty(params.get("t") || params.get("tournamentId")),
+        position: params.get("pos") === "top" ? "top" : "bottom",
+        scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : 1,
+        showTitle: params.get("title") !== "0",
+        showTeam: params.get("team") !== "0"
+      };
+    }
+
+    function getBroadcastOverlayGroupV301(payload) {
+      const target = payload ? getBroadcastTarget(payload) : null;
+      if (!target || !(target.groups || []).length) return null;
+      const groups = target.groups;
+      let index = 0;
+      if (!(target.isFinal && groups.length === 1)) {
+        const savedPage = tvPage;
+        const windowInfo = getTvWindowGroups(target);
+        tvPage = savedPage;
+        index = Math.max(0, Math.min(groups.length - 1, Number(windowInfo.currentIndex) || 0));
+      }
+      const group = groups[index];
+      const laneCount = Number(target.laneCount || payload.settings?.laneCount || 3) || 3;
+      return { target, group, laneCount };
+    }
+
+    function renderBroadcastOverlayV301(payload, message = "") {
+      if ((getHashParams().get("view") || "") !== "overlay") return;
+      // Inline !important beats page-level !important backgrounds, so OBS sees real transparency.
+      document.documentElement.style.setProperty("background", "transparent", "important");
+      document.body.style.setProperty("background", "transparent", "important");
+      const options = getBroadcastOverlayOptionsV301();
+      const wrapStart = `<div class="ovl-v301 pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card">`;
+      const wrapEnd = `</div></div>`;
+      const current = payload ? getBroadcastOverlayGroupV301(payload) : null;
+      if (!current) {
+        // Nothing to show: stay fully transparent unless a debug message was requested.
+        app.innerHTML = message && getHashParams().get("debug") === "1" ? `${wrapStart}<div class="ovl-v301-wait">${escapeHtml(message)}</div>${wrapEnd}` : "";
+        return;
+      }
+      const { target, group, laneCount } = current;
+      const advanced = new Set((group.advanceIds || []).map(String));
+      const lanes = tvLaneSlots(group, laneCount).map(player => {
+        const empty = !!player.isEmptyLane;
+        const sub = options.showTeam && !empty ? String(player.team || "").trim() : "";
+        const classes = ["ovl-v301-lane", empty ? "is-empty" : "", !empty && advanced.has(String(player.id)) ? "is-advanced" : ""].filter(Boolean).join(" ");
+        return `<div class="${classes}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-v301-no">${escapeHtml(player.lane)}</span><div class="ovl-v301-name"><strong>${escapeHtml(empty ? "-" : player.name || "")}</strong>${sub ? `<span>${escapeHtml(sub)}</span>` : ""}</div></div>`;
+      }).join("");
+      const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || target.title || "");
+      const head = options.showTitle
+        ? `<div class="ovl-v301-head"><small>${escapeHtml(stageLabel)}</small><strong>${escapeHtml(target.isFinal && target.groups.length === 1 ? "FINAL" : group.name || "")}</strong></div>`
+        : "";
+      app.innerHTML = `${wrapStart}${head}<div class="ovl-v301-lanes">${lanes}</div>${wrapEnd}`;
+    }
+
+    function stopBroadcastOverlayWatchV301() {
+      if (broadcastOverlayRefV301 && broadcastOverlayHandlerV301) {
+        try { broadcastOverlayRefV301.off("value", broadcastOverlayHandlerV301); } catch (error) { /* ignore */ }
+      }
+      broadcastOverlayRefV301 = null;
+      broadcastOverlayHandlerV301 = null;
+    }
+
+    function startBroadcastOverlayV301() {
+      document.documentElement.classList.add("overlay-v301");
+      document.body.classList.remove("tv-mode");
+      if (!document.getElementById("overlay-style-v301")) {
+        const style = document.createElement("style");
+        style.id = "overlay-style-v301";
+        style.textContent = BROADCAST_OVERLAY_STYLE_V301;
+        document.head.appendChild(style);
+      }
+      stopBroadcastOverlayWatchV301();
+      renderBroadcastOverlayV301(null, "라이브 연결중");
+      const db = initFirebase();
+      if (!db) {
+        renderBroadcastOverlayV301(null, "Firebase에 연결할 수 없습니다");
+        return;
+      }
+      const options = getBroadcastOverlayOptionsV301();
+      const normalize = raw => {
+        if (!raw) return null;
+        if (raw.state && raw.state.qualifierRounds) return raw.state;
+        if (raw.qualifierRounds) return raw;
+        return null;
+      };
+      if (options.tournamentId) {
+        broadcastOverlayRefV301 = db.ref(`${PUBLIC_LIVE_PATH}/${options.tournamentId}`);
+        broadcastOverlayHandlerV301 = snapshot => renderBroadcastOverlayV301(normalize(snapshot.val()), "송출 데이터가 아직 없습니다");
+      } else {
+        broadcastOverlayRefV301 = db.ref(PUBLIC_LIVE_PATH).orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT);
+        broadcastOverlayHandlerV301 = snapshot => {
+          const all = snapshot.val() || {};
+          const scoped = options.venueId
+            ? Object.fromEntries(Object.entries(all).filter(([, item]) => normalizeKey(item?.venueId || item?.state?.tournament?.venueId || "") === options.venueId))
+            : all;
+          const latest = findLatestPublicLiveEntryV267(scoped);
+          broadcastOverlayLastIdV301 = latest?.id || "";
+          renderBroadcastOverlayV301(latest ? normalize(latest.item) : null, options.venueId ? "이 경기장에서 진행 중인 LIVE가 없습니다" : "진행 중인 LIVE가 없습니다");
+        };
+      }
+      broadcastOverlayRefV301.on("value", broadcastOverlayHandlerV301, error => {
+        console.warn("broadcast overlay watch failed", error);
+        renderBroadcastOverlayV301(null, "LIVE 데이터를 읽지 못했습니다");
+      });
+    }
+
+    function getBroadcastOverlayUrlV301(venueName = "") {
+      const base = `${location.origin}${location.pathname}`;
+      const venueId = String(venueName || "").trim() ? normalizeKey(venueName) : "";
+      return venueId ? `${base}#view=overlay&venue=${encodeURIComponent(venueId)}` : `${base}#view=overlay`;
     }
 
     function connectLatestPublicLiveV267(viewType = "mobile-live") {
@@ -12210,7 +12369,7 @@ function stopLiveLobbyRealtimeV50() {
       function isOperatorRouteV178() {
         try {
           const view = getHashParams().get("view") || "";
-          return !["db", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby"].includes(view);
+          return !["db", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay"].includes(view);
         } catch (error) {
           return true;
         }

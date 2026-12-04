@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 300,
-    label: "BUILD v300 REMATCH AVOIDANCE",
-    title: "MINI4WD TOURNAMENT MAKER - v300 REMATCH AVOIDANCE",
+    version: 301,
+    label: "BUILD v301 BROADCAST OVERLAY",
+    title: "MINI4WD TOURNAMENT MAKER - v301 BROADCAST OVERLAY",
     rulesChanged: false,
     assets: Object.freeze({
       config: 156,
-      build: 300,
-      app: 300,
+      build: 301,
+      app: 301,
       css: 299,
       operatorMobileCss: 285,
       og: 51
