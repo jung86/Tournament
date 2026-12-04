@@ -27,6 +27,11 @@
         ".validate": "newData.child('protocolVersion').val() == 279 && newData.child('id').val() == $recordId && newData.child('sourceTournamentId').isString() && newData.child('sourceTournamentId').val().length > 0 && newData.child('registryGeneration').isString() && newData.child('registryGeneration').val().length > 0 && newData.child('venueId').isString() && newData.child('venueId').val().length > 0 && root.child('tournaments').child(newData.child('sourceTournamentId').val()).child('protocolVersion').val() == 279 && root.child('tournaments').child(newData.child('sourceTournamentId').val()).child('venueId').val() == newData.child('venueId').val() && root.child('tournaments').child(newData.child('sourceTournamentId').val()).child('registryGeneration').val() == newData.child('registryGeneration').val() && (root.child('tournaments').child(newData.child('sourceTournamentId').val()).child('status').val() == 'finished' || root.child('tournaments').child(newData.child('sourceTournamentId').val()).child('status').val() == 'archived')"
       }
     },
+    "seasonSettings": {
+      ".read": true,
+      ".write": "auth != null && ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true))",
+      ".validate": "newData.hasChildren(['points', 'updatedAt']) && newData.child('points').child('champion').isNumber() && newData.child('points').child('finalist').isNumber() && newData.child('points').child('participant').isNumber() && newData.child('updatedAt').isNumber()"
+    },
     "publicVenues": {
       ".read": true,
       ".write": "auth != null && ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true))"

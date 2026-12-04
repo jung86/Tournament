@@ -6146,6 +6146,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const view = params.get("view") || "";
         if (view === "tv-live" || view === "mobile-live" || view === "live") return true;
         if (view === "overlay") return true;
+        if (view === "season") return true;
         if (view === "live-list" || view === "live-lobby" || view === "lobby") return true;
         if ((view === "tv" || view === "mobile") && params.has("data")) return true;
       } catch (error) {
@@ -6469,7 +6470,7 @@ function parseBooleanCell(value, defaultValue = false) {
               <button type="button" class="ghost" onclick="requestVenueAccount()">경기장 계정 신청</button>
             </div>
             <p class="privacy-note" style="margin-top:12px;">경기장 계정 신청 후 관리자가 승인해야 운영자 화면에 들어갈 수 있습니다.</p>
-            <div class="auth-secondary-actions-v212"><button type="button" class="ghost" onclick="openDashboardPage()">기록 보기</button><button type="button" class="ghost" onclick="openLiveLobbyPage()">라이브</button></div>
+            <div class="auth-secondary-actions-v212"><button type="button" class="ghost" onclick="openDashboardPage()">기록 보기</button><button type="button" class="ghost" onclick="openSeasonPage()">시즌 랭킹</button><button type="button" class="ghost" onclick="openLiveLobbyPage()">라이브</button></div>
           </form>
         </div>`;
     }    async function loginWithEmailPassword() {
@@ -8222,7 +8223,7 @@ function exportTournamentCsv() {
       const venueVisits = analyzePlayerVenueVisits(filtered);
       document.body.classList.remove("tv-mode");
       const template = document.createElement("template");
-      template.innerHTML = `<div class="db-page dashboard-page-v132 app-shell-v212 dashboard-shell-v212">${renderUnifiedPageHeaderV173({ className: "dashboard-titlebar-v132", kicker: "기록 분석", title: "대시보드", description: "기간, 경기장, 클래스 기준으로 대회 기록을 확인합니다.", stats: [{ label: "대회 기록", value: `${filtered.length}건` }, { label: "경기장", value: `${new Set(filtered.map(r=>r.venueName||r.venueId)).size}곳` }, { label: "선수", value: `${stats.players.length}명` }, { label: "클래스", value: `${classStats.length}개` }] })}${currentAuthUser ? accountBadge() : renderPageNav()}<section class="card ui-panel-v212 dashboard-filter-panel-v212"><div class="dashboard-filter"><div><label for="dashboardFrom">시작일</label><input id="dashboardFrom" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.from)}" onchange="dashboardFilter.from=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardTo">종료일</label><input id="dashboardTo" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.to)}" onchange="dashboardFilter.to=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardVenue">경기장</label><select id="dashboardVenue" class="mini-input" onchange="dashboardFilter.venue=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 경기장</option>${venueOptions.map(v => `<option value="${escapeHtml(v.id)}" ${dashboardFilter.venue===v.id || dashboardFilter.venue===v.name || (v.aliases || []).includes(dashboardFilter.venue) || normalizeKey(dashboardFilter.venue)===v.id ? "selected" : ""}>${escapeHtml(v.name)}</option>`).join("")}</select></div><div><label for="dashboardClass">클래스</label><select id="dashboardClass" class="mini-input" onchange="dashboardFilter.raceClass=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 클래스</option>${classes.map(c => `<option value="${escapeHtml(c)}" ${dashboardFilter.raceClass===c?"selected":""}>${escapeHtml(c)}</option>`).join("")}</select></div><div><label for="dashboardSearch">검색</label><input id="dashboardSearch" class="mini-input" placeholder="대회명/경기장/클래스" value="${escapeHtml(dashboardFilter.keyword)}" oninput="dashboardFilter.keyword=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div></div><div class="dashboard-period-row"><button class="ghost" onclick="setDashboardPeriod('all')">전체 기간</button><button class="ghost" onclick="setDashboardPeriod('month')">이번달</button><button class="ghost" onclick="setDashboardPeriod('30d')">최근 30일</button></div><div class="db-stat-grid" style="margin-top:12px;"><div class="db-stat"><small>대회 기록</small><strong>${filtered.length}</strong></div><div class="db-stat"><small>경기장</small><strong>${new Set(filtered.map(r=>r.venueName||r.venueId)).size}</strong></div><div class="db-stat"><small>선수</small><strong>${stats.players.length}</strong></div></div></section><div class="dashboard-grid ui-workspace-v212 dashboard-workspace-v212"><section class="dashboard-card ui-panel-v212"><h3>클래스별 기록</h3><div class="class-chip-wrap">${classStats.map(item => `<div class="class-chip"><span>${escapeHtml(item.raceClass)}</span><b>${item.count}회</b></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>선수별 경기장 방문</h3>${renderVenueVisitList(venueVisits)}</section><section class="dashboard-card ui-panel-v212"><h3>최다승 유저</h3>${rankList(stats.mostWins, "wins", "승")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 우승하는 사람</h3>${rankList(stats.mostChampions, "championships", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 지는 사람</h3>${rankList(stats.mostLosses, "losses", "패")}</section><section class="dashboard-card ui-panel-v212"><h3>참가 횟수 랭킹</h3>${rankList(stats.mostParticipants, "matches", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>포인트전 누적</h3>${rankList(stats.mostPoints, "points", "P")}</section><section class="dashboard-card ui-panel-v212"><h3>한 레인 편중</h3><div class="rank-list">${stats.oneLane.slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)} · ${p.mainLane}LANE</span><strong>${Math.round(p.laneRate*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>레인별 승률</h3><div class="rank-list">${stats.laneStats.map(l=>`<div class="rank-row"><b>${l.lane}</b><span class="rank-name">${l.matches}경기</span><strong>${l.matches ? Math.round(l.wins/l.matches*100) : 0}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>결승 진출률</h3><div class="rank-list">${stats.players.filter(p=>p.matches).sort((a,b)=>(b.finals/b.matches)-(a.finals/a.matches)).slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)}</span><strong>${Math.round(p.finals/p.matches*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section></div></div>`;
+      template.innerHTML = `<div class="db-page dashboard-page-v132 app-shell-v212 dashboard-shell-v212">${renderUnifiedPageHeaderV173({ className: "dashboard-titlebar-v132", kicker: "기록 분석", title: "대시보드", description: "기간, 경기장, 클래스 기준으로 대회 기록을 확인합니다.", stats: [{ label: "대회 기록", value: `${filtered.length}건` }, { label: "경기장", value: `${new Set(filtered.map(r=>r.venueName||r.venueId)).size}곳` }, { label: "선수", value: `${stats.players.length}명` }, { label: "클래스", value: `${classStats.length}개` }] })}${currentAuthUser ? accountBadge() : renderPageNav()}<section class="card ui-panel-v212 dashboard-filter-panel-v212"><div class="dashboard-filter"><div><label for="dashboardFrom">시작일</label><input id="dashboardFrom" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.from)}" onchange="dashboardFilter.from=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardTo">종료일</label><input id="dashboardTo" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.to)}" onchange="dashboardFilter.to=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardVenue">경기장</label><select id="dashboardVenue" class="mini-input" onchange="dashboardFilter.venue=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 경기장</option>${venueOptions.map(v => `<option value="${escapeHtml(v.id)}" ${dashboardFilter.venue===v.id || dashboardFilter.venue===v.name || (v.aliases || []).includes(dashboardFilter.venue) || normalizeKey(dashboardFilter.venue)===v.id ? "selected" : ""}>${escapeHtml(v.name)}</option>`).join("")}</select></div><div><label for="dashboardClass">클래스</label><select id="dashboardClass" class="mini-input" onchange="dashboardFilter.raceClass=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 클래스</option>${classes.map(c => `<option value="${escapeHtml(c)}" ${dashboardFilter.raceClass===c?"selected":""}>${escapeHtml(c)}</option>`).join("")}</select></div><div><label for="dashboardSearch">검색</label><input id="dashboardSearch" class="mini-input" placeholder="대회명/경기장/클래스" value="${escapeHtml(dashboardFilter.keyword)}" oninput="dashboardFilter.keyword=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div></div><div class="dashboard-period-row"><button class="ghost" onclick="setDashboardPeriod('all')">전체 기간</button><button class="ghost" onclick="setDashboardPeriod('month')">이번달</button><button class="ghost" onclick="setDashboardPeriod('30d')">최근 30일</button><button class="ghost" onclick="openSeasonPage()">시즌 랭킹</button></div><div class="db-stat-grid" style="margin-top:12px;"><div class="db-stat"><small>대회 기록</small><strong>${filtered.length}</strong></div><div class="db-stat"><small>경기장</small><strong>${new Set(filtered.map(r=>r.venueName||r.venueId)).size}</strong></div><div class="db-stat"><small>선수</small><strong>${stats.players.length}</strong></div></div></section><div class="dashboard-grid ui-workspace-v212 dashboard-workspace-v212"><section class="dashboard-card ui-panel-v212"><h3>클래스별 기록</h3><div class="class-chip-wrap">${classStats.map(item => `<div class="class-chip"><span>${escapeHtml(item.raceClass)}</span><b>${item.count}회</b></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>선수별 경기장 방문</h3>${renderVenueVisitList(venueVisits)}</section><section class="dashboard-card ui-panel-v212"><h3>최다승 유저</h3>${rankList(stats.mostWins, "wins", "승")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 우승하는 사람</h3>${rankList(stats.mostChampions, "championships", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 지는 사람</h3>${rankList(stats.mostLosses, "losses", "패")}</section><section class="dashboard-card ui-panel-v212"><h3>참가 횟수 랭킹</h3>${rankList(stats.mostParticipants, "matches", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>포인트전 누적</h3>${rankList(stats.mostPoints, "points", "P")}</section><section class="dashboard-card ui-panel-v212"><h3>한 레인 편중</h3><div class="rank-list">${stats.oneLane.slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)} · ${p.mainLane}LANE</span><strong>${Math.round(p.laneRate*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>레인별 승률</h3><div class="rank-list">${stats.laneStats.map(l=>`<div class="rank-row"><b>${l.lane}</b><span class="rank-name">${l.matches}경기</span><strong>${l.matches ? Math.round(l.wins/l.matches*100) : 0}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>결승 진출률</h3><div class="rank-list">${stats.players.filter(p=>p.matches).sort((a,b)=>(b.finals/b.matches)-(a.finals/a.matches)).slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)}</span><strong>${Math.round(p.finals/p.matches*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section></div></div>`;
       const dashboardGrid = template.content.querySelector(".dashboard-page-v132 > .dashboard-grid");
       const classSummary = dashboardGrid?.querySelector(":scope > .dashboard-card:first-child");
       if (dashboardGrid && classSummary) {
@@ -8346,6 +8347,7 @@ function flattenPrivateResultLogs(raw = {}) {
         applyResponsiveUxModeV83();
         initFirebase();
         if (view === "overlay") { startBroadcastOverlayV301(); return; }
+        if (view === "season") { await startSeasonPageV306(); return; }
         if (document.documentElement.classList.contains("overlay-v301")) {
           stopBroadcastOverlayWatchV301();
           document.documentElement.classList.remove("overlay-v301");
@@ -9683,6 +9685,232 @@ function normalizePlayerForFinal(player, extra = {}) {
       const base = `${location.origin}${location.pathname}`;
       const venueId = String(venueName || "").trim() ? normalizeKey(venueName) : "";
       return venueId ? `${base}#view=overlay&venue=${encodeURIComponent(venueId)}` : `${base}#view=overlay`;
+    }
+
+    // v306 season points: public leaderboard computed from publicHistory (public-read, allowlisted rows).
+    // Admins edit the points table and named seasons stored at seasonSettings.
+    const SEASON_SETTINGS_PATH = "seasonSettings";
+    const SEASON_DEFAULT_POINTS_V306 = Object.freeze({ champion: 10, finalist: 5, participant: 1 });
+    const seasonViewV306 = { records: [], settings: null, season: "", venue: "전체", raceClass: "전체", isAdmin: false, loading: true, error: "" };
+
+    function openSeasonPage() {
+      location.hash = "view=season";
+    }
+
+    function normalizeSeasonSettingsV306(raw) {
+      const points = raw?.points || {};
+      const num = (value, fallback) => {
+        const n = Number(value);
+        return Number.isFinite(n) && n >= 0 && n <= 1000 ? Math.round(n * 10) / 10 : fallback;
+      };
+      const seasons = (Array.isArray(raw?.seasons) ? raw.seasons : Object.values(raw?.seasons || {}))
+        .filter(item => item && String(item.name || "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(String(item.start || "")) && /^\d{4}-\d{2}-\d{2}$/.test(String(item.end || "")))
+        .map(item => ({ name: String(item.name).trim().slice(0, 40), start: String(item.start), end: String(item.end) }));
+      return {
+        points: {
+          champion: num(points.champion, SEASON_DEFAULT_POINTS_V306.champion),
+          finalist: num(points.finalist, SEASON_DEFAULT_POINTS_V306.finalist),
+          participant: num(points.participant, SEASON_DEFAULT_POINTS_V306.participant)
+        },
+        seasons
+      };
+    }
+
+    function seasonRecordDateV306(record) {
+      const raw = record?.endedAtISO || record?.createdAt || record?.startedAtISO || "";
+      const date = new Date(raw);
+      if (Number.isNaN(date.getTime())) return "";
+      // Korean local date, so a tournament ending at 23:30 KST stays on that day.
+      return new Date(date.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    }
+
+    function getSeasonOptionsV306(records, settings) {
+      const years = Array.from(new Set(records.map(seasonRecordDateV306).filter(Boolean).map(day => day.slice(0, 4))));
+      const thisYear = String(new Date(Date.now() + 9 * 60 * 60 * 1000).getUTCFullYear());
+      if (!years.includes(thisYear)) years.push(thisYear);
+      years.sort((a, b) => b.localeCompare(a));
+      const custom = (settings?.seasons || []).map(item => ({ id: `custom:${item.name}`, label: `${item.name} (${item.start} ~ ${item.end})`, start: item.start, end: item.end }));
+      return [...custom, ...years.map(year => ({ id: `year:${year}`, label: `${year} 시즌`, start: `${year}-01-01`, end: `${year}-12-31` }))];
+    }
+
+    function seasonPlayerKeyV306(row) {
+      const name = String(row?.선수명 || row?.닉네임 || "").trim();
+      if (!name) return "";
+      return `${normalizeKey(name)}|${normalizeKey(row?.팀명 || "")}`;
+    }
+
+    function computeSeasonRankingV306(records, settings) {
+      const points = settings?.points || SEASON_DEFAULT_POINTS_V306;
+      const tierRank = { participant: 1, finalist: 2, champion: 3 };
+      const players = new Map();
+      records.forEach(record => {
+        const best = new Map();
+        (record.rows || []).forEach(row => {
+          if (!row || row.결과 === "빈 레인") return;
+          const key = seasonPlayerKeyV306(row);
+          if (!key) return;
+          const result = String(row.결과 || "");
+          const tier = result === "최종우승" ? "champion"
+            : ["결승참가", "최종결승진출", "결승진출"].includes(result) ? "finalist"
+            : "participant";
+          const current = best.get(key);
+          if (!current || tierRank[tier] > tierRank[current.tier]) best.set(key, { tier, row });
+        });
+        best.forEach(({ tier, row }, key) => {
+          const item = players.get(key) || { key, name: String(row.선수명 || row.닉네임 || "").trim(), team: String(row.팀명 || "").trim(), points: 0, events: 0, champion: 0, finalist: 0, venues: new Set() };
+          item.points += Number(points[tier] || 0);
+          item.events += 1;
+          if (tier === "champion") item.champion += 1;
+          if (tier !== "participant") item.finalist += 1;
+          item.venues.add(record.venueName || record.venueId || "");
+          players.set(key, item);
+        });
+      });
+      const list = Array.from(players.values()).sort((a, b) => b.points - a.points || b.champion - a.champion || b.finalist - a.finalist || b.events - a.events || a.name.localeCompare(b.name, "ko"));
+      let lastScore = null;
+      let lastRank = 0;
+      list.forEach((item, index) => {
+        const score = `${item.points}|${item.champion}|${item.finalist}`;
+        item.rank = score === lastScore ? lastRank : index + 1;
+        lastScore = score;
+        lastRank = item.rank;
+      });
+      return list;
+    }
+
+    function filterSeasonRecordsV306(records, option, venue, raceClass) {
+      return records.filter(record => {
+        const day = seasonRecordDateV306(record);
+        if (!day || !option || day < option.start || day > option.end) return false;
+        if (venue !== "전체" && (record.venueId || normalizeKey(record.venueName || "")) !== venue) return false;
+        if (raceClass !== "전체" && normalizeRaceClassName(record.raceClass || "오픈") !== raceClass) return false;
+        return true;
+      });
+    }
+
+    function renderSeasonPageV306() {
+      if ((getHashParams().get("view") || "") !== "season") return;
+      setUiSurfaceV149("dashboard");
+      document.body.classList.remove("tv-mode");
+      const view = seasonViewV306;
+      const settings = view.settings || normalizeSeasonSettingsV306(null);
+      const options = getSeasonOptionsV306(view.records, settings);
+      if (!options.some(item => item.id === view.season)) view.season = (options.find(item => item.id.startsWith("year:")) || options[0])?.id || "";
+      const option = options.find(item => item.id === view.season);
+      const venues = Array.from(new Map(view.records.map(record => [record.venueId || normalizeKey(record.venueName || ""), record.venueName || record.venueId || ""])).entries()).filter(([id, name]) => id && name);
+      const classes = Array.from(new Set(view.records.map(record => normalizeRaceClassName(record.raceClass || "오픈"))));
+      if (view.venue !== "전체" && !venues.some(([id]) => id === view.venue)) view.venue = "전체";
+      if (view.raceClass !== "전체" && !classes.includes(view.raceClass)) view.raceClass = "전체";
+      const filtered = filterSeasonRecordsV306(view.records, option, view.venue, view.raceClass);
+      const ranking = computeSeasonRankingV306(filtered, settings);
+      const p = settings.points;
+      const rows = ranking.slice(0, 200).map(item => `<tr><td><b>${item.rank}</b></td><td>${escapeHtml(item.name)}${item.team ? `<br><small class="meta">${escapeHtml(item.team)}</small>` : ""}</td><td style="text-align:right;"><b>${escapeHtml(item.points)}</b></td><td style="text-align:right;">${item.events}</td><td style="text-align:right;">${item.champion}</td><td style="text-align:right;">${item.finalist}</td></tr>`).join("");
+      const status = view.loading ? "기록을 불러오는 중입니다." : view.error ? view.error : "";
+      const adminPanel = view.isAdmin ? `
+        <section class="card ui-panel-v212">
+          <h3>시즌 설정 (관리자)</h3>
+          <p class="meta">대회 하나에서 받은 가장 좋은 결과 하나만 점수로 들어갑니다. 바꾸면 순위표가 바로 다시 계산됩니다.</p>
+          <div class="form-grid">
+            <div><label for="seasonPtChampion">우승</label><input id="seasonPtChampion" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.champion)}" /></div>
+            <div><label for="seasonPtFinalist">결승 진출</label><input id="seasonPtFinalist" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.finalist)}" /></div>
+            <div><label for="seasonPtParticipant">참가</label><input id="seasonPtParticipant" class="mini-input" type="number" min="0" step="0.5" value="${escapeAttr(p.participant)}" /></div>
+          </div>
+          <h4 style="margin-top:14px;">직접 만든 시즌</h4>
+          <div class="rank-list">${settings.seasons.map((item, index) => `<div class="rank-row"><span class="rank-name">${escapeHtml(item.name)} · ${escapeHtml(item.start)} ~ ${escapeHtml(item.end)}</span><button type="button" class="ghost" onclick="removeSeasonV306(${index})">삭제</button></div>`).join("") || `<div class="hint">없음. 기본으로 1년 단위 시즌이 자동으로 나옵니다.</div>`}</div>
+          <div class="form-grid" style="margin-top:8px;">
+            <div><label for="seasonNewName">시즌 이름</label><input id="seasonNewName" class="mini-input" maxlength="40" placeholder="예: 2027 상반기" /></div>
+            <div><label for="seasonNewStart">시작일</label><input id="seasonNewStart" class="mini-input" type="date" /></div>
+            <div><label for="seasonNewEnd">종료일</label><input id="seasonNewEnd" class="mini-input" type="date" /></div>
+          </div>
+          <div class="btnrow" style="margin-top:10px;"><button type="button" class="primary" onclick="saveSeasonSettingsV306()">설정 저장</button><button type="button" class="ghost" onclick="addSeasonV306()">시즌 추가</button></div>
+        </section>` : "";
+      app.innerHTML = `<div class="db-page dashboard-page-v132 app-shell-v212 dashboard-shell-v212">
+        ${renderUnifiedPageHeaderV173({ className: "dashboard-titlebar-v132", kicker: "SEASON", title: "시즌 랭킹", description: `대회 결과로 쌓이는 시즌 포인트입니다. 우승 ${p.champion}점 · 결승 진출 ${p.finalist}점 · 참가 ${p.participant}점`, stats: [{ label: "대회", value: `${filtered.length}건` }, { label: "선수", value: `${ranking.length}명` }] })}
+        ${currentAuthUser ? accountBadge() : renderPageNav()}
+        <section class="card ui-panel-v212 dashboard-filter-panel-v212"><div class="dashboard-filter">
+          <div><label for="seasonSelect">시즌</label><select id="seasonSelect" class="mini-input" onchange="seasonViewV306.season=this.value; renderSeasonPageV306()">${options.map(item => `<option value="${escapeAttr(item.id)}" ${item.id === view.season ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></div>
+          <div><label for="seasonVenue">경기장</label><select id="seasonVenue" class="mini-input" onchange="seasonViewV306.venue=this.value; renderSeasonPageV306()"><option value="전체">전체 경기장 통합</option>${venues.map(([id, name]) => `<option value="${escapeAttr(id)}" ${id === view.venue ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></div>
+          <div><label for="seasonClass">클래스</label><select id="seasonClass" class="mini-input" onchange="seasonViewV306.raceClass=this.value; renderSeasonPageV306()"><option value="전체">전체 클래스</option>${classes.map(item => `<option value="${escapeAttr(item)}" ${item === view.raceClass ? "selected" : ""}>${escapeHtml(item)}</option>`).join("")}</select></div>
+        </div>${status ? `<p class="hint" style="margin-top:10px;">${escapeHtml(status)}</p>` : ""}</section>
+        <section class="card ui-panel-v212"><div class="roster-table-wrap"><table class="admin-table"><thead><tr><th>순위</th><th>선수</th><th style="text-align:right;">포인트</th><th style="text-align:right;">대회</th><th style="text-align:right;">우승</th><th style="text-align:right;">결승</th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="hint">이 시즌에 저장된 대회 기록이 없습니다.</td></tr>`}</tbody></table></div></section>
+        ${adminPanel}
+        <div class="admin-build-mark">${escapeHtml(mini4wdBuildLabel())}</div>
+      </div>`;
+    }
+
+    async function writeSeasonSettingsV306(next) {
+      const db = initFirebase();
+      if (!db || !isAdminUser()) { alert("관리자만 저장할 수 있습니다."); return false; }
+      const clean = normalizeSeasonSettingsV306(next);
+      try {
+        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+        seasonViewV306.settings = clean;
+        renderSeasonPageV306();
+        return true;
+      } catch (error) {
+        alert(`저장 실패: ${error.message || error}`);
+        return false;
+      }
+    }
+
+    function readSeasonPointInputsV306() {
+      const base = seasonViewV306.settings || normalizeSeasonSettingsV306(null);
+      return {
+        ...base,
+        points: {
+          champion: document.getElementById("seasonPtChampion")?.value,
+          finalist: document.getElementById("seasonPtFinalist")?.value,
+          participant: document.getElementById("seasonPtParticipant")?.value
+        }
+      };
+    }
+
+    function saveSeasonSettingsV306() {
+      return writeSeasonSettingsV306(readSeasonPointInputsV306());
+    }
+
+    function addSeasonV306() {
+      const name = String(document.getElementById("seasonNewName")?.value || "").trim();
+      const start = String(document.getElementById("seasonNewStart")?.value || "");
+      const end = String(document.getElementById("seasonNewEnd")?.value || "");
+      if (!name || !start || !end) return alert("시즌 이름, 시작일, 종료일을 모두 입력하세요.");
+      if (start > end) return alert("시작일이 종료일보다 늦습니다.");
+      const next = readSeasonPointInputsV306();
+      next.seasons = [...(next.seasons || []).filter(item => item.name !== name), { name, start, end }];
+      seasonViewV306.season = `custom:${name}`;
+      return writeSeasonSettingsV306(next);
+    }
+
+    function removeSeasonV306(index) {
+      const next = readSeasonPointInputsV306();
+      next.seasons = (next.seasons || []).filter((_, i) => i !== index);
+      return writeSeasonSettingsV306(next);
+    }
+
+    async function startSeasonPageV306() {
+      const view = seasonViewV306;
+      view.loading = true;
+      view.error = "";
+      renderSeasonPageV306();
+      const db = initFirebase();
+      if (!db) {
+        view.loading = false;
+        view.error = "Firebase에 연결할 수 없습니다.";
+        renderSeasonPageV306();
+        return;
+      }
+      try { await initAuthState(); } catch (error) { /* public page: viewing works without login */ }
+      view.isAdmin = isAdminUser();
+      const [records, settings] = await Promise.all([
+        db.ref(PUBLIC_HISTORY_PATH).orderByChild("createdAt").limitToLast(2000).get()
+          .then(snapshot => Object.values(snapshot.val() || {}).filter(item => item && Array.isArray(item.rows)))
+          .catch(error => { view.error = `기록을 불러오지 못했습니다: ${error.message || error}`; return []; }),
+        db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null)
+      ]);
+      view.records = records;
+      view.settings = normalizeSeasonSettingsV306(settings);
+      view.loading = false;
+      renderSeasonPageV306();
     }
 
     function connectLatestPublicLiveV267(viewType = "mobile-live") {
@@ -12371,7 +12599,7 @@ function stopLiveLobbyRealtimeV50() {
       function isOperatorRouteV178() {
         try {
           const view = getHashParams().get("view") || "";
-          return !["db", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay"].includes(view);
+          return !["db", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
         } catch (error) {
           return true;
         }
