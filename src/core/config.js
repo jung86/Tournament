@@ -5,7 +5,7 @@
       "page-logo.png",
       "./page-logo.png",
       "/Tournament/page-logo.png",
-      "https://chaserqq.github.io/Tournament/page-logo.png"
+      "https://jung86.github.io/Tournament/page-logo.png"
     ];
 
     function handleLogoError(img) {
@@ -30,14 +30,13 @@
 
     const DEFAULT_TOURNAMENT_ID = "open-class-20260522";
     const FIREBASE_CONFIG = {
-      apiKey: "AIzaSyB6xeY68_H0CFR3en1d5ksUmet_nvQy8y0",
-      authDomain: "geeks-46794.firebaseapp.com",
-      databaseURL: "https://geeks-46794-default-rtdb.firebaseio.com",
-      projectId: "geeks-46794",
-      storageBucket: "geeks-46794.firebasestorage.app",
-      messagingSenderId: "265761666359",
-      appId: "1:265761666359:web:538d8e8ca142ad109ed6b2",
-      measurementId: "G-94MJJRQZME"
+      apiKey: "AIzaSyBaogvDzhOG20urIVwtmYeW38URk9C9Vxw",
+      authDomain: "jung86-tournament.firebaseapp.com",
+      databaseURL: "https://jung86-tournament-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "jung86-tournament",
+      storageBucket: "jung86-tournament.firebasestorage.app",
+      messagingSenderId: "681869949450",
+      appId: "1:681869949450:web:25382fa00c864842ba7df3"
     };
 
     const SAMPLE_TEXT = `김철수/A팀

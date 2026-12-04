@@ -49,13 +49,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 302,
-    label: "BUILD v302 OWN ADMIN ACCOUNT",
-    title: "MINI4WD TOURNAMENT MAKER - v302 OWN ADMIN ACCOUNT",
+    version: 303,
+    label: "BUILD v303 OWN FIREBASE PROJECT",
+    title: "MINI4WD TOURNAMENT MAKER - v303 OWN FIREBASE PROJECT",
     rulesChanged: true,
     assets: Object.freeze({
-      config: 156,
-      build: 302,
+      config: 157,
+      build: 303,
       app: 302,
       css: 299,
       operatorMobileCss: 285,
