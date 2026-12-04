@@ -1633,6 +1633,29 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       return stage;
     }
 
+    // Returns { seeds, tied, spots } when the cutoff tie pushes the decider past the lane count and
+    // at least one racer is clearly in; otherwise null (keep the old single decider heat).
+    function splitPointCutoffTieV311(finalists, laneCount) {
+      const limit = Number(laneCount || 3);
+      if (!Array.isArray(finalists) || finalists.length <= limit) return null;
+      const cutoff = Math.min(...finalists.map(player => Number(player.total)));
+      const seeds = finalists.filter(player => Number(player.total) > cutoff);
+      const tied = finalists.filter(player => Number(player.total) === cutoff);
+      const spots = limit - seeds.length;
+      if (!seeds.length || spots < 1 || tied.length <= spots) return null;
+      return { seeds, tied, spots };
+    }
+
+    function makePointCutoffTieStageV311(round, tied, seeds, spots, source) {
+      const players = tied.map(p => ({ id: p.id, name: p.name, team: p.team }));
+      const stage = generateStage(players, round.index, round.stages.length + 1, "동점자 결정전");
+      stage.type = "pointCutoffTie";
+      stage.pointCutoffSpots = spots;
+      stage.pointCutoffSeeds = seeds.map(p => ({ id: p.id, name: p.name, team: p.team, total: p.total }));
+      stage.pointCutoffSource = source;
+      return stage;
+    }
+
     function createPointNextStage(roundIndex) {
       const round = state.qualifierRounds[roundIndex];
       const lastStage = round?.stages?.[round.stages.length - 1];
@@ -1640,7 +1663,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       if (isPointFinalDecisionStage(lastStage) && isConfirmableRoundFinalStageV228(lastStage)) {
         return goToNextRoundAfterFinalist(roundIndex);
       }
-      if (!["points", "pointTieBreak", "pointLadder", "pointFinal"].includes(lastStage.type)) return showError("포인트전 단계가 아닙니다.");
+      if (!["points", "pointTieBreak", "pointLadder", "pointFinal", "pointCutoffTie"].includes(lastStage.type)) return showError("포인트전 단계가 아닙니다.");
       if (lastStage.type === "points" && !ensurePointStageCompleteV280(lastStage)) return;
 
       const pointStageCount = round.stages.filter(stage => stage.type === "points").length;
@@ -1663,6 +1686,29 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         nextStage.pointPlayoffRound = Number(lastStage.pointPlayoffRound || 0) + 1;
         captureOperatorUndoSnapshotV266("다음 경기 진행");
         round.stages.push(nextStage);
+      } else if (lastStage.type === "pointCutoffTie") {
+        if (!ensureAdvanceStageCompleteV280(lastStage)) return;
+        const selected = getSelectedFromStage(lastStage);
+        const spots = Number(lastStage.pointCutoffSpots || 1);
+        if (selected.length < spots) return showError(`동점자 결정전에서 ${spots}명을 선택하세요.`);
+        if (selected.length > spots && (lastStage.groups || []).filter(group => getActiveGroupPlayersV280(group).length).length <= 1) return showError(`동점자 결정전은 ${spots}명만 선택하세요.`);
+        if (selected.length > spots) {
+          // Still more winners than open spots (tied heat split into several groups): race the winners again.
+          if (!ensureAdvancementMakesProgressV280(lastStage, selected, round.stages.length + 1)) return;
+          const again = makePointCutoffTieStageV311(round, selected, lastStage.pointCutoffSeeds || [], spots, lastStage.pointCutoffSource || []);
+          generatedStageName = again.name;
+          captureOperatorUndoSnapshotV266("다음 경기 진행");
+          round.stages.push(again);
+        } else {
+          const finalists = [...(lastStage.pointCutoffSeeds || []), ...selected].map(p => ({ id: p.id, name: p.name, team: p.team }));
+          generatedStageName = getPointFinalLabel(state.settings.matchMode);
+          const finalStage = generateStage(finalists, round.index, round.stages.length + 1, generatedStageName);
+          finalStage.type = "pointFinal";
+          finalStage.pointFinalRule = "top-score";
+          finalStage.pointFinalSource = (lastStage.pointCutoffSource || []).map(item => ({ ...item }));
+          captureOperatorUndoSnapshotV266("다음 경기 진행");
+          round.stages.push(finalStage);
+        }
       } else if (lastStage.type === "pointTieBreak") {
         const ranking = resolvePointTreeTieBreak(lastStage);
         if (!ranking) return;
@@ -1701,6 +1747,16 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         } else {
           const finalists = selectPointFinalistsByCutoff(totals, state.settings.laneCount, false);
           if (finalists.length < 2) return showError("결정전을 만들 참가자가 부족합니다.");
+          // v311: more racers than lanes because of a tie at the cutoff (e.g. 11·11·8·8 on 3 lanes):
+          // only the tied racers race first for the open spot(s); the clear leaders wait in the final.
+          const cutoffSplit = splitPointCutoffTieV311(finalists, state.settings.laneCount);
+          if (cutoffSplit) {
+            const source = totals.map(item => ({ id: item.id, name: item.name, team: item.team, total: item.total }));
+            const tieStage = makePointCutoffTieStageV311(round, cutoffSplit.tied, cutoffSplit.seeds, cutoffSplit.spots, source);
+            generatedStageName = tieStage.name;
+            captureOperatorUndoSnapshotV266("다음 경기 진행");
+            round.stages.push(tieStage);
+          } else {
           generatedStageName = getPointFinalLabel(state.settings.matchMode);
           const finalStage = generateStage(finalists.map(p => ({ id: p.id, name: p.name, team: p.team })), round.index, round.stages.length + 1, generatedStageName);
           finalStage.type = "pointFinal";
@@ -1708,6 +1764,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
           finalStage.pointFinalSource = totals.map(item => ({ id: item.id, name: item.name, team: item.team, total: item.total }));
           captureOperatorUndoSnapshotV266("다음 경기 진행");
           round.stages.push(finalStage);
+          }
         }
       }
 
@@ -1869,6 +1926,46 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       activeRoundIndex = roundIndex;
       saveLiveState();
       renderOperator();
+    }
+
+    /* v311: 재추첨 re-draws only the heat list of the current stage. Earlier stages, point scores and
+       other rounds stay as they are (it used to restart the whole round and wipe every result). */
+    function redrawCurrentStageV311(roundIndex) {
+      ensureStateDefaults();
+      const round = state.qualifierRounds[roundIndex];
+      if (!round?.stages?.length) return startQualifierRound(roundIndex);
+      if (isGgpMode()) return startQualifierRound(roundIndex);
+      if (!canModifyTournamentAction("재추첨")) return;
+      if (state.finalRace || round.finalist || isRoundNoFinalistV275(round) || state.qualifierRounds.some((item, index) => index > roundIndex && item.stages?.length)) {
+        return showError("이미 확정된 라운드입니다. 고칠 때는 '한 단계 되돌리기'를 사용하세요.");
+      }
+      const stageIndex = round.stages.length - 1;
+      const stage = round.stages[stageIndex];
+      if (["pointTieBreak", "pointLadder"].includes(stage.type)) return showError("트리타기 경기는 순서가 정해져 있어 재추첨할 수 없습니다. '한 단계 되돌리기'를 사용하세요.");
+      const hasResults = (stage.groups || []).some(group => (group.advanceIds || []).length || Object.keys(group.points || {}).length);
+      const note = stageIndex > 0 ? `\n이전 경기(${round.stages.slice(0, stageIndex).map(item => item.name).join(", ")}) 기록은 그대로 남습니다.` : "";
+      if (!confirm(`'${stage.name}' 조 편성을 다시 뽑을까요?${hasResults ? "\n이 경기에 입력한 결과만 지워집니다." : ""}${note}`)) return;
+      // A first stage with no results yet re-reads the participant list, like before.
+      if (stageIndex === 0 && !hasResults && round.stages.length === 1) return startQualifierRound(roundIndex);
+      const players = getActualPlayersFromStage(stage);
+      if (players.length < 2) return showError("다시 뽑을 선수가 부족합니다.");
+      captureOperatorUndoSnapshotV266("재추첨");
+      const drawn = generateStage(players, round.index, stage.stageIndex || stageIndex + 1, stage.name);
+      stage.groups = drawn.groups.map(group => stage.type === "points" ? { ...group, points: {} } : group);
+      stage.meta = { ...(stage.meta || {}), ...drawn.meta };
+      stage.resultEntryIds = [];
+      if (stageIndex > 0) {
+        scheduleDrawnStage(stage, round.stages[stageIndex - 1]);
+      } else if (avoidBackToBackFirstHeatV308(stage, state.qualifierRounds[roundIndex - 1]?.stages?.at(-1)) && stage.type !== "pointTieBreak") {
+        stage.groups.forEach((group, i) => { group.name = `${i + 1}조`; });
+      }
+      state.broadcast = { mode: "stage", roundIndex, stageIndex };
+      activeRoundIndex = roundIndex;
+      logTournamentAction("재추첨", `${round.title || ""} ${stage.name}`.trim());
+      saveLiveState();
+      renderOperator();
+      syncOperatorLiveStateV269("redrawCurrentStage");
+      scheduleSettledLiveSyncV272("redrawCurrentStage");
     }
 
     function resetQualifierRound(roundIndex) {
@@ -3217,7 +3314,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const confirmLabel = isPointFinalStage ? "1차 진출자 확정" : isRevivalMode() ? "우승자 확정" : (isCrowMode() || isGgpMode()) ? "1~3위 확정" : "결승 진출자 확정";
       const secondaryActions = [];
       if (currentStage) {
-        secondaryActions.push({ label: "재추첨", onClick: `startQualifierRound(${roundIndex})`, className: "ghost" });
+        secondaryActions.push({ label: "재추첨", onClick: `redrawCurrentStageV311(${roundIndex})`, className: "ghost" });
         if (isRevivalMode() && currentStage.type !== "revival" && currentStage.name !== "라운드 결승") {
           secondaryActions.push({ label: "패자부활전", onClick: `createRevivalStage(${roundIndex})`, className: "ghost" });
         }
@@ -3866,7 +3963,9 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const groupEntriesV285 = getOperatorGroupEntriesV285(stage, isPast);
       const hidePointFinalHeaderV239 = isPointFinalDecisionStage(stage);
       const sameTeamMeta = Number(stage.meta?.sameTeam || 0);
-      const stageGuide = stage.type === "pointTieBreak"
+      const stageGuide = stage.type === "pointCutoffTie"
+        ? `<div class="point-tree-guide-v150">동점자끼리 먼저 겨룹니다. 이긴 ${escapeHtml(stage.pointCutoffSpots || 1)}명이 ${escapeHtml((stage.pointCutoffSeeds || []).map(p => p.name).join(", "))} 선수와 함께 결정전에 올라갑니다.</div>`
+        : stage.type === "pointTieBreak"
         ? `<div class="point-tree-guide-v150">동점 선수만 낮은 순위부터 선택하세요.</div>`
         : stage.type === "pointLadder"
           ? `<div class="point-tree-guide-v150">승자 1명을 선택하세요. 다음 순위와 이어집니다.</div>`

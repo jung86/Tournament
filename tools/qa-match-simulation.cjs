@@ -418,11 +418,24 @@ async function runViewport(browser, viewport) {
       assert(winner, "final winner candidate missing");
       toggleFinalWinner(winner.id, group.id);
       await wait(120);
+      // v310: 2nd and 3rd place are recorded separately and score distinct season points.
+      const others = actualSlots(group).filter(player => player.id !== winner.id);
+      if (others[0]) setFinalPlaceV310(group.id, others[0].id, 2);
+      if (others[1]) setFinalPlaceV310(group.id, others[1].id, 3);
+      await wait(80);
       assert(isTournamentFinalResultReady(), "final result not ready");
       finishTournament();
       await wait(900);
       assert(historyCount() > expectedHistoryBefore, "public history did not save");
       const record = latestHistoryRecord();
+      const finalResults = (record?.rows || []).filter(row => ["최종우승", "준우승", "3위"].includes(row.결과)).map(row => row.결과).sort().join(",");
+      const expectedResults = ["최종우승", others[0] ? "준우승" : "", others[1] ? "3위" : ""].filter(Boolean).sort().join(",");
+      assert(finalResults === expectedResults, `final 2nd/3rd not recorded: ${finalResults}`);
+      if (others[1]) {
+        const ranking = computeSeasonRankingV306([record], normalizeSeasonSettingsV306(null));
+        const pts = ranking.map(item => item.points).slice(0, 3).join(",");
+        assert(pts === "10,7,5", `season points for 1st-3rd should be 10,7,5: ${pts}`);
+      }
       return {
         winner: winner.name,
         statusAfterFinish: state.tournament.status,
@@ -647,6 +660,53 @@ async function runViewport(browser, viewport) {
       await runNormalRound(2);
       const points3Final = await finishStandardFinal(historyBefore);
       await summarize("points3", { ...points3Final, refreshLock: points3RefreshLock });
+
+      // v311: 재추첨 keeps earlier stages; a cutoff tie (11·11·8·8 on 3 lanes) races only the tied players first.
+      await reset("points3", 3, 6);
+      startQualifierRound(0);
+      await ensureLease("qa-points3-cutoff-tie");
+      const cutoffScores = [11, 11, 8, 8, 2, 1];
+      const cutoffIds = parseParticipants().map(player => player.id);
+      for (let stageIndex = 0; stageIndex < 3; stageIndex += 1) {
+        const stage = lastStage(0);
+        assert(stage?.type === "points", `points3 cutoff expected points stage ${stageIndex}`);
+        if (stageIndex === 1) {
+          const before = JSON.stringify(state.qualifierRounds[0].stages[0].groups.map(g => g.points));
+          const originalConfirm = window.confirm;
+          window.confirm = () => true;
+          try { redrawCurrentStageV311(0); } finally { window.confirm = originalConfirm; }
+          await wait(80);
+          assert(state.qualifierRounds[0].stages.length === 2, "redraw changed the number of stages");
+          assert(JSON.stringify(state.qualifierRounds[0].stages[0].groups.map(g => g.points)) === before, "redraw wiped earlier stage results");
+          assert(lastStage(0).groups.flatMap(actualSlots).length === 6, "redraw lost racers");
+        }
+        const index = state.qualifierRounds[0].stages.indexOf(lastStage(0));
+        const scorePerHeat = id => [4, 4, 3, 3, 1, 0][cutoffIds.indexOf(id)] ?? 0;
+        lastStage(0).groups.forEach(group => actualSlots(group).forEach(player => setPointScore(0, index, group.id, player.id, stageIndex === 2 ? cutoffScores[cutoffIds.indexOf(player.id)] - 2 * scorePerHeat(player.id) : scorePerHeat(player.id))));
+        await wait(120);
+        createNextStage(0);
+        await wait(180);
+      }
+      const tieStage = lastStage(0);
+      assert(tieStage?.type === "pointCutoffTie", `cutoff tie stage missing: ${tieStage?.type} ${tieStage?.name}`);
+      const tieIds = tieStage.groups.flatMap(actualSlots).map(p => p.id).sort();
+      assert(JSON.stringify(tieIds) === JSON.stringify([cutoffIds[2], cutoffIds[3]].sort()), `cutoff tie should hold only the 8-point racers: ${JSON.stringify(tieIds)}`);
+      assert(!isConfirmableRoundFinalStageV228(tieStage), "cutoff tie stage was treated as the round final");
+      await selectFirstNInFinalStage(0, 1);
+      createNextStage(0);
+      await wait(180);
+      const decider = lastStage(0);
+      assert(isPointFinalDecisionStage(decider) && isConfirmableRoundFinalStageV228(decider), "cutoff tie winner did not reach the decider");
+      const deciderIds = decider.groups.flatMap(actualSlots).map(p => p.id);
+      assert(deciderIds.length === 3 && deciderIds.includes(cutoffIds[0]) && deciderIds.includes(cutoffIds[1]), `decider should hold both 11-point racers plus the tie winner: ${JSON.stringify(deciderIds)}`);
+      algorithmChecks.pointCutoffTieV311 = { tied: tieIds.length, decider: deciderIds.length };
+      historyBefore = historyCount();
+      await selectFirstNInFinalStage(0, 1);
+      confirmRoundFinalist(0);
+      await wait(200);
+      await runNormalRound(1);
+      await runNormalRound(2);
+      await finishStandardFinal(historyBefore);
 
       await reset("points5Tree", 3, 9);
       historyBefore = historyCount();

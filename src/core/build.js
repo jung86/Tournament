@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 310,
-    label: "BUILD v310 VENUES AND PLACES",
-    title: "MINI4WD TOURNAMENT MAKER - v310 VENUES AND PLACES",
+    version: 311,
+    label: "BUILD v311 VENUES PLACES REDRAW",
+    title: "MINI4WD TOURNAMENT MAKER - v311 VENUES PLACES REDRAW",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 310,
-      app: 310,
+      build: 311,
+      app: 311,
       css: 299,
       operatorMobileCss: 285,
       og: 51
