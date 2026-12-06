@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 312,
-    label: "BUILD v312 LANE SENSOR TIMING",
-    title: "MINI4WD TOURNAMENT MAKER - v312 LANE SENSOR TIMING",
+    version: 313,
+    label: "BUILD v313 CLEAR MENU",
+    title: "MINI4WD TOURNAMENT MAKER - v313 CLEAR MENU",
     rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 312,
-      app: 312,
+      build: 313,
+      app: 313,
       css: 299,
       operatorMobileCss: 285,
       og: 51

@@ -3178,9 +3178,37 @@ function setBroadcastStage(roundIndex, stageIndex) {
         <div class="operator-overview-stat-v226"><small>참가자</small><strong>${participantCount}</strong></div>
         <div class="operator-overview-stat-v226"><small>현재 조</small><strong>${escapeHtml(currentGroupValue)}</strong></div>
         <div class="operator-overview-stat-v226"><small>진출 확정</small><strong>${finalizedCount}/${state.qualifierRounds.length}</strong></div>
+        ${renderOperatorStepsV313()}
         ${renderOperatorControlConsoleV226(round, roundIndex, isMobileOperatorView)}
         <div class="error operator-feedback-v228" id="error"></div>
       </section>`;
+    }
+
+    const OPERATOR_ROUTE_ICONS_V313 = { "선수": "👥", "선수 명단": "👥", "기록": "📋", "라이브": "📺", "관리": "⚙️", "출력": "🖨️" };
+
+    // v313: one-line progress (준비 → 1R … → 결승) so the operator sees where the tournament is.
+    function renderOperatorStepsV313() {
+      ensureMenuStyleV313();
+      const status = String(state.tournament?.status || "draft");
+      const rounds = state.qualifierRounds || [];
+      const finished = status === "finished" || status === "archived";
+      const finalStarted = Boolean(state.finalRace);
+      const steps = [{ label: "준비", state: status === "draft" ? "current" : "done" }];
+      rounds.forEach((round, index) => {
+        const complete = isRoundCompleteV275(round);
+        const current = !finished && !finalStarted && status !== "draft" && !complete && (index === activeRoundIndex || (round.stages || []).length > 0);
+        steps.push({ label: `${index + 1}R`, state: finished || complete ? "done" : current ? "current" : "todo" });
+      });
+      if (!steps.some(step => step.state === "current") && !finished && !finalStarted && status !== "draft") {
+        const firstTodo = steps.find(step => step.state === "todo");
+        if (firstTodo) firstTodo.state = "current";
+      }
+      steps.push({ label: "결승", state: finished ? "done" : finalStarted ? "current" : "todo" });
+      if (steps.filter(step => step.state === "current").length > 1) {
+        let seen = false;
+        steps.forEach(step => { if (step.state === "current") { if (seen) step.state = "todo"; seen = true; } });
+      }
+      return `<div class="op-steps-v313" style="grid-column:1/-1" aria-label="대회 진행 단계">${steps.map((step, index) => `<span class="op-step-v313 is-${step.state}">${index + 1}. ${escapeHtml(step.label)}</span>`).join("")}</div>`;
     }
 
     function renderOperatorCommandBarV224() {
@@ -3189,7 +3217,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         { label: "기록", onClick: "openDashboardPage()" },
         { label: "라이브", onClick: "openLiveLobbyPage()" },
         isAdminUser() ? { label: "관리", onClick: "openAdminPage()" } : null
-      ].filter(Boolean);
+      ].filter(Boolean).map(action => ({ ...action, className: "ghost op-icon-btn-v313", html: `<button type="button" class="ghost op-icon-btn-v313" data-ic="${escapeAttr(OPERATOR_ROUTE_ICONS_V313[action.label] || "")}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>` }));
       const mobileRouteActions = [
         { label: "선수", onClick: "openDbPage()" },
         { label: "기록", onClick: "openDashboardPage()" },
@@ -3206,7 +3234,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         : `${role}${venue ? ` · ${venue}` : ""}`;
       return `<nav class="ui-actionbar-v211 ui-commandbar-v212 operator-commandbar-v211 operator-commandbar-v224" aria-label="운영 화면 작업">
         <div class="operator-mobile-top-route-v233" role="group" aria-label="다른 화면 이동">
-          ${mobileRouteActions.map(action => `<button type="button" class="ghost" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>`).join("")}
+          ${mobileRouteActions.map(action => `<button type="button" class="ghost op-tab-v313" data-ic="${escapeAttr(OPERATOR_ROUTE_ICONS_V313[action.label] || "")}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>`).join("")}
         </div>
         ${renderUiActionGroupV211("", navActions, "operator-nav-group-v211 operator-nav-group-v224")}
         ${renderUiActionGroupV211("", toolActions, "operator-tool-group-v211 operator-tool-group-v224")}
@@ -6582,15 +6610,23 @@ function parseBooleanCell(value, defaultValue = false) {
     function renderLoginPage(message = "운영자 화면은 로그인이 필요합니다.") {
       setUiSurfaceV149("login");
       document.body.classList.remove("tv-mode");
+      ensureMenuStyleV313();
+      // v313: visitors come first. LIVE, season ranking and records are big cards on top; login sits below.
       app.innerHTML = `
-        <div class="wrap app-shell-v212 auth-shell-v212">
-          ${renderUnifiedPageHeaderV173({
-            kicker: "계정",
-            title: "운영자 로그인",
-            description: "일반 방문자는 라이브를 로그인 없이 볼 수 있고, 운영과 선수 명단 관리는 승인된 계정이 필요합니다."
-          })}
-          ${renderPageNav()}<form class="card auth-card ui-panel-v212" onsubmit="event.preventDefault(); loginWithEmailPassword()">
-            <h2>로그인</h2>
+        <div class="wrap app-shell-v212 auth-shell-v212 home-v313">
+          <header class="home-brand-v313"><b>MINI4WD 대진표</b><span class="home-pill-v313">경기 결과 · 랭킹</span></header>
+          <section class="home-hero-v313">
+            <h1>오늘의 경기</h1>
+            <p>로그인 없이 바로 볼 수 있어요</p>
+            <button type="button" class="home-live-v313" id="homeLiveV313" onclick="openLiveLobbyPage()"><span class="home-dot-v313 is-idle"></span><span id="homeLiveTextV313">LIVE 확인 중…</span><span aria-hidden="true">›</span></button>
+          </section>
+          <nav class="home-tiles-v313 auth-secondary-actions-v212" aria-label="바로가기">
+            <button type="button" class="home-tile-v313 is-big tone-red" onclick="openLiveLobbyPage()"><span class="home-ic-v313" aria-hidden="true">📺</span><span><b>라이브 보기</b><small>진행 중인 대진표·결과</small></span></button>
+            <button type="button" class="home-tile-v313 tone-gold" onclick="openSeasonPage()"><span class="home-ic-v313" aria-hidden="true">🏆</span><span><b>시즌 랭킹</b><small>포인트 순위</small></span></button>
+            <button type="button" class="home-tile-v313 tone-blue" onclick="openDashboardPage()"><span class="home-ic-v313" aria-hidden="true">📋</span><span><b>대회 기록</b><small>지난 대회 결과</small></span></button>
+          </nav>
+          <form class="card auth-card ui-panel-v212 home-login-v313" onsubmit="event.preventDefault(); loginWithEmailPassword()">
+            <h2>🔒 운영자 로그인</h2>
             <p class="hint">${escapeHtml(message)}</p>
             <label for="loginEmail">이메일</label><input class="mini-input" id="loginEmail" type="email" autocomplete="username" />
             <label for="loginPassword">비밀번호</label><input class="mini-input" id="loginPassword" type="password" autocomplete="current-password" />
@@ -6598,11 +6634,80 @@ function parseBooleanCell(value, defaultValue = false) {
               <button class="primary" type="submit">로그인</button>
               <button type="button" class="ghost" onclick="requestVenueAccount()">경기장 계정 신청</button>
             </div>
-            <p class="privacy-note" style="margin-top:12px;">경기장 계정 신청 후 관리자가 승인해야 운영자 화면에 들어갈 수 있습니다.</p>
-            <div class="auth-secondary-actions-v212"><button type="button" class="ghost" onclick="openDashboardPage()">기록 보기</button><button type="button" class="ghost" onclick="openSeasonPage()">시즌 랭킹</button><button type="button" class="ghost" onclick="openLiveLobbyPage()">라이브</button></div>
+            <p class="privacy-note" style="margin-top:12px;">처음이면 "경기장 계정 신청"을 누르세요. 관리자가 승인하면 운영 화면에 들어갈 수 있습니다.</p>
           </form>
         </div>`;
-    }    async function loginWithEmailPassword() {
+      loadHomeLiveBannerV313();
+    }
+
+    async function loadHomeLiveBannerV313() {
+      const text = () => document.getElementById("homeLiveTextV313");
+      const dot = () => document.querySelector("#homeLiveV313 .home-dot-v313");
+      try {
+        const db = initFirebase();
+        if (!db) throw new Error("no db");
+        const snap = await db.ref("publicLive").orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT).get();
+        const entries = Object.entries(snap.val() || {})
+          .map(([id, item]) => ({ id, item, updatedAt: toTimeValue(item?.updatedAt || item?.state?.updatedAt) }))
+          .filter(({ item }) => effectiveLiveStatus({ status: item?.status || item?.state?.tournament?.status, updatedAt: item?.updatedAt || item?.state?.updatedAt }) === "running")
+          .sort((a, b) => b.updatedAt - a.updatedAt);
+        const el = text();
+        if (!el) return;
+        if (!entries.length) { el.textContent = "지금 진행 중인 경기가 없어요 · 라이브 목록 보기"; return; }
+        const top = entries[0];
+        const venue = top.item?.venueName || top.item?.state?.tournament?.venue || "";
+        const name = top.item?.state?.tournament?.name || top.item?.tournamentName || "대회";
+        el.textContent = `지금 LIVE · ${[venue, name].filter(Boolean).join(" ")}${entries.length > 1 ? ` 외 ${entries.length - 1}곳` : ""}`;
+        dot()?.classList.remove("is-idle");
+        const button = document.getElementById("homeLiveV313");
+        if (button && entries.length === 1) button.onclick = () => openDetachedWindowV87(`${location.origin}${location.pathname}#view=mobile-live&t=${encodeURIComponent(top.id)}`, "mini4wd_live_lobby");
+      } catch (error) {
+        const el = text();
+        if (el) el.textContent = "라이브 목록 보기";
+      }
+    }
+
+    function ensureMenuStyleV313() {
+      if (document.getElementById("menu-style-v313")) return;
+      const style = document.createElement("style");
+      style.id = "menu-style-v313";
+      style.textContent = `
+#app .home-v313{max-width:560px;margin:0 auto}
+#app .home-brand-v313{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:14px 16px;margin-top:12px}
+#app .home-brand-v313 b{font-size:16px;color:#111827}
+#app .home-pill-v313{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:#fde7f0;color:#be185d}
+#app .home-hero-v313{background:linear-gradient(135deg,#be185d,#7c3aed);color:#fff;border-radius:20px;padding:18px;margin-top:12px}
+#app .home-v313 .home-hero-v313 h1{margin:0!important;font-size:24px!important;color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important}
+#app .home-v313 .home-hero-v313 p{margin:6px 0 0!important;font-size:14px!important;color:#fff!important;opacity:.92}
+#app .home-v313 button.home-live-v313{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;height:auto!important;min-height:44px!important;margin-top:12px!important;background:rgba(255,255,255,.2)!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:14px!important;padding:11px 12px!important;font-size:14px!important;font-weight:700!important;color:#fff!important;box-shadow:none!important;text-align:left!important}
+#app .home-v313 .home-live-v313 span:nth-child(2){flex:1;color:#fff}
+#app .home-dot-v313{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.35);flex:none}
+#app .home-dot-v313.is-idle{background:#e5e7eb;box-shadow:none}
+#app .home-v313 .home-tiles-v313{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important;margin-top:12px!important;padding:0!important;background:none!important;border:0!important}
+#app .home-v313 button.home-tile-v313{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:6px!important;height:auto!important;min-height:104px!important;width:100%!important;background:#fff!important;border:1px solid #e5e7eb!important;border-radius:18px!important;padding:16px 14px!important;color:#111827!important;text-align:left!important;box-shadow:0 1px 2px rgba(0,0,0,.04)!important}
+#app .home-v313 button.home-tile-v313.is-big{grid-column:1/-1!important;flex-direction:row!important;align-items:center!important;gap:14px!important;min-height:80px!important}
+#app .home-v313 .home-tile-v313 b{display:block;font-size:17px;color:#111827}
+#app .home-v313 .home-tile-v313 small{display:block;color:#6b7280;font-size:12px;margin-top:2px;font-weight:500}
+#app .home-ic-v313{font-size:28px;line-height:1}
+#app .home-v313 .home-tile-v313 > span:last-child{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:2px!important;text-align:left!important}
+#app .home-v313 .home-live-v313 > span{text-align:left!important;justify-content:flex-start!important}
+#app .home-v313 button.home-tile-v313.tone-red{border-left:6px solid #ef4444!important}
+#app .home-v313 button.home-tile-v313.tone-gold{border-left:6px solid #f59e0b!important}
+#app .home-v313 button.home-tile-v313.tone-blue{border-left:6px solid #3b82f6!important}
+#app .home-tile-v313:focus-visible,#app .home-live-v313:focus-visible{outline:3px solid #2563eb!important;outline-offset:2px}
+#app .home-login-v313{margin-top:12px!important}
+#app .operator-mobile-top-route-v233 button.op-tab-v313{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;height:auto!important;min-height:60px!important;padding:6px 2px!important;font-size:12px!important;font-weight:700!important;line-height:1.2!important}
+#app .op-tab-v313::before{content:attr(data-ic);display:block;font-size:21px;line-height:1.1;margin-bottom:2px}
+#app .op-icon-btn-v313::before{content:attr(data-ic);margin-right:6px}
+#app .op-steps-v313{display:flex;gap:6px;margin-top:2px}
+#app .op-step-v313{flex:1;text-align:center;font-size:12px;padding:7px 2px;border-radius:10px;background:#fff;border:1px solid #e5e7eb;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app .op-step-v313.is-done{background:#dcfce7;color:#166534;border-color:#86efac}
+#app .op-step-v313.is-current{background:#be185d;color:#fff;border-color:#be185d;font-weight:700}
+`;
+      document.head.appendChild(style);
+    }
+
+    async function loginWithEmailPassword() {
       const email = document.getElementById("loginEmail")?.value.trim();
       const password = document.getElementById("loginPassword")?.value;
       if (!email || !password) return alert("이메일과 비밀번호를 입력하세요.");
