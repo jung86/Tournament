@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 313,
-    label: "BUILD v313 CLEAR MENU",
-    title: "MINI4WD TOURNAMENT MAKER - v313 CLEAR MENU",
+    version: 314,
+    label: "BUILD v314 EASY START",
+    title: "MINI4WD TOURNAMENT MAKER - v314 EASY START",
     rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 313,
-      app: 313,
+      build: 314,
+      app: 314,
       css: 299,
       operatorMobileCss: 285,
       og: 51

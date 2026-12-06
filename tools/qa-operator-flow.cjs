@@ -830,7 +830,7 @@ async function assertNoUiBreakage(page, label, failures) {
       const taskGaps = taskItems.slice(1).map((rect, index) => Math.round(rect.top - taskItems[index].bottom));
       const header = document.querySelector(".operator-titlebar-v249");
       return {
-        badButtons: visibleButtons.filter(item => item.childTopCount > 1 || item.height > (String(item.className || "").includes("op-tab-v313") ? 64 : (window.innerWidth <= 760 ? 42 : 46))).slice(0, 8),
+        badButtons: visibleButtons.filter(item => (/op-next-v314/.test(String(item.className || "")) ? item.height > 96 : (item.childTopCount > 1 || item.height > (String(item.className || "").includes("op-tab-v313") ? 64 : (window.innerWidth <= 760 ? 42 : 46))))).slice(0, 8),
         maxRoundTabHeight: roundTabHeights.length ? Math.max(...roundTabHeights) : 0,
         maxTaskGap: taskGaps.length ? Math.max(...taskGaps) : 0,
         headerHeight: header ? Math.round(header.getBoundingClientRect().height) : 0
@@ -6758,7 +6758,7 @@ async function runViewport(browser, meta, viewport) {
       .find(button => {
         const onclick = String(button.getAttribute("onclick") || "");
         const rect = button.getBoundingClientRect();
-        return onclick.includes("goToNextRoundAfterFinalist(0)") && rect.width > 0 && rect.height > 0;
+        return !button.classList.contains("op-next-v314") && onclick.includes("goToNextRoundAfterFinalist(0)") && rect.width > 0 && rect.height > 0;
       });
     const before = {
       buttonText: String(primary?.innerText || primary?.textContent || "").replace(/\s+/g, " ").trim(),

@@ -3179,6 +3179,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         <div class="operator-overview-stat-v226"><small>현재 조</small><strong>${escapeHtml(currentGroupValue)}</strong></div>
         <div class="operator-overview-stat-v226"><small>진출 확정</small><strong>${finalizedCount}/${state.qualifierRounds.length}</strong></div>
         ${renderOperatorStepsV313()}
+        ${renderOperatorNextTaskV314(round, roundIndex, participantCount, nextGroupText)}
         ${renderOperatorControlConsoleV226(round, roundIndex, isMobileOperatorView)}
         <div class="error operator-feedback-v228" id="error"></div>
       </section>`;
@@ -3209,6 +3210,62 @@ function setBroadcastStage(roundIndex, stageIndex) {
         steps.forEach(step => { if (step.state === "current") { if (seen) step.state = "todo"; seen = true; } });
       }
       return `<div class="op-steps-v313" style="grid-column:1/-1" aria-label="대회 진행 단계">${steps.map((step, index) => `<span class="op-step-v313 is-${step.state}">${index + 1}. ${escapeHtml(step.label)}</span>`).join("")}</div>`;
+    }
+
+    /* v314: one big "지금 할 일" button (the same action as the primary control) with a short reason, and
+       in draft a 3-step quick start: 대회명 → 참가자(붙여넣기) → 시작. */
+    function renderOperatorNextTaskV314(round, roundIndex, participantCount, nextGroupText = "") {
+      const status = String(state.tournament?.status || "draft");
+      if (status === "finished" || status === "archived") return "";
+      const primary = getOperatorPrimaryActionV224(round, roundIndex);
+      if (!primary) return "";
+      const missing = [];
+      if (status === "draft") {
+        if (!String(state.tournament?.name || "").trim()) missing.push("대회명");
+        if (!String(state.tournament?.venue || currentVenueName() || "").trim()) missing.push("경기장");
+        if (participantCount < 2) missing.push("참가자 2명 이상");
+      }
+      const hint = status === "draft"
+        ? (missing.length ? `${missing.join(", ")} 입력 필요` : `참가자 ${participantCount}명 · 준비 완료`)
+        : (nextGroupText || "");
+      const button = `<button type="button" class="op-next-v314" onclick="${escapeAttr(primary.onClick)}"><span><small>지금 할 일</small><b>▶ ${escapeHtml(primary.label)}</b></span>${hint ? `<em>${escapeHtml(hint)}</em>` : ""}</button>`;
+      if (status !== "draft") return `<div class="op-next-wrap-v314" style="grid-column:1/-1">${button}</div>`;
+      const nameDone = !missing.includes("대회명");
+      const playersDone = participantCount >= 2;
+      const text = String(state.inputText || "");
+      return `<div class="op-next-wrap-v314" style="grid-column:1/-1">
+        <div class="op-quick-v314">
+          <div class="op-quick-step-v314 ${nameDone ? "is-done" : ""}"><label for="quickNameV314"><b>① 대회명</b>${nameDone ? " ✓" : ""}</label>
+            <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" /></div>
+          <div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickPlayersV314"><b>② 참가자</b> <span id="quickCountV314">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
+            <textarea id="quickPlayersV314" class="mini-input" rows="4" placeholder="한 줄에 한 명씩 입력 (이름/팀)&#10;예) 홍길동/GEEKS&#10;김철수" oninput="previewQuickPlayersV314(this.value)">${escapeHtml(text)}</textarea>
+            <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="applyQuickPlayersV314()">참가자 적용</button><button type="button" class="ghost" onclick="openDbPage()">선수 명단에서 고르기</button></div></div>
+          ${button}
+        </div>
+      </div>`;
+    }
+
+    function previewQuickPlayersV314(value) {
+      const count = String(value || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean).length;
+      const el = document.getElementById("quickCountV314");
+      if (el) el.textContent = `${count}명 (적용 전)`;
+    }
+
+    function applyQuickPlayersV314() {
+      if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 시작된 뒤에는 선수 명단 화면에서 바꾸세요.");
+      const raw = String(document.getElementById("quickPlayersV314")?.value || "");
+      const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const seen = new Set();
+      const unique = lines.filter(line => {
+        const key = normalizeKey(line.split(/[\/\t,]/)[0] || line);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      state.inputText = unique.join("\n");
+      saveLiveState();
+      renderOperator();
+      if (unique.length < lines.length) alert(`같은 이름 ${lines.length - unique.length}명은 한 번만 넣었습니다.`);
     }
 
     function renderOperatorCommandBarV224() {
@@ -6702,6 +6759,18 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .op-steps-v313{display:flex;gap:6px;margin-top:2px}
 #app .op-step-v313{flex:1;text-align:center;font-size:12px;padding:7px 2px;border-radius:10px;background:#fff;border:1px solid #e5e7eb;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #app .op-step-v313.is-done{background:#dcfce7;color:#166534;border-color:#86efac}
+#app .op-next-wrap-v314{display:flex;flex-direction:column;gap:10px;margin-top:4px}
+#app button.op-next-v314{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;width:100%!important;height:auto!important;min-height:64px!important;background:#be185d!important;border:0!important;color:#fff!important;border-radius:16px!important;padding:12px 16px!important;text-align:left!important;box-shadow:0 6px 16px rgba(190,24,93,.25)!important}
+#app .op-next-v314 span{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+#app .op-next-v314 small{font-size:12px;opacity:.9;color:#fff}#app .op-next-v314 b{font-size:19px;color:#fff}
+#app .op-next-v314 em{font-style:normal;font-size:13px;opacity:.95;text-align:right;color:#fff;white-space:normal}
+#app .op-quick-v314{display:grid;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:12px}
+#app .op-quick-step-v314{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:12px;background:#f8fafc;border:1px solid #eef2f7}
+#app .op-quick-step-v314.is-done{background:#f0fdf4;border-color:#bbf7d0}
+#app .op-quick-step-v314 label{font-size:14px;color:#111827}
+#app .op-quick-step-v314 textarea.mini-input{height:auto!important;min-height:110px!important;resize:vertical;font-size:14px!important;line-height:1.5!important;padding:8px 10px!important;white-space:pre-wrap!important}
+#app .op-quick-actions-v314{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
+#app .op-quick-actions-v314 button{min-height:40px!important;height:auto!important;font-size:13px!important;padding:6px!important}
 #app .op-step-v313.is-current{background:#be185d;color:#fff;border-color:#be185d;font-weight:700}
 `;
       document.head.appendChild(style);
