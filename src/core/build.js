@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 311,
-    label: "BUILD v311 VENUES PLACES REDRAW",
-    title: "MINI4WD TOURNAMENT MAKER - v311 VENUES PLACES REDRAW",
-    rulesChanged: false,
+    version: 312,
+    label: "BUILD v312 LANE SENSOR TIMING",
+    title: "MINI4WD TOURNAMENT MAKER - v312 LANE SENSOR TIMING",
+    rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 311,
-      app: 311,
+      build: 312,
+      app: 312,
       css: 299,
       operatorMobileCss: 285,
       og: 51

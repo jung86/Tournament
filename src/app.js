@@ -3395,6 +3395,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
               <div class="finalist-item"><b>레인 중복 회피</b><br>${state.settings.sameLanePrevention ? "적용" : "없음"}</div>
               <div class="finalist-item"><b>재대결 회피</b><br>${avoidanceLabel(getRematchAvoidanceLevelV300())}</div>
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소" /></div>
+              ${renderTimingSettingsV312()}
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
             </div>
           </section>
@@ -4010,7 +4011,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const className = `group operator-group-v227 operator-group-v285 operator-group-${stateName}-v285${collapsible ? " operator-group-collapsible-v285" : ""}`;
       const attributes = `data-operator-group-state="${escapeAttr(stateName)}" data-operator-group-index="${originalIndex}" style="--operator-group-original-order-v285:${originalIndex}"`;
       const title = renderOperatorGroupTitleV285(group, stateName);
-      const slots = group.slots.map(player => renderPointPlayerSlot(player, group, stage, roundIndex, stageIndex)).join("");
+      const isCurrentStageV312 = state.qualifierRounds[roundIndex]?.stages?.length - 1 === stageIndex;
+      const slots = group.slots.map(player => renderPointPlayerSlot(player, group, stage, roundIndex, stageIndex)).join("") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "");
       if (collapsible) {
         return `<details class="${className}" ${attributes}><summary class="group-title operator-group-summary-v285">${title}</summary><div class="operator-group-body-v285">${slots}</div></details>`;
       }
@@ -4248,7 +4250,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const className = `group operator-group-v227 operator-group-v285 operator-group-${stateName || "standard"}-v285${collapsible ? " operator-group-collapsible-v285" : ""}${isManualLaneStage(stage) ? " round-final-manual-lane-group" : ""}`;
       const attributes = `data-operator-group-state="${escapeAttr(stateName)}" data-operator-group-index="${originalIndex}" style="--operator-group-original-order-v285:${originalIndex}"`;
       const title = renderOperatorGroupTitleV285(group, stateName);
-      const slots = group.slots.map(player => renderPlayerSlot(player, group, roundIndex, stageIndex, stage)).join("") + (String(stage?.type || "").startsWith("ggp") ? renderGgpGroupResult(group, roundIndex, stageIndex) : "");
+      const isCurrentStageV312 = state.qualifierRounds[roundIndex]?.stages?.length - 1 === stageIndex;
+      const slots = group.slots.map(player => renderPlayerSlot(player, group, roundIndex, stageIndex, stage)).join("") + (String(stage?.type || "").startsWith("ggp") ? renderGgpGroupResult(group, roundIndex, stageIndex) : "") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "");
       if (collapsible) {
         return `<details class="${className}" ${attributes}><summary class="group-title operator-group-summary-v285">${title}</summary><div class="operator-group-body-v285">${slots}</div></details>`;
       }
@@ -6623,6 +6626,383 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
 
+    /* v312: lane sensor timing. An ESP32 at the finish line posts one event per car pass
+       ({ lane, ms, seq, at }) to timingEvents/{venueId}/{deviceId}/events. Because every lap moves a
+       car to the next lane in a fixed order, the lane of each pass tells which car it was, so cars need
+       no chip. The operator arms one heat, the site turns passes into laps, times and course-outs
+       (이탈), and one button applies the finish order as advancers, points or final places. */
+    const TIMING_EVENTS_PATH_V312 = "timingEvents";
+    let timingWatchV312 = null;
+    let timingEventsV312 = [];
+    let timingStatusV312 = null;
+    let timingArmedV312 = null;
+    let timingTickV312 = null;
+    let timingSimTimersV312 = [];
+
+    function getTimingSettingsV312() {
+      const raw = state?.settings?.timing || {};
+      const laneCount = Math.max(1, Math.min(8, Number(state?.settings?.laneCount || 3) || 3));
+      const int = (value, min, max, fallback) => {
+        const n = Math.round(Number(value));
+        return Number.isFinite(n) && n >= min && n <= max ? n : fallback;
+      };
+      const defaultOrder = Array.from({ length: laneCount }, (_, i) => i + 1);
+      const parsedOrder = String(raw.laneOrder || "").split(/[^0-9]+/).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= laneCount);
+      const laneOrder = parsedOrder.length === laneCount && new Set(parsedOrder).size === laneCount ? parsedOrder : defaultOrder;
+      return {
+        enabled: raw.enabled === true,
+        deviceId: String(raw.deviceId || "").trim() ? normalizeKey(raw.deviceId) : "lane-sensor-1",
+        laps: int(raw.laps, 1, 30, 3),
+        laneChange: raw.laneChange !== false,
+        laneOrder,
+        coSeconds: int(raw.coSeconds, 2, 120, 15),
+        minLapMs: int(raw.minLapMs, 200, 20000, 1500)
+      };
+    }
+
+    function setTimingSettingV312(key, value) {
+      if (!canModifyTournamentAction("랩 센서 설정")) return;
+      state.settings.timing = { ...(state.settings.timing || {}), [key]: value };
+      saveLiveState();
+      if (key === "enabled" || key === "deviceId") restartTimingWatchV312();
+      renderOperator();
+    }
+
+    function timingRefPathV312(settings = getTimingSettingsV312()) {
+      return `${TIMING_EVENTS_PATH_V312}/${currentVenueId()}/${settings.deviceId}`;
+    }
+
+    function stopTimingWatchV312() {
+      if (timingWatchV312) {
+        try { timingWatchV312.eventsRef.off("value", timingWatchV312.eventsCb); } catch (error) {}
+        try { timingWatchV312.statusRef.off("value", timingWatchV312.statusCb); } catch (error) {}
+      }
+      timingWatchV312 = null;
+    }
+
+    function restartTimingWatchV312() {
+      stopTimingWatchV312();
+      ensureTimingWatchV312();
+    }
+
+    function ensureTimingWatchV312() {
+      const settings = getTimingSettingsV312();
+      if (!settings.enabled) { stopTimingWatchV312(); return; }
+      const path = timingRefPathV312(settings);
+      if (timingWatchV312?.path === path) return;
+      stopTimingWatchV312();
+      const db = initFirebase();
+      if (!db) return;
+      const eventsRef = db.ref(`${path}/events`).limitToLast(400);
+      const statusRef = db.ref(`${path}/status`);
+      const eventsCb = snap => {
+        const raw = snap.val() || {};
+        timingEventsV312 = Object.entries(raw).map(([key, item]) => ({
+          key,
+          lane: Number(item?.lane),
+          ms: Number(item?.ms),
+          at: Number(item?.at),
+          seq: Number(item?.seq || 0),
+          sim: item?.sim === true
+        })).filter(item => Number.isInteger(item.lane) && item.lane >= 0 && item.lane <= 8 && Number.isFinite(item.ms) && Number.isFinite(item.at))
+          .sort((a, b) => a.at - b.at || a.ms - b.ms || a.seq - b.seq);
+        refreshTimingPanelsV312();
+      };
+      const statusCb = snap => { timingStatusV312 = snap.val() || null; refreshTimingPanelsV312(); };
+      eventsRef.on("value", eventsCb, error => console.warn("timing events watch failed", error));
+      statusRef.on("value", statusCb, () => {});
+      timingWatchV312 = { path, eventsRef, eventsCb, statusRef, statusCb };
+    }
+
+    function getTimingHeatV312(armed = timingArmedV312) {
+      if (!armed) return null;
+      if (armed.roundIndex === -1) {
+        const group = getFinalGroups().find(item => String(item.id) === String(armed.groupId));
+        return group ? { group, stage: null, isFinal: true } : null;
+      }
+      const stage = state.qualifierRounds[armed.roundIndex]?.stages?.[armed.stageIndex];
+      const group = stage?.groups?.find(item => String(item.id) === String(armed.groupId));
+      return group ? { group, stage, isFinal: false } : null;
+    }
+
+    function timingNextLaneV312(lane, settings) {
+      if (!settings.laneChange) return lane;
+      const order = settings.laneOrder;
+      const index = order.indexOf(Number(lane));
+      return index < 0 ? lane : order[(index + 1) % order.length];
+    }
+
+    // Pure: passes -> laps per car. Times are device milliseconds.
+    function computeHeatTimingV312({ cars, events, startMs, nowMs, settings }) {
+      const coMs = settings.coSeconds * 1000;
+      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], finished: false, co: false, coAtMs: null, totalMs: null }));
+      const unmatched = [];
+      const markCourseOuts = time => rows.forEach(row => {
+        if (!row.finished && !row.co && time - row.lastMs > coMs) { row.co = true; row.coAtMs = row.lastMs - startMs; }
+      });
+      events.forEach(event => {
+        if (event.lane === 0 || event.ms < startMs) return;
+        markCourseOuts(event.ms);
+        const candidates = rows.filter(row => !row.finished && !row.co
+          && timingNextLaneV312(row.lane, settings) === event.lane
+          && event.ms - row.lastMs >= settings.minLapMs);
+        if (!candidates.length) { unmatched.push(event); return; }
+        // Two cars can expect the same lane (e.g. a car that just left the track); pick the one whose
+        // usual lap time fits this pass best, then the one with fewer laps.
+        const allLaps = rows.flatMap(row => row.lapMs);
+        const averageLap = list => list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null;
+        const fallbackLap = averageLap(allLaps);
+        const cost = row => {
+          const lap = averageLap(row.lapMs) ?? fallbackLap;
+          return lap == null ? 0 : Math.abs(event.ms - (row.lastMs + lap));
+        };
+        candidates.sort((a, b) => cost(a) - cost(b) || a.laps - b.laps || a.lastMs - b.lastMs);
+        const row = candidates[0];
+        row.lapMs.push(event.ms - row.lastMs);
+        row.lane = event.lane;
+        row.lanes.push(event.lane);
+        row.laps += 1;
+        row.lastMs = event.ms;
+        if (row.laps >= settings.laps) { row.finished = true; row.totalMs = event.ms - startMs; }
+      });
+      if (Number.isFinite(nowMs)) markCourseOuts(nowMs);
+      const order = rows.slice().sort((a, b) => {
+        const rank = row => row.finished ? 0 : row.co ? 2 : 1;
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        if (a.finished) return a.totalMs - b.totalMs;
+        return b.laps - a.laps || a.lastMs - b.lastMs;
+      });
+      order.forEach((row, index) => { row.place = row.finished ? index + 1 : null; });
+      return { rows: order, unmatched, done: rows.every(row => row.finished || row.co) };
+    }
+
+    // Device clock -> server clock: the smallest (server time - device ms) seen is the best estimate.
+    function timingClockOffsetV312(events) {
+      const offsets = events.filter(event => Number.isFinite(event.at) && Number.isFinite(event.ms)).map(event => event.at - event.ms);
+      return offsets.length ? Math.min(...offsets) : null;
+    }
+
+    function getArmedTimingResultV312() {
+      const heat = getTimingHeatV312();
+      if (!heat) return null;
+      const settings = getTimingSettingsV312();
+      const events = timingEventsV312.filter(event => event.at >= timingArmedV312.armedAt - 1500);
+      const offset = timingClockOffsetV312(events.length ? events : timingEventsV312);
+      const startEvent = events.find(event => event.lane === 0);
+      const startMs = startEvent ? startEvent.ms : offset == null ? null : timingArmedV312.armedAt - offset;
+      const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane).map(player => ({ id: player.id, name: player.name, lane: player.lane }));
+      if (startMs == null) return { heat, settings, rows: cars.map(car => ({ ...car, startLane: car.lane, laps: 0, lapMs: [], lanes: [], finished: false, co: false })), done: false, waiting: true, unmatched: [] };
+      const nowMs = offset == null ? null : firebaseServerNowV279() - offset;
+      return { heat, settings, waiting: false, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings }) };
+    }
+
+    function formatTimingMsV312(ms) {
+      return Number.isFinite(ms) ? `${(ms / 1000).toFixed(3)}초` : "-";
+    }
+
+    function timingRowLabelV312(row) {
+      if (row.finished) return `${row.place}위 · ${formatTimingMsV312(row.totalMs)}`;
+      if (row.co) return `이탈 · ${row.laps}랩 · ${formatTimingMsV312(row.coAtMs)}`;
+      return `${row.laps}랩 주행 중`;
+    }
+
+    function armTimingV312(roundIndex, stageIndex, groupId) {
+      if (!canModifyTournamentAction("센서 기록 시작")) return;
+      ensureTimingWatchV312();
+      timingArmedV312 = { roundIndex, stageIndex, groupId: String(groupId), armedAt: firebaseServerNowV279() };
+      clearTimingSimV312();
+      if (timingTickV312) clearInterval(timingTickV312);
+      timingTickV312 = setInterval(refreshTimingPanelsV312, 500);
+      renderOperator();
+    }
+
+    function cancelTimingV312() {
+      timingArmedV312 = null;
+      clearTimingSimV312();
+      if (timingTickV312) { clearInterval(timingTickV312); timingTickV312 = null; }
+      renderOperator();
+    }
+
+    function clearTimingSimV312() {
+      timingSimTimersV312.forEach(timer => clearTimeout(timer));
+      timingSimTimersV312 = [];
+    }
+
+    // Test without hardware: write passes that look like a real heat into the same path the sensor uses.
+    function simulateTimingV312() {
+      const heat = getTimingHeatV312();
+      if (!heat) return showError("먼저 센서 기록을 시작하세요.");
+      const db = initFirebase();
+      if (!db) return showError("서버에 연결되지 않았습니다.");
+      const settings = getTimingSettingsV312();
+      const ref = db.ref(`${timingRefPathV312(settings)}/events`);
+      const deviceBase = Math.round(firebaseServerNowV279() - (timingArmedV312.armedAt - 3000));
+      clearTimingSimV312();
+      const send = (delay, lane, seq) => timingSimTimersV312.push(setTimeout(() => {
+        Promise.resolve(ref.push({ lane, ms: deviceBase + delay, seq, at: Math.round(firebaseServerNowV279()), sim: true })).catch(error => console.warn("timing sim write failed", error));
+      }, delay));
+      let seq = 0;
+      send(0, 0, seq++);
+      const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane);
+      const passes = [];
+      cars.forEach(car => {
+        const pace = 2600 + Math.random() * 1400;
+        const outAfter = Math.random() < 0.2 ? Math.floor(Math.random() * settings.laps) : null;
+        let lane = Number(car.lane);
+        let t = 0;
+        for (let lap = 0; lap < settings.laps; lap += 1) {
+          if (outAfter === lap) break;
+          t += pace * (0.95 + Math.random() * 0.1);
+          lane = timingNextLaneV312(lane, settings);
+          passes.push({ t, lane });
+        }
+      });
+      passes.sort((a, b) => a.t - b.t).forEach(pass => send(Math.round(pass.t), pass.lane, seq++));
+    }
+
+    function applyTimingResultV312() {
+      const result = getArmedTimingResultV312();
+      if (!result || result.waiting) return showError("아직 센서 기록이 없습니다.");
+      if (!result.done && !confirm("아직 달리는 차가 있습니다. 지금까지 기록으로 결과를 넣을까요?")) return;
+      const { heat } = result;
+      const { group, stage, isFinal } = heat;
+      const armed = timingArmedV312;
+      const finishers = result.rows.filter(row => row.finished);
+      const ranked = result.rows.filter(row => row.finished || row.co);
+      if (!ranked.length) return showError("완주하거나 이탈한 차가 없습니다.");
+      const pickIds = count => finishers.slice(0, count).map(row => row.id);
+      if (isFinal) {
+        const winnerId = finishers[0]?.id;
+        (group.advanceIds || []).slice().forEach(id => { if (!samePlayerIdV280(id, winnerId)) toggleFinalWinner(id, group.id); });
+        if (winnerId && !(group.advanceIds || []).some(id => samePlayerIdV280(id, winnerId))) toggleFinalWinner(winnerId, group.id);
+        if (finalPlacesEnabledV310()) {
+          [2, 3].forEach(place => {
+            const row = finishers[place - 1];
+            if (row && getFinalPlaceV310(group, row.id) !== (place === 2 ? "준우승" : "3위")) setFinalPlaceV310(group.id, row.id, place);
+          });
+        }
+      } else if (stage.type === "points") {
+        const options = (stage.pointOptions || [3, 2, 1, 0]).map(Number).filter(Number.isFinite).sort((a, b) => b - a);
+        const lowest = options.length ? options[options.length - 1] : 0;
+        result.rows.forEach(row => {
+          const score = row.finished ? (options[row.place - 1] ?? lowest) : lowest;
+          setPointScore(armed.roundIndex, armed.stageIndex, group.id, row.id, score);
+        });
+      } else if (stage.type === "pointTieBreak" || stage.type === "pointLadder") {
+        return showError("이 경기는 순서를 직접 선택하세요. 기록 시간은 아래에 표시됩니다.");
+      } else {
+        const roundFinalRanks = (isCrowMode() || isGgpMode()) && isConfirmableRoundFinalStageV228(stage);
+        const count = stage.type === "pointCutoffTie" ? Number(stage.pointCutoffSpots || 1) : roundFinalRanks ? 3 : 1;
+        const want = pickIds(count);
+        (group.advanceIds || []).slice().forEach(id => { if (!want.some(w => samePlayerIdV280(w, id))) toggleAdvance(armed.roundIndex, armed.stageIndex, group.id, id); });
+        want.forEach(id => { if (!(group.advanceIds || []).some(item => samePlayerIdV280(item, id))) toggleAdvance(armed.roundIndex, armed.stageIndex, group.id, id); });
+      }
+      group.timing = {
+        at: firebaseServerNowV279(),
+        laps: result.settings.laps,
+        rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), lanes: row.lanes }))
+      };
+      logTournamentAction("센서 결과 적용", `${group.name || ""} ${finishers.map(row => row.name).join(" > ")}`.trim());
+      timingArmedV312 = null;
+      clearTimingSimV312();
+      if (timingTickV312) { clearInterval(timingTickV312); timingTickV312 = null; }
+      saveLiveState();
+      renderOperator();
+      syncOperatorLiveStateV269("applyTimingResult");
+      scheduleSettledLiveSyncV272("applyTimingResult");
+    }
+
+    function timingRecordTextV312(group, playerId) {
+      const row = (group?.timing?.rows || []).find(item => samePlayerIdV280(item.id, playerId));
+      if (!row) return "";
+      if (row.finished) return formatTimingMsV312(row.totalMs);
+      if (row.co) return `이탈 ${row.laps}랩 ${formatTimingMsV312(row.coAtMs)}`;
+      return "";
+    }
+
+    function renderTimingPanelBodyV312(roundIndex, stageIndex, group) {
+      const isArmedHere = timingArmedV312 && timingArmedV312.roundIndex === roundIndex && timingArmedV312.stageIndex === stageIndex && String(timingArmedV312.groupId) === String(group.id);
+      const args = `${roundIndex},${stageIndex},'${escapeAttr(group.id)}'`;
+      if (!isArmedHere) {
+        const saved = group.timing?.rows?.length
+          ? `<div class="timing-saved-v312">${group.timing.rows.map(row => {
+            const player = (group.slots || []).find(item => samePlayerIdV280(item.id, row.id));
+            return `<span>${escapeHtml(player?.name || "")} ${escapeHtml(timingRecordTextV312(group, row.id))}</span>`;
+          }).join(" · ")}</div>`
+          : "";
+        return `${saved}<button type="button" class="ghost" ${timingArmedV312 ? "disabled" : ""} onclick="armTimingV312(${args})">센서 기록 시작</button>`;
+      }
+      const result = getArmedTimingResultV312();
+      if (!result) return "";
+      const settings = result.settings;
+      const lines = result.rows.map(row => {
+        const last = row.lapMs?.length ? formatTimingMsV312(row.lapMs[row.lapMs.length - 1]) : "-";
+        const lanes = [row.startLane, ...(row.lanes || [])].join("→");
+        return `<tr class="${row.co ? "timing-co-v312" : row.finished ? "timing-done-v312" : ""}"><td>${escapeHtml(row.name || "")}</td><td>${escapeHtml(row.laps)}/${escapeHtml(settings.laps)}</td><td>${escapeHtml(last)}</td><td>${escapeHtml(timingRowLabelV312(row))}</td><td><small>${escapeHtml(lanes)}</small></td></tr>`;
+      }).join("");
+      const head = result.waiting
+        ? `<p class="hint">센서 신호를 기다리는 중입니다. 차를 출발시키세요.</p>`
+        : `<p class="hint">${result.done ? "모든 차가 완주 또는 이탈했습니다." : "기록 중"}${result.startedByButton ? " · 출발 버튼 기준" : " · 기록 시작 버튼 기준"}${result.unmatched.length ? ` · 맞지 않는 신호 ${result.unmatched.length}개` : ""}</p>`;
+      return `${head}<table class="timing-table-v312"><thead><tr><th>선수</th><th>랩</th><th>최근 랩</th><th>결과</th><th>레인</th></tr></thead><tbody>${lines}</tbody></table>
+        <div class="btnrow"><button type="button" class="primary" onclick="applyTimingResultV312()">결과 적용</button><button type="button" class="ghost" onclick="simulateTimingV312()">가짜 신호로 시험</button><button type="button" class="ghost" onclick="cancelTimingV312()">취소</button></div>`;
+    }
+
+    function renderTimingPanelV312(roundIndex, stageIndex, group) {
+      if (!getTimingSettingsV312().enabled || !group) return "";
+      ensureTimingStyleV312();
+      ensureTimingWatchV312();
+      const id = `timing-panel-${String(roundIndex)}-${String(stageIndex)}-${String(group.id)}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+      return `<div class="timing-panel-v312" id="${escapeAttr(id)}" data-round="${roundIndex}" data-stage="${stageIndex}" data-group="${escapeAttr(group.id)}">${renderTimingPanelBodyV312(roundIndex, stageIndex, group)}</div>`;
+    }
+
+    function refreshTimingPanelsV312() {
+      document.querySelectorAll(".timing-panel-v312").forEach(el => {
+        const roundIndex = Number(el.dataset.round);
+        const stageIndex = Number(el.dataset.stage);
+        const groupId = el.dataset.group;
+        const heat = getTimingHeatV312({ roundIndex, stageIndex, groupId });
+        if (heat) el.innerHTML = renderTimingPanelBodyV312(roundIndex, stageIndex, heat.group);
+      });
+      const status = document.getElementById("timingStatusV312");
+      if (status) status.textContent = timingStatusTextV312();
+    }
+
+    function timingStatusTextV312() {
+      const at = Number(timingStatusV312?.at || 0);
+      if (!at) return "센서 신호 없음";
+      const seconds = Math.max(0, Math.round((firebaseServerNowV279() - at) / 1000));
+      return seconds <= 30 ? `센서 연결됨 (${seconds}초 전 신호)` : `센서 끊김 (${seconds}초 전 마지막 신호)`;
+    }
+
+    function renderTimingSettingsV312() {
+      const s = getTimingSettingsV312();
+      const laneCount = Number(state.settings.laneCount || 3);
+      return `<div class="finalist-item timing-settings-v312"><b>랩 센서</b>
+        <label style="display:flex;gap:6px;align-items:center;margin-top:6px;"><input type="checkbox" ${s.enabled ? "checked" : ""} onchange="setTimingSettingV312('enabled', this.checked)" /> 센서로 결과 기록</label>
+        ${s.enabled ? `<div class="form-grid" style="margin-top:6px;">
+          <div><label>랩 수</label><input class="mini-input" type="number" min="1" max="30" value="${escapeAttr(s.laps)}" onchange="setTimingSettingV312('laps', this.value)" /></div>
+          <div><label>이탈 판정(초)</label><input class="mini-input" type="number" min="2" max="120" value="${escapeAttr(s.coSeconds)}" onchange="setTimingSettingV312('coSeconds', this.value)" /></div>
+          <div><label>레인체인지</label><select class="mini-input" onchange="setTimingSettingV312('laneChange', this.value === 'on')"><option value="on" ${s.laneChange ? "selected" : ""}>있음</option><option value="off" ${s.laneChange ? "" : "selected"}>없음</option></select></div>
+          <div><label>레인 순서 (${laneCount}레인)</label><input class="mini-input" value="${escapeAttr(s.laneOrder.join(">"))}" placeholder="예: 1>2>3" onchange="setTimingSettingV312('laneOrder', this.value)" /></div>
+          <div><label>센서 이름</label><input class="mini-input" value="${escapeAttr(s.deviceId)}" onchange="setTimingSettingV312('deviceId', this.value)" /></div>
+        </div>
+        <small class="meta" id="timingStatusV312">${escapeHtml(timingStatusTextV312())}</small>
+        <small class="meta" style="display:block;">레인 순서: 한 바퀴 돌 때 차가 옮겨 가는 순서입니다. 1>2>3이면 1번→2번→3번→1번 레인.</small>` : ""}
+      </div>`;
+    }
+
+    function ensureTimingStyleV312() {
+      if (document.getElementById("timing-style-v312")) return;
+      const style = document.createElement("style");
+      style.id = "timing-style-v312";
+      style.textContent = `.timing-panel-v312{margin-top:8px;padding:8px;border:1px dashed rgba(127,127,127,.45);border-radius:10px;font-size:13px}
+.timing-panel-v312 .btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.timing-table-v312{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto}.timing-table-v312 td,.timing-table-v312 th{padding:4px 3px;text-align:left;border-bottom:1px solid rgba(127,127,127,.2);white-space:nowrap}.timing-table-v312 th{font-weight:600;opacity:.7}
+.timing-co-v312 td{color:#d9534f}.timing-done-v312 td:first-child{font-weight:700}
+.timing-saved-v312{margin-bottom:6px;font-size:12px;opacity:.85}`;
+      document.head.appendChild(style);
+    }
+
     /* v310: venue names are picked from (or snapped to) the venues that already exist, so
        "GEEKS 레이싱" and "geeks레이싱" no longer split records or overlay links into two venues. */
     let knownVenuesCacheV310 = null;
@@ -7569,7 +7949,8 @@ function exportTournamentCsv() {
         팀명: row.팀명 || "",
         점수: row.점수 ?? "",
         결과: row.결과 || "",
-        비고: row.비고 || ""
+        비고: row.비고 || "",
+        ...(row.기록 ? { 기록: String(row.기록).slice(0, 40) } : {})
       }));
       const winners = publicRows.filter(row => row.결과 === "최종우승").map(row => row.선수명).filter(Boolean);
       return {
@@ -9296,7 +9677,7 @@ function normalizePlayerForFinal(player, extra = {}) {
             </div>
           </div>
         `;
-      }).join("")}${isGgpMode() ? renderGgpGroupResult(group, -1, 0) : ""}</article>`;
+      }).join("")}${isGgpMode() ? renderGgpGroupResult(group, -1, 0) : ""}${renderTimingPanelV312(-1, 0, group)}</article>`;
     }
 
     function renderFinalPlacesSummaryV310(groups) {
@@ -9632,7 +10013,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const score = stage.type === "points" && !player.isEmptyLane ? Number((group.points || {})[player.id] ?? 0) : "";
         const ident = resolvePlayerIdentity(player);
         const result = getQualifierStageResultV187(round, stage, stageIndex, group, player);
-        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: round.title, 단계: stage.name, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: score, 결과: result, 비고: stage.type || "" });
+        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: round.title, 단계: stage.name, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: score, 결과: result, 비고: stage.type || "", 기록: player.isEmptyLane ? "" : timingRecordTextV312(group, player.id) });
       }))));
       const resultFinalGroups = [...(state.finalRace?.semiGroups || []), ...getFinalGroups()];
       if (state.finalRace) resultFinalGroups.forEach(group => group.slots.forEach(player => {
@@ -9642,7 +10023,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const isGgpSemi = state.finalRace.type === "ggpSemiFinal" || (savedSemi && state.finalRace.type === "ggpFinal");
         const isCrowSemi = state.finalRace.type === "crowSemi" || (savedSemi && state.finalRace.type === "crowFinal");
         const finalType = isGgpSemi ? "GGP최종준결" : isCrowSemi ? "9강준결" : "FINAL";
-        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: isGgpSemi ? "GGP 최종 준결승" : isCrowSemi ? "9강 최종 준결" : state.finalRace.name || "최종 결승", 단계: finalType, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: "", 결과: player.isEmptyLane ? "빈 레인" : selected ? (isCrowSemi || isGgpSemi ? "결승진출" : "최종우승") : (!isCrowSemi && !isGgpSemi && getFinalPlaceV310(group, player.id)) || "결승참가", 비고: isGgpSemi ? "ggpSemiFinal" : isCrowSemi ? "crowSemi" : state.finalRace.type || "final" });
+        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: isGgpSemi ? "GGP 최종 준결승" : isCrowSemi ? "9강 최종 준결" : state.finalRace.name || "최종 결승", 단계: finalType, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: "", 결과: player.isEmptyLane ? "빈 레인" : selected ? (isCrowSemi || isGgpSemi ? "결승진출" : "최종우승") : (!isCrowSemi && !isGgpSemi && getFinalPlaceV310(group, player.id)) || "결승참가", 비고: isGgpSemi ? "ggpSemiFinal" : isCrowSemi ? "crowSemi" : state.finalRace.type || "final", 기록: player.isEmptyLane ? "" : timingRecordTextV312(group, player.id) });
       }));
       return rows;
     }

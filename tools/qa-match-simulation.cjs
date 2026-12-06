@@ -708,6 +708,72 @@ async function runViewport(browser, viewport) {
       await runNormalRound(2);
       await finishStandardFinal(historyBefore);
 
+      // v312: lane sensor timing. Passes identify cars by lane order; course-outs and finish order apply as results.
+      await reset("basic", 3, 6);
+      startQualifierRound(0);
+      await ensureLease("qa-timing-v312");
+      state.settings.timing = { enabled: true, laps: 3, laneOrder: "1>2>3", coSeconds: 10, deviceId: "qa-sensor" };
+      {
+        const stage = lastStage(0);
+        const group = stage.groups.find(item => actualSlots(item).length >= 2);
+        const cars = actualSlots(group);
+        armTimingV312(0, state.qualifierRounds[0].stages.indexOf(stage), group.id);
+        // Pretend the heat started 30 s ago so the 10 s course-out window has passed.
+        const armedAt = firebaseServerNowV279() - 30000;
+        timingArmedV312.armedAt = armedAt;
+        const deviceZero = 1000000;
+        const next = lane => (lane % 3) + 1;
+        const events = [{ lane: 0, ms: deviceZero, at: armedAt + 10 }];
+        const paceByIndex = [3000, 2800, 3300];
+        cars.forEach((car, index) => {
+          let lane = Number(car.lane);
+          const laps = index === 2 ? 1 : 3; // third car leaves the track after one lap
+          for (let lap = 1; lap <= laps; lap += 1) {
+            lane = next(lane);
+            const ms = deviceZero + paceByIndex[index] * lap;
+            events.push({ lane, ms, at: armedAt + 10 + (ms - deviceZero) });
+          }
+        });
+        events.push({ lane: 2, ms: deviceZero + 500, at: armedAt + 510 }); // noise right after start
+        timingEventsV312 = events.sort((a, b) => a.at - b.at).map((item, i) => ({ ...item, seq: i, key: `e${i}` }));
+        const result = getArmedTimingResultV312();
+        const byId = id => result.rows.find(row => row.id === id);
+        assert(byId(cars[1].id).finished && byId(cars[1].id).place === 1, `fastest car was not first ${JSON.stringify({ result, cars: cars.map(c => [c.id, c.lane]), events: timingEventsV312 })}`);
+        assert(byId(cars[0].id).place === 2 && Math.round(byId(cars[0].id).totalMs) === 9000, "second car time wrong");
+        if (cars[2]) {
+          const out = byId(cars[2].id);
+          assert(out.co && out.laps === 1, `course-out not detected: ${JSON.stringify(out)}`);
+        }
+        assert(result.unmatched.length === 1, `noise pass should stay unmatched: ${result.unmatched.length}`);
+        applyTimingResultV312();
+        await wait(120);
+        assert((group.advanceIds || []).length === 1 && group.advanceIds[0] === cars[1].id, "timing did not select the winner");
+        assert(group.timing?.rows?.length === cars.length, "timing summary not saved on the heat");
+        assert(timingRecordTextV312(group, cars[1].id) === "8.400초", `timing record text: ${timingRecordTextV312(group, cars[1].id)}`);
+        // The built-in simulator writes passes through Firebase like the real sensor does.
+        const other = stage.groups.find(item => item !== group && actualSlots(item).length >= 2);
+        let simulated = null;
+        if (other) {
+          armTimingV312(0, state.qualifierRounds[0].stages.indexOf(stage), other.id);
+          simulateTimingV312();
+          await wait(14000);
+          simulated = getArmedTimingResultV312();
+          const panel = document.querySelector(`.timing-panel-v312[data-group="${other.id}"]`);
+          assert(panel && panel.querySelector(".timing-table-v312"), "timing panel did not render the live table");
+          assert(simulated && !simulated.waiting && simulated.rows.some(row => row.laps > 0), "simulated passes did not reach the timing panel");
+          assert(simulated.unmatched.length === 0, `simulated passes left unmatched: ${simulated.unmatched.length}`);
+          cancelTimingV312();
+        }
+        algorithmChecks.laneSensorTimingV312 = { cars: cars.length, winner: cars[1].name, simulated: simulated ? simulated.rows.map(row => timingRowLabelV312(row)) : null };
+      }
+      state.settings.timing = { enabled: false };
+      stopTimingWatchV312();
+      historyBefore = historyCount();
+      await runNormalRound(0);
+      await runNormalRound(1);
+      await runNormalRound(2);
+      await finishStandardFinal(historyBefore);
+
       await reset("points5Tree", 3, 9);
       historyBefore = historyCount();
       startQualifierRound(0);
