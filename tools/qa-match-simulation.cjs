@@ -708,6 +708,38 @@ async function runViewport(browser, viewport) {
       await runNormalRound(2);
       await finishStandardFinal(historyBefore);
 
+      // v315: quick paste keeps same-name players from different teams and reads KakaoTalk-style lines.
+      {
+        const parsed = parseQuickListV315("1. 김민수/A팀\n2) 김민수(B팀)\n김민수/A팀\n• 박지훈 - GEEKS\n최강 블루팀\nMini King");
+        assert(parsed.entries.length === 5 && parsed.dupes === 1, `quick paste parse: ${JSON.stringify(parsed)}`);
+        assert(parsed.entries.map(e => e.line).join("|") === "김민수/A팀|김민수/B팀|박지훈/GEEKS|최강/블루팀|Mini King", `quick paste lines: ${parsed.entries.map(e => e.line).join("|")}`);
+        state.tournament.status = "draft";
+        renderOperator();
+        const existingArea = document.getElementById("quickPlayersV314");
+        const area = existingArea || document.createElement("textarea");
+        area.id = "quickPlayersV314";
+        area.value = "김민수/A팀\n김민수/B팀\n박지훈";
+        if (!existingArea) document.body.appendChild(area);
+        const before = state.inputText;
+        const originalAlert = window.alert; window.alert = () => {};
+        try { applyQuickPlayersV314(); } finally { window.alert = originalAlert; }
+        assert(state.inputText === "김민수/A팀\n김민수/B팀\n박지훈", `quick apply did not set the list: ${JSON.stringify(state.inputText)} status=${state.tournament.status}`);
+        const players = parseParticipants(state.inputText);
+        assert(players.length === 3 && new Set(players.map(p => p.id)).size === 3, `same-name players should stay separate: ${JSON.stringify(players.map(p => [p.id, p.name, p.team]))}`);
+        {
+          const savedRoster = loadRoster();
+          const rosterA = normalizeRosterPlayer({ nickname: "김민수", team: "A팀" });
+          saveRoster([rosterA]);
+          const mixed = parseParticipants("김민수/B팀\n김민수/A팀");
+          saveRoster(savedRoster);
+          assert(mixed[1].id === rosterA.id && mixed[0].id !== rosterA.id, `roster match should not merge same-name players from other teams: ${JSON.stringify(mixed.map(p => [p.id, p.team]))}`);
+        }
+        undoQuickPlayersV315();
+        assert(state.inputText === before, "quick paste undo did not restore the previous list");
+        if (!existingArea) area.remove();
+        algorithmChecks.quickPasteV315 = { parsed: parsed.entries.length, kept: players.length };
+      }
+
       // v312: lane sensor timing. Passes identify cars by lane order; course-outs and finish order apply as results.
       await reset("basic", 3, 6);
       startQualifierRound(0);

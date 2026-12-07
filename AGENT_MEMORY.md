@@ -141,3 +141,10 @@
 - src/app.js는 책임 경계가 안정된 영역부터 단계적으로 분리하며 광범위 재작성은 피한다.
 - 버전별 CSS 누적층을 화면 단위로 소유 규칙에 통합한다.
 - inline onclick과 onchange를 중앙 이벤트 바인딩으로 점진적으로 교체한다.
+
+## v315 PASTE CHECK
+- Quick paste (operator draft ② 참가자): parseQuickLineV315 strips numbering/bullets and reads 이름/팀, 이름(팀), 이름 - 팀, 이름,팀, "이름 X팀". Duplicates are judged on name+team (compact key), so same-name players on other teams stay.
+- renderQuickReportV315 shows count, roster known/new, chips, and a "명단 이름으로 바꾸기" hint for near-matches (edit distance ≤1 or same compact name with another team). fixQuickNameV315 rewrites the line.
+- applyQuickPlayersV314 writes canonical lines and keeps quickUndoV315 (in memory) for the ↩ 되돌리기 button.
+- parseParticipants only reuses a roster id when the team fits (equal or either empty) and never twice in one list. emergencyAddParticipant dedupes by name+team.
+- QA: qa-match-simulation algorithmChecks.quickPasteV315.

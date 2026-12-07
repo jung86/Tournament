@@ -2962,7 +2962,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       if (existing && !isPlayerWithdrawn(existing.id)) return showError("이미 대회 명단 또는 현재 경기 안에 있는 선수입니다.");
       const line = `${player.name}${player.team ? "/" + player.team : ""}`;
       const lines = String(state.inputText || "").split(/\r?\n/).map(v => v.trim()).filter(Boolean);
-      if (!lines.some(v => v === line || v.split(/[\/\t,]/)[0] === player.name)) state.inputText = [...lines, line].join("\n");
+      if (!lines.some(v => { const e = parseQuickLineV315(v); return e && e.name === player.name && e.team === (player.team || ""); })) state.inputText = [...lines, line].join("\n");
       if (state.tournament?.status === "running") state.tournament.lockedParticipants = state.inputText;
       setWithdrawnPlayer(player.id, false);
       const target = getEmergencyTargetStage();
@@ -3215,6 +3215,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
     /* v314: one big "지금 할 일" button (the same action as the primary control) with a short reason, and
        in draft a 3-step quick start: 대회명 → 참가자(붙여넣기) → 시작. */
     function renderOperatorNextTaskV314(round, roundIndex, participantCount, nextGroupText = "") {
+      ensureQuickStyleV315();
       const status = String(state.tournament?.status || "draft");
       if (status === "finished" || status === "archived") return "";
       const primary = getOperatorPrimaryActionV224(round, roundIndex);
@@ -3239,33 +3240,166 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" /></div>
           <div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickPlayersV314"><b>② 참가자</b> <span id="quickCountV314">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
             <textarea id="quickPlayersV314" class="mini-input" rows="4" placeholder="한 줄에 한 명씩 입력 (이름/팀)&#10;예) 홍길동/GEEKS&#10;김철수" oninput="previewQuickPlayersV314(this.value)">${escapeHtml(text)}</textarea>
-            <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="applyQuickPlayersV314()">참가자 적용</button><button type="button" class="ghost" onclick="openDbPage()">선수 명단에서 고르기</button></div></div>
+            <div id="quickReportV315">${renderQuickReportV315(text)}</div>
+            <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="applyQuickPlayersV314()">참가자 적용</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : ""}<button type="button" class="ghost" onclick="openDbPage()">선수 명단에서 고르기</button></div></div>
           ${button}
         </div>
       </div>`;
     }
 
-    function previewQuickPlayersV314(value) {
-      const count = String(value || "").split(/\r?\n/).map(line => line.trim()).filter(Boolean).length;
-      const el = document.getElementById("quickCountV314");
-      if (el) el.textContent = `${count}명 (적용 전)`;
+    function compactNameV315(text) {
+      return String(text || "").toLowerCase().replace(/\s+/g, "").replace(/[^a-z0-9가-힣ㄱ-ㅎ]/g, "");
     }
+
+    function parseQuickLineV315(line) {
+      let text = String(line || "").replace(/[​﻿]/g, "").trim();
+      text = text.replace(/^(?:[-•·*▶▷✔✓☑️]+\s*)/, "").replace(/^\(?\d{1,3}\s*[.)\]:번]\s*/, "").replace(/^\d{1,3}\s+(?=\S)/, "").trim();
+      if (!text) return null;
+      let name = text;
+      let team = "";
+      let m;
+      if (/[\/\t]/.test(text)) {
+        const parts = text.split(/[\/\t]/);
+        name = parts[0]; team = parts.slice(1).join(" ");
+      } else if ((m = text.match(/^(.+?)\s*[\(\[（【](.*?)[\)\]）】]\s*$/))) {
+        name = m[1]; team = m[2];
+      } else if ((m = text.match(/^(.+?)\s+[-–—:]\s+(.+)$/))) {
+        name = m[1]; team = m[2];
+      } else if (text.includes(",")) {
+        const parts = text.split(",");
+        name = parts[0]; team = parts.slice(1).join(" ");
+      } else if ((m = text.match(/^(\S+)\s+(\S*팀)$/))) {
+        name = m[1]; team = m[2];
+      }
+      name = name.trim(); team = team.trim();
+      if (!name) return null;
+      return { name, team, line: team ? `${name}/${team}` : name };
+    }
+
+    function parseQuickListV315(raw) {
+      const seen = new Set();
+      const entries = [];
+      let dupes = 0;
+      String(raw || "").split(/\r?\n/).forEach(line => {
+        const entry = parseQuickLineV315(line);
+        if (!entry) return;
+        const key = `${compactNameV315(entry.name)}|${compactNameV315(entry.team)}`;
+        if (seen.has(key)) { dupes += 1; return; }
+        seen.add(key);
+        entries.push(entry);
+      });
+      return { entries, dupes };
+    }
+
+    function nameDistanceV315(a, b) {
+      if (a === b) return 0;
+      if (Math.abs(a.length - b.length) > 1) return 2;
+      const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+      for (let i = 1; i <= a.length; i++) {
+        let diag = prev[0]; prev[0] = i;
+        for (let j = 1; j <= b.length; j++) {
+          const tmp = prev[j];
+          prev[j] = Math.min(prev[j] + 1, prev[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+          diag = tmp;
+        }
+      }
+      return prev[b.length];
+    }
+
+    function quickRosterReportV315(entries) {
+      let roster = [];
+      try { roster = loadRoster().filter(player => player.active); } catch (error) { roster = []; }
+      const known = [];
+      const fresh = [];
+      const similar = [];
+      entries.forEach(entry => {
+        const match = roster.length ? findRosterMatch(entry.name, entry.team) : null;
+        const sameTeam = match && (String(match.team || "") === entry.team || !entry.team || !String(match.team || ""));
+        if (match && sameTeam) { known.push(entry); return; }
+        fresh.push(entry);
+        const key = compactNameV315(entry.name);
+        if (key.length < 2) return;
+        const hit = roster.find(player => {
+          const names = [player.nickname, player.name, player.realName].map(compactNameV315).filter(Boolean);
+          return names.some(n => n === key || (n.length >= 2 && nameDistanceV315(n, key) <= 1));
+        });
+        if (hit) similar.push({ entry, suggest: String(hit.nickname || hit.name || hit.realName || ""), team: String(hit.team || "") });
+      });
+      return { known, fresh, similar, rosterSize: roster.length };
+    }
+
+    function renderQuickReportV315(raw) {
+      const { entries, dupes } = parseQuickListV315(raw);
+      if (!entries.length) return `<div class="quick-report-v315 hint">붙여넣으면 여기서 미리 확인해 드려요. 카톡 명단처럼 "1. 이름", "이름(팀)"도 돼요.</div>`;
+      const report = quickRosterReportV315(entries);
+      const parts = [`<b>${entries.length}명</b>`];
+      if (report.rosterSize) parts.push(`기존 선수 ${report.known.length}명 · 새 선수 ${report.fresh.length}명`);
+      if (dupes) parts.push(`<span class="warn">같은 이름·팀 ${dupes}줄은 한 번만</span>`);
+      const similar = report.similar.map(item => {
+        const to = item.team ? `${item.suggest}/${item.team}` : item.suggest;
+        return `<div class="quick-similar-v315">⚠ <b>${escapeHtml(item.entry.line)}</b> → 선수 명단의 <b>${escapeHtml(to)}</b>와 같은 사람인가요? <button type="button" class="ghost" onclick="fixQuickNameV315(${escapeAttr(JSON.stringify(item.entry.line))}, ${escapeAttr(JSON.stringify(to))})">명단 이름으로 바꾸기</button></div>`;
+      }).join("");
+      const sample = entries.slice(0, 6).map(entry => `<span class="chip-v315">${escapeHtml(entry.name)}${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span>`).join("") + (entries.length > 6 ? `<span class="chip-v315">…</span>` : "");
+      return `<div class="quick-report-v315"><div>${parts.join(" · ")}</div><div class="chips-v315">${sample}</div>${similar}</div>`;
+    }
+
+    function ensureQuickStyleV315() {
+      if (document.getElementById("quick-style-v315")) return;
+      const style = document.createElement("style");
+      style.id = "quick-style-v315";
+      style.textContent = [
+        "#app .quick-report-v315{margin-top:6px!important;font-size:13px!important;line-height:1.5!important;color:#374151!important}",
+        "#app .quick-report-v315 .warn{color:#b45309!important;font-weight:700!important}",
+        "#app .chips-v315{display:flex!important;flex-wrap:wrap!important;gap:4px!important;margin-top:4px!important}",
+        "#app .chip-v315{display:inline-flex!important;gap:4px!important;align-items:center!important;padding:2px 8px!important;border-radius:999px!important;background:#eef2ff!important;color:#1e3a8a!important;font-size:12px!important}",
+        "#app .chip-v315 small{color:#6b7280!important;font-size:11px!important}",
+        "#app .quick-similar-v315{margin-top:6px!important;padding:6px 8px!important;border-radius:8px!important;background:#fff7ed!important;color:#9a3412!important}",
+        "#app .quick-similar-v315 button{margin-left:6px!important;min-height:28px!important;padding:2px 8px!important;font-size:12px!important}"
+      ].join("\n");
+      document.head.appendChild(style);
+    }
+
+    function previewQuickPlayersV314(value) {
+      const { entries } = parseQuickListV315(value);
+      const el = document.getElementById("quickCountV314");
+      if (el) el.textContent = `${entries.length}명 (적용 전)`;
+      const box = document.getElementById("quickReportV315");
+      if (box) box.innerHTML = renderQuickReportV315(value);
+    }
+
+    function fixQuickNameV315(fromLine, toLine) {
+      const area = document.getElementById("quickPlayersV314");
+      if (!area) return;
+      const lines = String(area.value || "").split(/\r?\n/);
+      area.value = lines.map(line => {
+        const entry = parseQuickLineV315(line);
+        return entry && entry.line === fromLine ? toLine : line;
+      }).join("\n");
+      previewQuickPlayersV314(area.value);
+    }
+
+    let quickUndoV315 = null;
 
     function applyQuickPlayersV314() {
       if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 시작된 뒤에는 선수 명단 화면에서 바꾸세요.");
       const raw = String(document.getElementById("quickPlayersV314")?.value || "");
-      const lines = raw.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-      const seen = new Set();
-      const unique = lines.filter(line => {
-        const key = normalizeKey(line.split(/[\/\t,]/)[0] || line);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      state.inputText = unique.join("\n");
+      const { entries, dupes } = parseQuickListV315(raw);
+      const next = entries.map(entry => entry.line).join("\n");
+      if (next === String(state.inputText || "")) return renderOperator();
+      quickUndoV315 = String(state.inputText || "");
+      state.inputText = next;
       saveLiveState();
       renderOperator();
-      if (unique.length < lines.length) alert(`같은 이름 ${lines.length - unique.length}명은 한 번만 넣었습니다.`);
+      if (dupes) alert(`이름과 팀이 같은 줄 ${dupes}개는 한 번만 넣었습니다.`);
+    }
+
+    function undoQuickPlayersV315() {
+      if (quickUndoV315 == null) return;
+      if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 시작된 뒤에는 되돌릴 수 없습니다.");
+      state.inputText = quickUndoV315;
+      quickUndoV315 = null;
+      saveLiveState();
+      renderOperator();
     }
 
     function renderOperatorCommandBarV224() {
@@ -7701,6 +7835,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function parseParticipants(text = participantInputTextV274()) {
+      const usedRosterIds = new Set();
       return text
         .split(/\r?\n/)
         .map(line => line.trim())
@@ -7709,7 +7844,10 @@ function parseBooleanCell(value, defaultValue = false) {
           const parts = line.includes("/") ? line.split("/") : line.includes("\t") ? line.split("\t") : line.split(",");
           const name = (parts[0] || `참가자 ${index + 1}`).trim();
           const team = (parts[1] || "").trim();
-          const roster = findRosterMatch(name, team);
+          const found = findRosterMatch(name, team);
+          const teamFits = found && (String(found.team || "") === team || !team || !String(found.team || ""));
+          const roster = teamFits && !usedRosterIds.has(String(found.id)) ? found : null;
+          if (roster) usedRosterIds.add(String(roster.id));
           if (roster) return { id: roster.id, name, team, realName: roster.realName, contact: roster.contact, contactStatus: roster.contactStatus, venueId: roster.venueId, venueName: roster.venueName };
           return { id: `p-${index + 1}-${slugId(name)}`, name, team, realName: "", contact: "", contactStatus: "missing", venueId: currentVenueId(), venueName: currentVenueName() };
         });
