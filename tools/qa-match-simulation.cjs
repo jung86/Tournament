@@ -782,6 +782,17 @@ async function runViewport(browser, viewport) {
         assert((group.advanceIds || []).length === 1 && group.advanceIds[0] === cars[1].id, "timing did not select the winner");
         assert(group.timing?.rows?.length === cars.length, "timing summary not saved on the heat");
         assert(timingRecordTextV312(group, cars[1].id) === "8.400초", `timing record text: ${timingRecordTextV312(group, cars[1].id)}`);
+        {
+          // v317: the public live payload carries the sensor summary (public ids) for the race tower.
+          const pub = makePublicStatePayload(exportState());
+          const pubGroup = pub.qualifierRounds[0].stages.flatMap(item => item.groups).find(item => item.id === group.id);
+          assert(pubGroup?.timing?.rows?.length === cars.length && pubGroup.timing.rows.every(row => Array.isArray(row.lapMs) && row.id), `public timing summary missing: ${JSON.stringify(pubGroup?.timing)}`);
+          const pubWinner = pubGroup.advanceIds[0];
+          assert(pubGroup.timing.rows.some(row => row.id === pubWinner && row.place === 1), "public timing ids do not match public advance ids");
+          const tower = raceHeatRowsV317(pubGroup, 3, false);
+          assert(tower.hasTiming && tower.rows[0].player.id === pubWinner && tower.fastest > 0, `race tower rows: ${JSON.stringify(tower.rows.map(r => [r.player.id, r.best]))}`);
+          algorithmChecks.raceTowerV317 = { rows: tower.rows.length, fastest: tower.fastest };
+        }
         // The built-in simulator writes passes through Firebase like the real sensor does.
         const other = stage.groups.find(item => item !== group && actualSlots(item).length >= 2);
         let simulated = null;

@@ -3614,7 +3614,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
               <div class="finalist-item"><b>레인 중복 회피</b><br>${state.settings.sameLanePrevention ? "적용" : "없음"}</div>
               <div class="finalist-item"><b>재대결 회피</b><br>${avoidanceLabel(getRematchAvoidanceLevelV300())}</div>
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소" /></div>
-              <div class="finalist-item"><b>콜로세움 연출 오버레이</b> <span class="hint">횃불·월계관·문 열림 등장, 조 전체는 &amp;board=1</span><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=arena")}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소" /></div>
+              <div class="finalist-item"><b>레이싱 중계 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=race&pos=top")}" onclick="this.select()" title="OBS 브라우저 소스 주소. 끝에 &board=1을 붙이면 대진표 전체" /></div>
+              <div class="finalist-item"><b>콜로세움 연출 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=arena")}" onclick="this.select()" title="OBS 브라우저 소스 주소. 끝에 &board=1을 붙이면 조 전체" /></div>
               ${renderTimingSettingsV312()}
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
             </div>
@@ -10201,6 +10202,16 @@ function normalizePlayerForFinal(player, extra = {}) {
           advanceIds,
           points
         };
+        if (group?.timing && Array.isArray(group.timing.rows) && group.timing.rows.length) {
+          // v317: lane sensor summary for the broadcast race tower (times only, public ids).
+          cleanedGroup.timing = {
+            laps: Number(group.timing.laps) || 0,
+            rows: group.timing.rows.map(row => {
+              const laps = (Array.isArray(row?.lapMs) ? row.lapMs : []).map(Number).filter(v => Number.isFinite(v) && v > 0).slice(0, 50).map(Math.round);
+              return { id: idMap.get(String(row?.id)) || publicId(row?.id), place: Number(row?.place) || null, laps: Number(row?.laps) || 0, totalMs: Number.isFinite(Number(row?.totalMs)) && row?.totalMs != null ? Math.round(Number(row.totalMs)) : null, co: row?.co === true, coAtMs: Number.isFinite(Number(row?.coAtMs)) && row?.coAtMs != null ? Math.round(Number(row.coAtMs)) : null, lapMs: laps };
+            })
+          };
+        }
         if (Object.prototype.hasOwnProperty.call(group || {}, "ggpResultConfirmed")) cleanedGroup.ggpResultConfirmed = group.ggpResultConfirmed === true;
         if (Number.isSafeInteger(group?.confirmationOrder) && group.confirmationOrder > 0) cleanedGroup.confirmationOrder = group.confirmationOrder;
         if (Object.prototype.hasOwnProperty.call(group || {}, "tiedScore")) {
@@ -10557,7 +10568,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : 1,
         showTitle: params.get("title") !== "0",
         showTeam: params.get("team") !== "0",
-        style: params.get("style") === "arena" ? "arena" : "basic",
+        style: ["arena", "race"].includes(params.get("style")) ? params.get("style") : "basic",
         board: params.get("board") === "1",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
         resultSeconds: (() => { const raw = params.get("result"); if (raw == null || raw === "") return 10; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })()
@@ -10831,6 +10842,202 @@ function normalizePlayerForFinal(player, extra = {}) {
       fitBroadcastOverlayV309(options);
     }
 
+    // v317 race theme: a motorsport TV-style timing tower for the broadcast overlay (#view=overlay&style=race).
+    // Shows positions, total time, gaps, course-outs and the fastest lap (purple) from the lane sensor results.
+    // &board=1 shows the whole bracket of the stage with each heat's winner and the stage's fastest lap.
+    const RACE_STYLE_V317 = `
+      .ovl-rc { position: fixed; left: 28px; right: auto; display: block; padding: 0; font-family: "Titillium Web", "Noto Sans KR", "Pretendard", "Arial Narrow", Arial, sans-serif; }
+      .ovl-rc.pos-bottom { bottom: 28px; } .ovl-rc.pos-top { top: 28px; }
+      .ovl-rc .ovl-rc-card { display: block; width: max-content; min-width: 360px; background: rgba(12,12,16,.92); color: #fff; border-radius: 0 0 6px 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.5); transform: scale(var(--ovl-scale, 1)); transform-origin: left bottom; }
+      .ovl-rc.pos-top .ovl-rc-card { transform-origin: left top; }
+      .ovl-rc-top { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 12px; background: linear-gradient(90deg, #e10600, #b30500); }
+      .ovl-rc-top::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 46px; background: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
+      .ovl-rc-top b { font-size: 22px; font-weight: 900; letter-spacing: .02em; font-style: italic; text-transform: uppercase; white-space: nowrap; }
+      .ovl-rc-top small { font-size: 13px; font-weight: 700; opacity: .85; white-space: nowrap; }
+      .ovl-rc-sub { display: flex; justify-content: space-between; gap: 16px; padding: 5px 14px; background: #1d1d24; font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #c9c9d3; text-transform: uppercase; }
+      .ovl-rc-row { position: relative; display: grid; grid-template-columns: 38px 6px 1fr auto; align-items: center; gap: 10px; padding: 7px 14px 7px 10px; border-top: 1px solid rgba(255,255,255,.07); }
+      .ovl-rc-row:nth-child(even) { background: rgba(255,255,255,.03); }
+      .ovl-rc-pos { font-size: 22px; font-weight: 900; font-style: italic; text-align: center; color: #fff; }
+      .ovl-rc-row.p1 .ovl-rc-pos { color: #111; background: #fff; border-radius: 3px; }
+      .ovl-rc-bar { width: 6px; height: 28px; border-radius: 2px; background: #888; }
+      .ovl-rc-row[data-lane="1"] .ovl-rc-bar { background: #ff3b3b; } .ovl-rc-row[data-lane="2"] .ovl-rc-bar { background: #ffd400; }
+      .ovl-rc-row[data-lane="3"] .ovl-rc-bar { background: #2f8cff; } .ovl-rc-row[data-lane="4"] .ovl-rc-bar { background: #26d07c; } .ovl-rc-row[data-lane="5"] .ovl-rc-bar { background: #c86bff; }
+      .ovl-rc-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+      .ovl-rc-name strong { font-size: 22px; font-weight: 900; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+      .ovl-rc-name span { font-size: 13px; font-weight: 700; color: #9a9aa8; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+      .ovl-rc-val { display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+      .ovl-rc-val em { font-style: normal; font-size: 13px; font-weight: 800; color: #9a9aa8; }
+      .ovl-rc-out { padding: 1px 7px; border-radius: 3px; background: #3a3a44; color: #ff8a80; font-size: 14px; font-weight: 900; }
+      .ovl-rc-adv { padding: 1px 7px; border-radius: 3px; background: #0f9d58; color: #fff; font-size: 13px; font-weight: 900; }
+      .ovl-rc-fl { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; background: #8f2bd6; color: #fff; font-size: 14px; font-weight: 900; }
+      .ovl-rc-fl::before { content: "⏱"; font-size: 12px; }
+      .ovl-rc-foot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: linear-gradient(90deg, #6a1fb0, #8f2bd6); font-size: 15px; font-weight: 800; white-space: nowrap; }
+      .ovl-rc-foot b { font-size: 12px; letter-spacing: .14em; opacity: .9; }
+      .ovl-rc-foot span { font-variant-numeric: tabular-nums; }
+      .ovl-rc-board { display: grid; grid-template-columns: repeat(var(--rc-cols, 3), minmax(190px, auto)); gap: 0; background: rgba(12,12,16,.96); }
+      .ovl-rc-heat { background: rgba(12,12,16,.96); padding: 6px 10px 8px; border-right: 1px solid rgba(255,255,255,.08); border-bottom: 1px solid rgba(255,255,255,.08); }
+      .ovl-rc-heat.is-now { box-shadow: inset 3px 0 0 #e10600; background: rgba(40,12,14,.96); }
+      .ovl-rc-heat h4 { margin: 0 0 3px !important; font-size: 13px !important; letter-spacing: .14em; color: #ff5a52 !important; font-style: italic; text-transform: uppercase; }
+      .ovl-rc-heat p { display: flex; align-items: center; gap: 7px; margin: 2px 0 !important; font-size: 16px; font-weight: 800; color: #e7e7ee; white-space: nowrap; }
+      .ovl-rc-heat p i { width: 4px; height: 16px; border-radius: 1px; background: #777; flex: none; }
+      .ovl-rc-heat p[data-lane="1"] i { background: #ff3b3b; } .ovl-rc-heat p[data-lane="2"] i { background: #ffd400; } .ovl-rc-heat p[data-lane="3"] i { background: #2f8cff; } .ovl-rc-heat p[data-lane="4"] i { background: #26d07c; } .ovl-rc-heat p[data-lane="5"] i { background: #c86bff; }
+      .ovl-rc-heat p.is-win { color: #fff; }
+      .ovl-rc-heat p.is-win::after { content: "WIN"; margin-left: auto; padding: 0 5px; border-radius: 2px; background: #0f9d58; font-size: 11px; font-weight: 900; }
+      .ovl-rc-heat p small { margin-left: auto; font-size: 13px; color: #b9b9c6; font-variant-numeric: tabular-nums; }
+      .ovl-rc-heat p.is-win small { margin-left: 6px; }
+      .ovl-rc-heat p .ovl-rc-fl { font-size: 12px; padding: 0 5px; }
+      .ovl-rc-card.is-enter .ovl-rc-top { animation: rcWipeV317 .45s cubic-bezier(.2,.8,.2,1) both; }
+      .ovl-rc-card.is-enter .ovl-rc-sub { animation: rcWipeV317 .45s .1s cubic-bezier(.2,.8,.2,1) both; }
+      .ovl-rc-card.is-enter .ovl-rc-row, .ovl-rc-card.is-enter .ovl-rc-heat { animation: rcSlideV317 .4s cubic-bezier(.2,.8,.2,1) both; }
+      .ovl-rc-card.is-enter .ovl-rc-row:nth-child(1), .ovl-rc-card.is-enter .ovl-rc-heat:nth-child(1) { animation-delay: .25s; }
+      .ovl-rc-card.is-enter .ovl-rc-row:nth-child(2), .ovl-rc-card.is-enter .ovl-rc-heat:nth-child(2) { animation-delay: .33s; }
+      .ovl-rc-card.is-enter .ovl-rc-row:nth-child(3), .ovl-rc-card.is-enter .ovl-rc-heat:nth-child(3) { animation-delay: .41s; }
+      .ovl-rc-card.is-enter .ovl-rc-row:nth-child(4), .ovl-rc-card.is-enter .ovl-rc-heat:nth-child(4) { animation-delay: .49s; }
+      .ovl-rc-card.is-enter .ovl-rc-row:nth-child(5), .ovl-rc-card.is-enter .ovl-rc-heat:nth-child(5) { animation-delay: .57s; }
+      .ovl-rc-card.is-enter .ovl-rc-heat:nth-child(n+6) { animation-delay: .65s; }
+      .ovl-rc-card.is-enter .ovl-rc-foot { animation: rcWipeV317 .5s .7s cubic-bezier(.2,.8,.2,1) both; }
+      .ovl-rc-fl { animation: rcPulseV317 1.4s ease-in-out infinite; }
+      @keyframes rcWipeV317 { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+      @keyframes rcSlideV317 { from { transform: translateX(-40px); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes rcPulseV317 { 0%, 100% { box-shadow: 0 0 0 rgba(143,43,214,0); } 50% { box-shadow: 0 0 12px rgba(190,110,255,.9); } }
+    `;
+    let raceLastKeyV317 = "";
+
+    function ensureRaceAssetsV317() {
+      if (!document.getElementById("race-style-v317")) {
+        const style = document.createElement("style");
+        style.id = "race-style-v317";
+        style.textContent = RACE_STYLE_V317;
+        document.head.appendChild(style);
+      }
+      if (!document.getElementById("race-font-v317")) {
+        const link = document.createElement("link");
+        link.id = "race-font-v317";
+        link.rel = "stylesheet";
+        link.href = "https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,700;0,900;1,900&family=Noto+Sans+KR:wght@700;900&display=swap";
+        document.head.appendChild(link);
+      }
+    }
+
+    function raceTimeV317(ms) {
+      const value = Number(ms);
+      if (!Number.isFinite(value) || value <= 0) return "";
+      const total = value / 1000;
+      const min = Math.floor(total / 60);
+      const sec = total - min * 60;
+      return min ? `${min}:${sec.toFixed(3).padStart(6, "0")}` : sec.toFixed(3);
+    }
+
+    // Rows of a heat in finishing order, with times from the lane sensor when the heat has them.
+    function raceHeatRowsV317(group, laneCount, isPoints) {
+      const timing = group?.timing && Array.isArray(group.timing.rows) ? group.timing : null;
+      const byId = new Map((timing?.rows || []).map(row => [String(row.id), row]));
+      const advanced = new Set((group?.advanceIds || []).map(String));
+      const points = group?.points || {};
+      const rows = tvLaneSlots(group, laneCount).filter(player => !player.isEmptyLane).map(player => {
+        const t = byId.get(String(player.id)) || null;
+        const best = t && Array.isArray(t.lapMs) && t.lapMs.length ? Math.min(...t.lapMs.map(Number).filter(v => v > 0)) : (Number(t?.best) || null);
+        return { player, t, best: Number.isFinite(best) ? best : null, won: advanced.has(String(player.id)), score: isPoints && Number.isFinite(Number(points[player.id])) ? Number(points[player.id]) : null };
+      });
+      const hasTiming = rows.some(row => row.t);
+      if (hasTiming) {
+        rows.sort((a, b) => {
+          const pa = Number(a.t?.place) || 0, pb = Number(b.t?.place) || 0;
+          if (pa && pb) return pa - pb;
+          if (pa !== pb) return pa ? -1 : 1;
+          if (!!a.t?.co !== !!b.t?.co) return a.t?.co ? 1 : -1;
+          return (Number(b.t?.laps) || 0) - (Number(a.t?.laps) || 0) || (Number(b.t?.coAtMs) || 0) - (Number(a.t?.coAtMs) || 0);
+        });
+      } else if (rows.some(row => row.won || row.score != null)) {
+        rows.sort((a, b) => (b.won - a.won) || ((b.score ?? -1) - (a.score ?? -1)) || (Number(a.player.lane) - Number(b.player.lane)));
+      }
+      const fastest = rows.reduce((min, row) => row.best && (!min || row.best < min) ? row.best : min, null);
+      return { rows, hasTiming, fastest, laps: Number(timing?.laps) || 0 };
+    }
+
+    function raceStageFastestV317(target, laneCount) {
+      let best = null;
+      (target.groups || []).forEach(group => {
+        const { rows } = raceHeatRowsV317(group, laneCount, target.stageType === "points");
+        rows.forEach(row => { if (row.best && (!best || row.best < best.ms)) best = { ms: row.best, name: row.player.name || "", group: group.name || "" }; });
+      });
+      return best;
+    }
+
+    function raceWrapV317(options, key, inner) {
+      const enter = key !== raceLastKeyV317;
+      raceLastKeyV317 = key;
+      return `<div class="ovl-v301 ovl-rc pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card ovl-rc-card${enter ? " is-enter" : ""}">${inner}</div></div>`;
+    }
+
+    function raceTowerV317(target, group, laneCount, options, mode) {
+      const isPoints = target.stageType === "points";
+      const { rows, hasTiming, fastest, laps } = raceHeatRowsV317(group, laneCount, isPoints);
+      const leader = rows[0]?.t?.totalMs || null;
+      const isFinalBoard = target.isFinal && (target.groups || []).length === 1;
+      const settled = rows.some(row => row.won || row.score != null || row.t);
+      const body = rows.map((row, index) => {
+        const { player, t } = row;
+        const team = options.showTeam ? String(player.team || "").trim() : "";
+        let val = "";
+        if (t && t.co) val = `<span class="ovl-rc-out">OUT</span><em>L${escapeHtml(Number(t.laps) || 0)}${t.coAtMs ? ` · ${escapeHtml(raceTimeV317(t.coAtMs))}` : ""}</em>`;
+        else if (t && t.totalMs) val = index === 0 || !leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`;
+        if (row.score != null) val += ` <em>${escapeHtml(row.score)}P</em>`;
+        if (row.best && fastest && row.best === fastest) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
+        if (row.won) val += ` <span class="ovl-rc-adv">${isFinalBoard ? "WIN" : "진출"}</span>`;
+        const pos = settled ? `P${index + 1}` : `${player.lane}`;
+        return `<div class="ovl-rc-row${settled && index === 0 ? " p1" : ""}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-rc-pos">${escapeHtml(pos)}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(player.name || "")}</strong>${team ? `<span>${escapeHtml(team)}</span>` : ""}</span><span class="ovl-rc-val">${val}</span></div>`;
+      }).join("");
+      const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || target.title || "");
+      const title = isFinalBoard ? "FINAL" : group.name || "";
+      const state = mode === "result" ? "CLASSIFICATION" : hasTiming ? `RESULT${laps ? ` · ${laps} LAPS` : ""}` : settled ? "RESULT" : "STARTING GRID";
+      const top = `<div class="ovl-rc-top"><b>${escapeHtml(title)}</b><small>${escapeHtml(stageLabel)}</small></div>`;
+      const sub = `<div class="ovl-rc-sub"><span>${escapeHtml(state)}</span><span>${escapeHtml(target.tournamentName || "")}</span></div>`;
+      const stageBest = raceStageFastestV317(target, laneCount);
+      const foot = stageBest ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(stageBest.name)}</strong><span>${escapeHtml(raceTimeV317(stageBest.ms))}</span><small>${escapeHtml(stageBest.group)}</small></div>` : "";
+      return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${foot}`;
+    }
+
+    function renderRaceOverlayV317(payload, message, options) {
+      ensureRaceAssetsV317();
+      if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
+        const { target, group } = overlayResultShowV307;
+        const laneCount = Number(target.laneCount || 3) || 3;
+        app.innerHTML = raceWrapV317(options, `result|${overlayResultKeyV307(target, group)}`, raceTowerV317(target, group, laneCount, options, "result"));
+        fitBroadcastOverlayV309(options);
+        return;
+      }
+      const current = payload ? getBroadcastOverlayGroupV301(payload) : null;
+      if (!current) {
+        raceLastKeyV317 = "";
+        app.innerHTML = message && getHashParams().get("debug") === "1" ? raceWrapV317(options, "wait", `<div class="ovl-rc-sub"><span>${escapeHtml(message)}</span></div>`) : "";
+        return;
+      }
+      const { target, group, laneCount } = current;
+      if (options.board && (target.groups || []).length > 1) {
+        const groups = target.groups;
+        const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(groups.length))));
+        const stageBest = raceStageFastestV317(target, laneCount);
+        const heats = groups.map(item => {
+          const { rows } = raceHeatRowsV317(item, laneCount, target.stageType === "points");
+          const lines = rows.map(row => {
+            const fl = stageBest && row.best === stageBest.ms && row.player.name === stageBest.name;
+            const time = row.t?.co ? "OUT" : row.t?.totalMs ? raceTimeV317(row.t.totalMs) : row.score != null ? `${row.score}P` : "";
+            return `<p data-lane="${escapeAttr(row.player.lane)}" class="${row.won ? "is-win" : ""}"><i></i>${escapeHtml(row.player.name || "")}${time ? `<small>${escapeHtml(time)}</small>` : ""}${fl ? `<span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>` : ""}</p>`;
+          }).join("");
+          return `<div class="ovl-rc-heat${item === group ? " is-now" : ""}"><h4>${escapeHtml(item.name || "")}</h4>${lines}</div>`;
+        }).join("");
+        const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "");
+        const top = `<div class="ovl-rc-top"><b>${escapeHtml(stageLabel)}</b><small>대진표</small></div><div class="ovl-rc-sub"><span>${escapeHtml(groups.length)} HEATS</span><span>${escapeHtml(target.tournamentName || "")}</span></div>`;
+        const foot = stageBest ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(stageBest.name)}</strong><span>${escapeHtml(raceTimeV317(stageBest.ms))}</span><small>${escapeHtml(stageBest.group)}</small></div>` : "";
+        app.innerHTML = raceWrapV317(options, `board|${target.title}|${groups.length}`, `${top}<div class="ovl-rc-board" style="--rc-cols:${cols}">${heats}</div>${foot}`);
+        fitBroadcastOverlayV309(options);
+        return;
+      }
+      app.innerHTML = raceWrapV317(options, `group|${target.title}|${group.id || group.name}`, raceTowerV317(target, group, laneCount, options, "live"));
+      fitBroadcastOverlayV309(options);
+    }
+
     function renderBroadcastOverlayV301(payload, message = "") {
       if ((getHashParams().get("view") || "") !== "overlay") return;
       // Inline !important beats page-level !important backgrounds, so OBS sees real transparency.
@@ -10839,6 +11046,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const options = getBroadcastOverlayOptionsV301();
       if (payload) overlayLastPayloadV307 = payload;
       if (options.style === "arena") return renderArenaOverlayV316(payload || overlayLastPayloadV307, message, options);
+      if (options.style === "race") return renderRaceOverlayV317(payload || overlayLastPayloadV307, message, options);
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
         app.innerHTML = renderOverlayResultCardV307(overlayResultShowV307, options);
         fitBroadcastOverlayV309(options);

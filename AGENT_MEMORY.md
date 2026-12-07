@@ -154,3 +154,9 @@
 - Loads Cinzel/Noto Serif KR from Google Fonts only in arena mode; falls back to serif.
 - Fixed: `result` param missing gave resultSeconds 0 (Number(null)), so the v307 result card never showed by default. Now default 10.
 - Operator settings show a second overlay URL with &style=arena.
+
+## v317 RACE TOWER
+- Broadcast overlay `#view=overlay&style=race` (renderRaceOverlayV317): left-side timing tower (red header, lane color bars, P1.., total time then +gap, OUT with lap and time for course-outs, 진출/WIN chips) and a purple FASTEST LAP footer for the stage. No times → STARTING GRID by lane. Result card = CLASSIFICATION. `&board=1` = whole stage bracket with times and the fastest lap chip.
+- makePublicStatePayload now copies group.timing (laps, rows with public ids, place, totalMs, co, coAtMs, lapMs) into publicLive. publicLive rules have no nested schema, so no rules change.
+- Live lap-by-lap is not shown: timingEvents need auth, only applied results reach publicLive.
+- Operator settings list race and arena overlay URLs (hints moved to input titles: mobile clutter test counts hint text).
