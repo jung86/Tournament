@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 315,
-    label: "BUILD v315 PASTE CHECK",
-    title: "MINI4WD TOURNAMENT MAKER - v315 PASTE CHECK",
+    version: 316,
+    label: "BUILD v316 ARENA",
+    title: "MINI4WD TOURNAMENT MAKER - v316 ARENA",
     rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 315,
-      app: 315,
+      build: 316,
+      app: 316,
       css: 299,
       operatorMobileCss: 285,
       og: 51

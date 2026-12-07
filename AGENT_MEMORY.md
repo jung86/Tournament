@@ -148,3 +148,9 @@
 - applyQuickPlayersV314 writes canonical lines and keeps quickUndoV315 (in memory) for the ↩ 되돌리기 button.
 - parseParticipants only reuses a roster id when the team fits (equal or either empty) and never twice in one list. emergencyAddParticipant dedupes by name+team.
 - QA: qa-match-simulation algorithmChecks.quickPasteV315.
+
+## v316 ARENA
+- Broadcast overlay theme `#view=overlay&style=arena` (renderArenaOverlayV316): stone plate, bronze/gold, laurel SVGs, CSS torches, gate-opening entrance and fighters rising (only when the group key changes: arenaLastKeyV316), Roman lane numerals, VS between fighters, winners gold with laurel crown. Result card reuses overlayResultShowV307 with a "승리"/"챔피언" stamp. `&board=1` shows every group of the stage with winners glowing.
+- Loads Cinzel/Noto Serif KR from Google Fonts only in arena mode; falls back to serif.
+- Fixed: `result` param missing gave resultSeconds 0 (Number(null)), so the v307 result card never showed by default. Now default 10.
+- Operator settings show a second overlay URL with &style=arena.

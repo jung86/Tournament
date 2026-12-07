@@ -3614,6 +3614,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
               <div class="finalist-item"><b>레인 중복 회피</b><br>${state.settings.sameLanePrevention ? "적용" : "없음"}</div>
               <div class="finalist-item"><b>재대결 회피</b><br>${avoidanceLabel(getRematchAvoidanceLevelV300())}</div>
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소" /></div>
+              <div class="finalist-item"><b>콜로세움 연출 오버레이</b> <span class="hint">횃불·월계관·문 열림 등장, 조 전체는 &amp;board=1</span><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=arena")}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소" /></div>
               ${renderTimingSettingsV312()}
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
             </div>
@@ -10556,8 +10557,10 @@ function normalizePlayerForFinal(player, extra = {}) {
         scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : 1,
         showTitle: params.get("title") !== "0",
         showTeam: params.get("team") !== "0",
+        style: params.get("style") === "arena" ? "arena" : "basic",
+        board: params.get("board") === "1",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
-        resultSeconds: (() => { const v = Number(params.get("result")); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })()
+        resultSeconds: (() => { const raw = params.get("result"); if (raw == null || raw === "") return 10; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })()
       };
     }
 
@@ -10645,6 +10648,189 @@ function normalizePlayerForFinal(player, extra = {}) {
       return `<div class="ovl-v301 pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card ovl-v307-card">${head}<div class="ovl-v301-lanes">${cells}</div></div></div>`;
     }
 
+    // v316 arena theme: an ancient-arena look for the broadcast overlay (#view=overlay&style=arena).
+    // Stone plates, bronze and gold, laurel, torches and a gate-opening entrance. &board=1 shows the whole stage.
+    const ARENA_STYLE_V316 = `
+      .ovl-ar { font-family: "Cinzel", "Noto Serif KR", "Nanum Myeongjo", "Batang", Georgia, "Times New Roman", serif; }
+      .ovl-ar .ovl-ar-card { position: relative; display: flex; flex-direction: column; align-items: center; width: max-content; padding: 10px 64px 16px; color: #f6e7c1;
+        background: radial-gradient(ellipse at 50% 0%, rgba(255,200,120,.18), transparent 60%), repeating-linear-gradient(115deg, rgba(255,255,255,.025) 0 6px, rgba(0,0,0,.03) 6px 13px), linear-gradient(180deg, #6b5f4f, #40372d 70%, #2d2620);
+        border: 3px solid #b0773a; outline: 2px solid #e8c36a; outline-offset: -9px; border-radius: 6px; box-shadow: 0 12px 34px rgba(0,0,0,.6), inset 0 0 40px rgba(0,0,0,.55);
+        transform: scale(var(--ovl-scale, 1)); transform-origin: center bottom; overflow: visible; }
+      .ovl-ar.pos-top .ovl-ar-card { transform-origin: center top; }
+      .ovl-ar-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+      .ovl-ar-head svg { width: 54px; height: 40px; flex: none; }
+      .ovl-ar-title { text-align: center; line-height: 1.05; }
+      .ovl-ar-title small { display: block; font-size: 15px; letter-spacing: .28em; color: #e8c36a; text-transform: uppercase; }
+      .ovl-ar-title strong { display: block; font-size: 34px; font-weight: 900; letter-spacing: .08em; color: #ffe6a6; text-shadow: 0 2px 0 #6b3d12, 0 0 16px rgba(255,190,90,.55); }
+      .ovl-ar-row { display: flex; align-items: center; gap: 6px; }
+      .ovl-ar-vs { font-size: 26px; font-weight: 900; color: #e8c36a; text-shadow: 0 0 10px rgba(255,170,60,.8), 0 2px 0 #5a2d0c; padding: 0 4px; font-style: italic; }
+      .ovl-ar-f { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 170px; padding: 12px 22px 14px;
+        background: linear-gradient(180deg, #8a7a63, #5a4d3d); clip-path: polygon(8% 0, 92% 0, 100% 18%, 100% 78%, 50% 100%, 0 78%, 0 18%);
+        box-shadow: inset 0 0 0 2px rgba(232,195,106,.55); }
+      .ovl-ar-f::before { content: ""; position: absolute; inset: 3px; clip-path: inherit; background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.35)); pointer-events: none; }
+      .ovl-ar-no { position: relative; font-size: 15px; font-weight: 900; letter-spacing: .2em; color: #2a1a08; background: linear-gradient(180deg, #f3d27a, #b07a2f); padding: 1px 10px; border-radius: 3px; margin-bottom: 4px; }
+      .ovl-ar-f[data-lane="1"] .ovl-ar-no { background: linear-gradient(180deg, #f08a7a, #a4372a); color: #fff3e6; }
+      .ovl-ar-f[data-lane="3"] .ovl-ar-no { background: linear-gradient(180deg, #8fb7e8, #2f5f9c); color: #f0f6ff; }
+      .ovl-ar-f[data-lane="4"] .ovl-ar-no { background: linear-gradient(180deg, #9fd69a, #3d7d3a); color: #f2fff0; }
+      .ovl-ar-f[data-lane="5"] .ovl-ar-no { background: linear-gradient(180deg, #d4a6e8, #7a3f99); color: #fbf2ff; }
+      .ovl-ar-name { position: relative; font-size: 30px; font-weight: 900; color: #fff4d6; text-shadow: 0 2px 0 #2a1d10, 0 0 12px rgba(0,0,0,.6); white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+      .ovl-ar-team { position: relative; font-size: 15px; color: #e3cf9e; letter-spacing: .08em; white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+      .ovl-ar-f.is-empty { opacity: .4; }
+      .ovl-ar-f.is-win { background: linear-gradient(180deg, #e8c36a, #9a6a22); box-shadow: inset 0 0 0 2px #fff0b8; animation: arGlowV316 1.6s ease-in-out infinite; }
+      .ovl-ar-f.is-win .ovl-ar-name { color: #2a1708; text-shadow: 0 1px 0 #fff3c4; }
+      .ovl-ar-f.is-win .ovl-ar-team { color: #3d2810; }
+      .ovl-ar-crown { position: relative; height: 18px; margin-bottom: -2px; }
+      .ovl-ar-crown svg { width: 46px; height: 18px; }
+      .ovl-ar-stamp { position: absolute; right: 6px; top: 6px; font-size: 13px; font-weight: 900; letter-spacing: .12em; color: #fff7dc; background: #8e1d12; padding: 2px 6px; border: 1px solid #f3d27a; transform: rotate(8deg); }
+      .ovl-ar-torch { position: absolute; bottom: 16px; width: 16px; height: 70px; }
+      .ovl-ar-torch.l { left: 18px; } .ovl-ar-torch.r { right: 18px; }
+      .ovl-ar-torch i { position: absolute; left: 4px; bottom: 0; width: 8px; height: 44px; background: linear-gradient(90deg, #5a3a1c, #8b5a2b, #4a2f16); border-radius: 2px; }
+      .ovl-ar-torch i::before { content: ""; position: absolute; left: -4px; top: -4px; width: 16px; height: 8px; background: #a8742e; border-radius: 3px; }
+      .ovl-ar-torch b { position: absolute; left: -2px; bottom: 40px; width: 20px; height: 30px; border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+        background: radial-gradient(ellipse at 50% 75%, #fff6c8 0 18%, #ffc444 35%, #ff7a18 60%, rgba(255,60,0,0) 75%); filter: blur(.4px); transform-origin: 50% 100%; animation: arFlameV316 .45s ease-in-out infinite alternate; }
+      .ovl-ar-torch b::after { content: ""; position: absolute; inset: -14px -16px -6px; border-radius: 50%; background: radial-gradient(circle, rgba(255,170,60,.35), transparent 65%); }
+      .ovl-ar-card.is-enter .ovl-ar-gate { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; border-radius: 4px; }
+      .ovl-ar-card.is-enter .ovl-ar-gate::before, .ovl-ar-card.is-enter .ovl-ar-gate::after { content: ""; position: absolute; top: 0; bottom: 0; width: 50.5%;
+        background: repeating-linear-gradient(90deg, #3a2c1c 0 18px, #4d3a24 18px 22px), linear-gradient(#5b4630, #2a1f14); box-shadow: inset 0 0 0 3px #8a5a26; }
+      .ovl-ar-card.is-enter .ovl-ar-gate::before { left: 0; animation: arGateLV316 1s .25s cubic-bezier(.6,0,.3,1) forwards; }
+      .ovl-ar-card.is-enter .ovl-ar-gate::after { right: 0; animation: arGateRV316 1s .25s cubic-bezier(.6,0,.3,1) forwards; }
+      .ovl-ar-card.is-enter .ovl-ar-f { animation: arRiseV316 .7s cubic-bezier(.2,.9,.25,1.2) both; }
+      .ovl-ar-card.is-enter .ovl-ar-f:nth-of-type(1) { animation-delay: 1.05s; } .ovl-ar-card.is-enter .ovl-ar-f:nth-of-type(2) { animation-delay: 1.25s; }
+      .ovl-ar-card.is-enter .ovl-ar-f:nth-of-type(3) { animation-delay: 1.45s; } .ovl-ar-card.is-enter .ovl-ar-f:nth-of-type(4) { animation-delay: 1.65s; } .ovl-ar-card.is-enter .ovl-ar-f:nth-of-type(5) { animation-delay: 1.85s; }
+      .ovl-ar-card.is-enter .ovl-ar-vs { animation: arSlamV316 .5s 1.2s cubic-bezier(.2,.9,.3,1.4) both; }
+      .ovl-ar-card.is-enter .ovl-ar-title strong { animation: arSlamV316 .6s .9s cubic-bezier(.2,.9,.3,1.4) both; }
+      .ovl-ar-card.is-result .ovl-ar-f.is-win { animation: arVictorV316 .8s cubic-bezier(.2,.9,.3,1.3) both, arGlowV316 1.6s .8s ease-in-out infinite; }
+      .ovl-ar-card.is-result .ovl-ar-f:not(.is-win) { opacity: .55; filter: grayscale(.5); }
+      .ovl-ar-pt { position: relative; margin-top: 4px; font-size: 18px; font-weight: 900; color: #2a1708; background: #f3d27a; padding: 0 10px; border-radius: 3px; }
+      .ovl-ar-board { display: grid; grid-template-columns: repeat(var(--ar-cols, 3), auto); gap: 10px 14px; }
+      .ovl-ar-grp { min-width: 190px; padding: 8px 12px 10px; background: rgba(20,14,8,.45); border: 1px solid rgba(232,195,106,.45); border-radius: 4px; }
+      .ovl-ar-grp.is-now { border-color: #ffcf6a; box-shadow: 0 0 18px rgba(255,170,60,.55); }
+      .ovl-ar-grp h4 { margin: 0 0 4px !important; font-size: 16px !important; letter-spacing: .18em; color: #e8c36a !important; }
+      .ovl-ar-grp p { margin: 2px 0; font-size: 19px; font-weight: 800; color: #f3e6c4; white-space: nowrap; }
+      .ovl-ar-grp p span { display: inline-block; width: 30px; color: #c9a25a; font-size: 14px; }
+      .ovl-ar-grp p.is-win { color: #ffd76e; text-shadow: 0 0 10px rgba(255,190,80,.7); }
+      .ovl-ar-grp p.is-win::after { content: " 🏛"; font-size: 14px; }
+      .ovl-ar-card.is-enter .ovl-ar-grp { animation: arRiseV316 .6s cubic-bezier(.2,.9,.25,1.2) both; }
+      @keyframes arFlameV316 { from { transform: scale(1, 1) rotate(-3deg); opacity: .92; } to { transform: scale(.88, 1.12) rotate(3deg); opacity: 1; } }
+      @keyframes arGateLV316 { to { transform: translateX(-102%); opacity: .0; } }
+      @keyframes arGateRV316 { to { transform: translateX(102%); opacity: .0; } }
+      @keyframes arRiseV316 { from { transform: translateY(40px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes arSlamV316 { from { transform: scale(2.4); opacity: 0; } to { transform: none; opacity: 1; } }
+      @keyframes arVictorV316 { 0% { transform: scale(.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1.06); } }
+      @keyframes arGlowV316 { 0%, 100% { filter: drop-shadow(0 0 4px rgba(255,200,90,.5)); } 50% { filter: drop-shadow(0 0 16px rgba(255,200,90,.95)); } }
+    `;
+    const ARENA_ROMAN_V316 = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"];
+    let arenaLastKeyV316 = "";
+
+    function arenaLaurelSvgV316(flip) {
+      const leaves = Array.from({ length: 7 }, (_, i) => {
+        const t = i / 6;
+        const x = 6 + t * 40;
+        const y = 34 - Math.sin(t * Math.PI * 0.9) * 22;
+        const rot = -60 + t * 80;
+        return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="6" ry="2.6" transform="rotate(${rot.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`
+          + `<ellipse cx="${(x + 3).toFixed(1)}" cy="${(y + 6).toFixed(1)}" rx="5.5" ry="2.3" transform="rotate(${(rot + 50).toFixed(0)} ${(x + 3).toFixed(1)} ${(y + 6).toFixed(1)})"/>`;
+      }).join("");
+      return `<svg viewBox="0 0 54 40" aria-hidden="true"${flip ? ' style="transform:scaleX(-1)"' : ""}><path d="M4 38 Q24 30 50 4" stroke="#b0773a" stroke-width="1.6" fill="none"/><g fill="#d9b25a" stroke="#8a5a26" stroke-width=".5">${leaves}</g></svg>`;
+    }
+
+    function arenaCrownSvgV316() {
+      return `<svg viewBox="0 0 46 18" aria-hidden="true"><g fill="#fff0b8" stroke="#7a4c18" stroke-width=".6">${Array.from({ length: 5 }, (_, i) => `<ellipse cx="${5 + i * 4}" cy="${12 - i * 1.6}" rx="3.6" ry="1.6" transform="rotate(${-40 + i * 8} ${5 + i * 4} ${12 - i * 1.6})"/><ellipse cx="${41 - i * 4}" cy="${12 - i * 1.6}" rx="3.6" ry="1.6" transform="rotate(${40 - i * 8} ${41 - i * 4} ${12 - i * 1.6})"/>`).join("")}</g></svg>`;
+    }
+
+    function ensureArenaAssetsV316() {
+      if (!document.getElementById("arena-style-v316")) {
+        const style = document.createElement("style");
+        style.id = "arena-style-v316";
+        style.textContent = ARENA_STYLE_V316;
+        document.head.appendChild(style);
+      }
+      if (!document.getElementById("arena-font-v316")) {
+        const link = document.createElement("link");
+        link.id = "arena-font-v316";
+        link.rel = "stylesheet";
+        link.href = "https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Serif+KR:wght@700;900&display=swap";
+        document.head.appendChild(link);
+      }
+    }
+
+    function arenaHeadV316(small, big) {
+      return `<div class="ovl-ar-head">${arenaLaurelSvgV316(false)}<div class="ovl-ar-title"><small>${escapeHtml(small)}</small><strong>${escapeHtml(big)}</strong></div>${arenaLaurelSvgV316(true)}</div>`;
+    }
+
+    function arenaFighterV316(player, options, extra = {}) {
+      const empty = !!player.isEmptyLane;
+      const lane = Number(player.lane) || 0;
+      const team = options.showTeam && !empty ? String(player.team || "").trim() : "";
+      const classes = ["ovl-ar-f", empty ? "is-empty" : "", extra.win ? "is-win" : ""].filter(Boolean).join(" ");
+      const crown = extra.win ? `<div class="ovl-ar-crown">${arenaCrownSvgV316()}</div>` : "";
+      const stamp = extra.stamp ? `<span class="ovl-ar-stamp">${escapeHtml(extra.stamp)}</span>` : "";
+      const pt = extra.points != null ? `<span class="ovl-ar-pt">${escapeHtml(extra.points)}P</span>` : "";
+      return `<div class="${classes}" data-lane="${escapeAttr(lane)}">${stamp}${crown}<span class="ovl-ar-no">${escapeHtml(ARENA_ROMAN_V316[lane] || lane)}</span><span class="ovl-ar-name">${escapeHtml(empty ? "—" : player.name || "")}</span>${team ? `<span class="ovl-ar-team">${escapeHtml(team)}</span>` : ""}${pt}</div>`;
+    }
+
+    function arenaWrapV316(options, key, inner, extraClass = "") {
+      const enter = key !== arenaLastKeyV316;
+      arenaLastKeyV316 = key;
+      const torches = `<span class="ovl-ar-torch l"><i></i><b></b></span><span class="ovl-ar-torch r"><i></i><b></b></span>`;
+      return `<div class="ovl-v301 ovl-ar pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card ovl-ar-card${enter ? " is-enter" : ""}${extraClass ? " " + extraClass : ""}">${torches}<div class="ovl-ar-gate"></div>${inner}</div></div>`;
+    }
+
+    function arenaJoinVsV316(cells) {
+      return cells.join(`<span class="ovl-ar-vs">VS</span>`);
+    }
+
+    function renderArenaOverlayV316(payload, message, options) {
+      ensureArenaAssetsV316();
+      if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
+        const { target, group } = overlayResultShowV307;
+        const isPoints = target.stageType === "points";
+        const points = group.points || {};
+        const advanced = new Set((group.advanceIds || []).map(String));
+        const isFinalBoard = target.isFinal && (target.groups || []).length === 1;
+        const players = (group.slots || []).filter(slot => slot && !slot.isEmptyLane).map(player => ({ player, won: advanced.has(String(player.id)), score: isPoints ? Number(points[player.id]) : null }));
+        if (isPoints) {
+          const top = Math.max(...players.map(item => Number.isFinite(item.score) ? item.score : -Infinity));
+          players.forEach(item => { item.won = Number.isFinite(top) && item.score === top; });
+        }
+        players.sort((a, b) => (Number(a.player.lane) - Number(b.player.lane)));
+        const stamp = isFinalBoard ? "챔피언" : "승리";
+        const cells = players.map(({ player, won, score }) => arenaFighterV316(player, options, { win: won, stamp: won ? stamp : "", points: isPoints ? (Number.isFinite(score) ? score : 0) : null }));
+        const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "");
+        const inner = `${arenaHeadV316(stageLabel, isFinalBoard ? "챔피언 탄생" : `${group.name || ""} 승부 결과`)}<div class="ovl-ar-row">${arenaJoinVsV316(cells)}</div>`;
+        app.innerHTML = arenaWrapV316(options, `result|${overlayResultKeyV307(target, group)}`, inner, "is-result");
+        fitBroadcastOverlayV309(options);
+        return;
+      }
+      const current = payload ? getBroadcastOverlayGroupV301(payload) : null;
+      if (!current) {
+        arenaLastKeyV316 = "";
+        app.innerHTML = message && getHashParams().get("debug") === "1" ? arenaWrapV316(options, "wait", `<div class="ovl-ar-title"><strong>${escapeHtml(message)}</strong></div>`) : "";
+        return;
+      }
+      const { target, group, laneCount } = current;
+      const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || target.title || "");
+      if (options.board && (target.groups || []).length > 1) {
+        const groups = target.groups;
+        const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(groups.length))));
+        const boxes = groups.map(item => {
+          const adv = new Set((item.advanceIds || []).map(String));
+          const rows = tvLaneSlots(item, laneCount).filter(player => !player.isEmptyLane).map(player => `<p class="${adv.has(String(player.id)) ? "is-win" : ""}"><span>${escapeHtml(ARENA_ROMAN_V316[Number(player.lane)] || player.lane)}</span>${escapeHtml(player.name || "")}</p>`).join("");
+          return `<div class="ovl-ar-grp${item === group ? " is-now" : ""}"><h4>${escapeHtml(item.name || "")}</h4>${rows}</div>`;
+        }).join("");
+        const inner = `${arenaHeadV316(target.tournamentName || "ARENA", stageLabel)}<div class="ovl-ar-board" style="--ar-cols:${cols}">${boxes}</div>`;
+        app.innerHTML = arenaWrapV316(options, `board|${target.title}|${groups.length}`, inner);
+        fitBroadcastOverlayV309(options);
+        return;
+      }
+      const advanced = new Set((group.advanceIds || []).map(String));
+      const cells = tvLaneSlots(group, laneCount).map(player => arenaFighterV316(player, options, { win: !player.isEmptyLane && advanced.has(String(player.id)) }));
+      const big = target.isFinal && target.groups.length === 1 ? "최종 결전" : `${group.name || ""} 결투`;
+      const inner = `${options.showTitle ? arenaHeadV316(stageLabel, big) : ""}<div class="ovl-ar-row">${arenaJoinVsV316(cells)}</div>`;
+      app.innerHTML = arenaWrapV316(options, `group|${target.title}|${group.id || group.name}`, inner);
+      fitBroadcastOverlayV309(options);
+    }
+
     function renderBroadcastOverlayV301(payload, message = "") {
       if ((getHashParams().get("view") || "") !== "overlay") return;
       // Inline !important beats page-level !important backgrounds, so OBS sees real transparency.
@@ -10652,6 +10838,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       document.body.style.setProperty("background", "transparent", "important");
       const options = getBroadcastOverlayOptionsV301();
       if (payload) overlayLastPayloadV307 = payload;
+      if (options.style === "arena") return renderArenaOverlayV316(payload || overlayLastPayloadV307, message, options);
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
         app.innerHTML = renderOverlayResultCardV307(overlayResultShowV307, options);
         fitBroadcastOverlayV309(options);
