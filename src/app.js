@@ -7043,15 +7043,32 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     // Pure: passes -> laps per car. Times are device milliseconds.
-    function computeHeatTimingV312({ cars, events, startMs, nowMs, settings }) {
+    function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {} }) {
       const coMs = settings.coSeconds * 1000;
-      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], finished: false, co: false, coAtMs: null, totalMs: null }));
+      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null }));
+      const recordPass = (row, event, forced) => {
+        if (forced && row.co) { row.co = false; row.coAtMs = null; }
+        row.lapMs.push(event.ms - row.lastMs);
+        row.lane = event.lane;
+        row.lanes.push(event.lane);
+        row.passes.push({ key: event.key || "", ms: event.ms - startMs, lane: event.lane, forced: !!forced });
+        row.laps += 1;
+        row.lastMs = event.ms;
+        if (row.laps >= settings.laps) { row.finished = true; row.totalMs = event.ms - startMs; }
+      };
       const unmatched = [];
       const markCourseOuts = time => rows.forEach(row => {
         if (!row.finished && !row.co && time - row.lastMs > coMs) { row.co = true; row.coAtMs = row.lastMs - startMs; }
       });
       events.forEach(event => {
         if (event.lane === 0 || event.ms < startMs) return;
+        // v318: the operator can give a pass to a racer by hand, or drop it as noise.
+        const forced = event.key ? assign[event.key] : null;
+        if (forced === "ignore") return;
+        if (forced) {
+          const target = rows.find(row => samePlayerIdV280(row.id, forced));
+          if (target && !target.finished) { recordPass(target, event, true); markCourseOuts(event.ms); return; }
+        }
         markCourseOuts(event.ms);
         const candidates = rows.filter(row => !row.finished && !row.co
           && timingNextLaneV312(row.lane, settings) === event.lane
@@ -7067,13 +7084,7 @@ function parseBooleanCell(value, defaultValue = false) {
           return lap == null ? 0 : Math.abs(event.ms - (row.lastMs + lap));
         };
         candidates.sort((a, b) => cost(a) - cost(b) || a.laps - b.laps || a.lastMs - b.lastMs);
-        const row = candidates[0];
-        row.lapMs.push(event.ms - row.lastMs);
-        row.lane = event.lane;
-        row.lanes.push(event.lane);
-        row.laps += 1;
-        row.lastMs = event.ms;
-        if (row.laps >= settings.laps) { row.finished = true; row.totalMs = event.ms - startMs; }
+        recordPass(candidates[0], event, false);
       });
       if (Number.isFinite(nowMs)) markCourseOuts(nowMs);
       const order = rows.slice().sort((a, b) => {
@@ -7103,7 +7114,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane).map(player => ({ id: player.id, name: player.name, lane: player.lane }));
       if (startMs == null) return { heat, settings, rows: cars.map(car => ({ ...car, startLane: car.lane, laps: 0, lapMs: [], lanes: [], finished: false, co: false })), done: false, waiting: true, unmatched: [] };
       const nowMs = offset == null ? null : firebaseServerNowV279() - offset;
-      return { heat, settings, waiting: false, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings }) };
+      return { heat, settings, waiting: false, startMs, nowMs, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign: timingArmedV312.assign || {} }) };
     }
 
     function formatTimingMsV312(ms) {
@@ -7119,7 +7130,8 @@ function parseBooleanCell(value, defaultValue = false) {
     function armTimingV312(roundIndex, stageIndex, groupId) {
       if (!canModifyTournamentAction("센서 기록 시작")) return;
       ensureTimingWatchV312();
-      timingArmedV312 = { roundIndex, stageIndex, groupId: String(groupId), armedAt: firebaseServerNowV279() };
+      timingArmedV312 = { roundIndex, stageIndex, groupId: String(groupId), armedAt: firebaseServerNowV279(), assign: {} };
+      liveTimingLastPublishV318 = 0;
       clearTimingSimV312();
       if (timingTickV312) clearInterval(timingTickV312);
       timingTickV312 = setInterval(refreshTimingPanelsV312, 500);
@@ -7127,6 +7139,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function cancelTimingV312() {
+      clearLiveTimingV318();
       timingArmedV312 = null;
       clearTimingSimV312();
       if (timingTickV312) { clearInterval(timingTickV312); timingTickV312 = null; }
@@ -7213,6 +7226,7 @@ function parseBooleanCell(value, defaultValue = false) {
         rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), lanes: row.lanes }))
       };
       logTournamentAction("센서 결과 적용", `${group.name || ""} ${finishers.map(row => row.name).join(" > ")}`.trim());
+      clearLiveTimingV318();
       timingArmedV312 = null;
       clearTimingSimV312();
       if (timingTickV312) { clearInterval(timingTickV312); timingTickV312 = null; }
@@ -7254,7 +7268,101 @@ function parseBooleanCell(value, defaultValue = false) {
         ? `<p class="hint">센서 신호를 기다리는 중입니다. 차를 출발시키세요.</p>`
         : `<p class="hint">${result.done ? "모든 차가 완주 또는 이탈했습니다." : "기록 중"}${result.startedByButton ? " · 출발 버튼 기준" : " · 기록 시작 버튼 기준"}${result.unmatched.length ? ` · 맞지 않는 신호 ${result.unmatched.length}개` : ""}</p>`;
       return `${head}<table class="timing-table-v312"><thead><tr><th>선수</th><th>랩</th><th>최근 랩</th><th>결과</th><th>레인</th></tr></thead><tbody>${lines}</tbody></table>
+        ${renderTimingCheckV318(result)}
         <div class="btnrow"><button type="button" class="primary" onclick="applyTimingResultV312()">결과 적용</button><button type="button" class="ghost" onclick="simulateTimingV312()">가짜 신호로 시험</button><button type="button" class="ghost" onclick="cancelTimingV312()">취소</button></div>`;
+    }
+
+    // v318: passes the sensor could not match, and the latest matched ones, with a racer picker.
+    function renderTimingCheckV318(result) {
+      if (!result || result.waiting) return "";
+      ensureTimingCheckStyleV318();
+      const cars = result.rows.map(row => ({ id: String(row.id), name: row.name || "" }));
+      const startMs = Number(result.startMs);
+      const assign = timingArmedV312?.assign || {};
+      const sec = ms => `${(Number(ms) / 1000).toFixed(2)}초`;
+      const picker = (key, current) => `<select class="mini-input" onchange="setTimingAssignV318('${escapeAttr(key)}', this.value)"><option value="">${current ? "자동 판정으로" : "누구 차인지 고르기"}</option>${cars.map(car => `<option value="${escapeAttr(car.id)}" ${current === car.id ? "selected" : ""}>${escapeHtml(car.name)}</option>`).join("")}<option value="ignore" ${current === "ignore" ? "selected" : ""}>잡음 · 무시</option></select>`;
+      const unmatched = (result.unmatched || []).filter(event => event.key).map(event => `<li class="timing-miss-v318"><span>⚠ ${escapeHtml(event.lane)}레인 · ${escapeHtml(sec(event.ms - startMs))}</span>${picker(event.key, assign[event.key] || "")}</li>`);
+      const ignored = Object.entries(assign).filter(([, value]) => value === "ignore").map(([key]) => `<li class="timing-ignored-v318"><span>무시한 신호</span>${picker(key, "ignore")}</li>`);
+      const recent = result.rows.flatMap(row => (row.passes || []).map(pass => ({ ...pass, id: String(row.id), name: row.name || "" })))
+        .filter(pass => pass.key).sort((a, b) => b.ms - a.ms).slice(0, 6)
+        .map(pass => `<li><span>${escapeHtml(pass.lane)}레인 · ${escapeHtml(sec(pass.ms))} → <b>${escapeHtml(pass.name)}</b>${pass.forced ? " (직접 지정)" : ""}</span>${picker(pass.key, assign[pass.key] || "")}</li>`);
+      if (!unmatched.length && !recent.length && !ignored.length) return "";
+      return `<details class="timing-check-v318" ${unmatched.length ? "open" : ""}><summary>${unmatched.length ? `맞지 않는 신호 ${unmatched.length}개 · 누구 차인지 골라 주세요` : "신호 확인 · 잘못 잡힌 랩 고치기"}</summary><ul>${[...unmatched, ...ignored, ...recent].join("")}</ul></details>`;
+    }
+
+    function ensureTimingCheckStyleV318() {
+      if (document.getElementById("timing-check-style-v318")) return;
+      const style = document.createElement("style");
+      style.id = "timing-check-style-v318";
+      style.textContent = [
+        "#app .timing-check-v318{margin:8px 0!important;padding:6px 8px!important;border:1px solid #e5e7eb!important;border-radius:8px!important;background:#fafafa!important}",
+        "#app .timing-check-v318 summary{cursor:pointer!important;font-weight:800!important;font-size:13px!important}",
+        "#app .timing-check-v318 ul{list-style:none!important;margin:6px 0 0!important;padding:0!important;display:grid!important;gap:4px!important}",
+        "#app .timing-check-v318 li{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;font-size:13px!important}",
+        "#app .timing-check-v318 li select{max-width:46%!important;min-height:32px!important}",
+        "#app .timing-check-v318 li.timing-miss-v318{color:#b45309!important;font-weight:700!important}",
+        "#app .timing-check-v318 li.timing-ignored-v318{color:#6b7280!important}"
+      ].join("\n");
+      document.head.appendChild(style);
+    }
+
+    function setTimingAssignV318(key, value) {
+      if (!timingArmedV312 || !key) return;
+      const assign = { ...(timingArmedV312.assign || {}) };
+      if (value) assign[key] = value; else delete assign[key];
+      timingArmedV312.assign = assign;
+      liveTimingLastPublishV318 = 0;
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      refreshTimingPanelsV312();
+    }
+
+    // v318: while a heat is being timed, the operator publishes a small live summary for the broadcast overlay.
+    const PUBLIC_TIMING_PATH_V318 = "publicTiming";
+    let liveTimingLastPublishV318 = 0;
+    let liveTimingLastBodyV318 = "";
+
+    function buildLiveTimingV318(result) {
+      const heat = result.heat;
+      const rows = result.rows.map(row => {
+        const laps = (row.lapMs || []).filter(v => Number.isFinite(v) && v > 0);
+        return {
+          name: String(row.name || ""), lane: Number(row.startLane) || null, laps: Number(row.laps) || 0,
+          lastLapMs: laps.length ? Math.round(laps[laps.length - 1]) : null, bestMs: laps.length ? Math.round(Math.min(...laps)) : null,
+          totalMs: Number.isFinite(row.totalMs) ? Math.round(row.totalMs) : null, co: !!row.co, coAtMs: Number.isFinite(row.coAtMs) ? Math.round(row.coAtMs) : null,
+          finished: !!row.finished, place: Number(row.place) || null,
+          lastAtMs: Array.isArray(row.passes) && row.passes.length ? Math.round(row.passes[row.passes.length - 1].ms) : null
+        };
+      });
+      const elapsed = Number.isFinite(result.nowMs) && Number.isFinite(result.startMs) ? Math.max(0, Math.round(result.nowMs - result.startMs)) : 0;
+      return { groupId: String(heat.group.id || ""), groupName: String(heat.group.name || ""), laps: Number(result.settings.laps) || 0, waiting: !!result.waiting, done: !!result.done, elapsedMs: elapsed, rows };
+    }
+
+    function publishLiveTimingV318(force = false) {
+      if (!timingArmedV312) return;
+      const now = Date.now();
+      if (!force && now - liveTimingLastPublishV318 < 1000) return;
+      const result = getArmedTimingResultV312();
+      if (!result) return;
+      const body = buildLiveTimingV318(result);
+      const text = JSON.stringify({ ...body, elapsedMs: 0 });
+      // Re-send unchanged data only every few seconds so the overlay knows the heat is still running.
+      if (!force && text === liveTimingLastBodyV318 && now - liveTimingLastPublishV318 < 4000) return;
+      liveTimingLastPublishV318 = now;
+      liveTimingLastBodyV318 = text;
+      const db = initFirebase();
+      if (!db) return;
+      try {
+        Promise.resolve(db.ref(`${PUBLIC_TIMING_PATH_V318}/${currentVenueId()}`).set({ ...body, at: Math.round(firebaseServerNowV279()) })).catch(error => console.warn("live timing publish failed", error));
+      } catch (error) { console.warn("live timing publish failed", error); }
+    }
+
+    function clearLiveTimingV318() {
+      liveTimingLastBodyV318 = "";
+      const db = initFirebase();
+      if (!db || !timingArmedV312) return;
+      try {
+        Promise.resolve(db.ref(`${PUBLIC_TIMING_PATH_V318}/${currentVenueId()}`).remove()).catch(error => console.warn("live timing clear failed", error));
+      } catch (error) { console.warn("live timing clear failed", error); }
     }
 
     function renderTimingPanelV312(roundIndex, stageIndex, group) {
@@ -7271,8 +7379,10 @@ function parseBooleanCell(value, defaultValue = false) {
         const stageIndex = Number(el.dataset.stage);
         const groupId = el.dataset.group;
         const heat = getTimingHeatV312({ roundIndex, stageIndex, groupId });
-        if (heat) el.innerHTML = renderTimingPanelBodyV312(roundIndex, stageIndex, heat.group);
+        const busy = document.activeElement && document.activeElement.tagName === "SELECT" && el.contains(document.activeElement);
+        if (heat && !busy) el.innerHTML = renderTimingPanelBodyV312(roundIndex, stageIndex, heat.group);
       });
+      publishLiveTimingV318();
       const status = document.getElementById("timingStatusV312");
       if (status) status.textContent = timingStatusTextV312();
     }
@@ -10871,6 +10981,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-adv { padding: 1px 7px; border-radius: 3px; background: #0f9d58; color: #fff; font-size: 13px; font-weight: 900; }
       .ovl-rc-fl { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; background: #8f2bd6; color: #fff; font-size: 14px; font-weight: 900; }
       .ovl-rc-fl::before { content: "⏱"; font-size: 12px; }
+      .ovl-rc-live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff2d2d; animation: rcBlinkV318 1s steps(2) infinite; vertical-align: 1px; }
+      @keyframes rcBlinkV318 { 50% { opacity: .2; } }
       .ovl-rc-foot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: linear-gradient(90deg, #6a1fb0, #8f2bd6); font-size: 15px; font-weight: 800; white-space: nowrap; }
       .ovl-rc-foot b { font-size: 12px; letter-spacing: .14em; opacity: .9; }
       .ovl-rc-foot span { font-variant-numeric: tabular-nums; }
@@ -10998,8 +11110,70 @@ function normalizePlayerForFinal(player, extra = {}) {
       return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${foot}`;
     }
 
+    // v318: live lap data published by the operator while a heat is timed (publicTiming/{venueId}).
+    let liveTimingV318 = null;
+    let liveTimingWatchV318 = null;
+
+    function ensureLiveTimingWatchV318(venueId) {
+      const id = String(venueId || "").trim();
+      if (!id || liveTimingWatchV318?.id === id) return;
+      if (liveTimingWatchV318) { try { liveTimingWatchV318.ref.off("value", liveTimingWatchV318.cb); } catch (error) { /* ignore */ } }
+      liveTimingV318 = null;
+      const db = initFirebase();
+      if (!db) return;
+      const ref = db.ref(`${PUBLIC_TIMING_PATH_V318}/${id}`);
+      const cb = snap => {
+        liveTimingV318 = snap.val() || null;
+        if ((getHashParams().get("view") || "") === "overlay") renderBroadcastOverlayV301(overlayLastPayloadV307);
+      };
+      liveTimingWatchV318 = { id, ref, cb };
+      ref.on("value", cb, error => console.warn("live timing watch failed", error));
+      if (!window.__liveTimingTickV318) window.__liveTimingTickV318 = setInterval(() => {
+        if (liveTimingV318 && (getHashParams().get("view") || "") === "overlay") renderBroadcastOverlayV301(overlayLastPayloadV307);
+      }, 5000);
+    }
+
+    function freshLiveTimingV318() {
+      const live = liveTimingV318;
+      if (!live || !Array.isArray(live.rows) || !live.rows.length) return null;
+      const age = firebaseServerNowV279() - Number(live.at || 0);
+      return age >= 0 && age < 15000 ? live : age < 0 && age > -60000 ? live : null;
+    }
+
+    function raceLiveTowerV318(live, options) {
+      const rows = live.rows.slice().sort((a, b) => {
+        const rank = row => row.finished ? 0 : row.co ? 2 : 1;
+        if (rank(a) !== rank(b)) return rank(a) - rank(b);
+        if (a.finished) return (a.place || 99) - (b.place || 99);
+        return (b.laps || 0) - (a.laps || 0) || (Number(a.lastAtMs) || Infinity) - (Number(b.lastAtMs) || Infinity) || (Number(a.lane) || 0) - (Number(b.lane) || 0);
+      });
+      const best = rows.reduce((min, row) => row.bestMs && (!min || row.bestMs < min) ? row.bestMs : min, null);
+      const leaderTotal = rows.find(row => row.finished)?.totalMs || null;
+      const lapNow = Math.min(live.laps || 1, Math.max(1, ...rows.filter(row => !row.co).map(row => (row.laps || 0) + (row.finished ? 0 : 1))));
+      const body = rows.map((row, index) => {
+        let val = "";
+        if (row.finished) val = !leaderTotal || row.totalMs === leaderTotal ? escapeHtml(raceTimeV317(row.totalMs)) : `+${escapeHtml(((row.totalMs - leaderTotal) / 1000).toFixed(3))}`;
+        else if (row.co) val = `<span class="ovl-rc-out">OUT</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
+        else val = row.laps ? `<em>L${escapeHtml(row.laps)}</em> ${escapeHtml(raceTimeV317(row.lastLapMs))}` : `<em>START</em>`;
+        if (row.bestMs && best && row.bestMs === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.bestMs))}</span>`;
+        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
+      }).join("");
+      const status = live.waiting ? "READY" : live.done ? "CHEQUERED FLAG" : `LAP ${lapNow}/${live.laps || "-"}`;
+      const top = `<div class="ovl-rc-top"><b>${escapeHtml(live.groupName || "LIVE")}</b><small>LIVE</small></div>`;
+      const sub = `<div class="ovl-rc-sub"><span><i class="ovl-rc-live"></i>${escapeHtml(status)}</span><span>${escapeHtml(raceTimeV317(live.elapsedMs) || "")}</span></div>`;
+      const foot = best ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(rows.find(row => row.bestMs === best)?.name || "")}</strong><span>${escapeHtml(raceTimeV317(best))}</span></div>` : "";
+      return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${foot}`;
+    }
+
     function renderRaceOverlayV317(payload, message, options) {
       ensureRaceAssetsV317();
+      ensureLiveTimingWatchV318(String(payload?.tournament?.venueId || "").trim() || options.venueId);
+      const live = freshLiveTimingV318();
+      if (live && !(overlayResultShowV307 && overlayResultShowV307.until > Date.now())) {
+        app.innerHTML = raceWrapV317(options, `live|${live.groupId}`, raceLiveTowerV318(live, options));
+        fitBroadcastOverlayV309(options);
+        return;
+      }
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
         const { target, group } = overlayResultShowV307;
         const laneCount = Number(target.laneCount || 3) || 3;

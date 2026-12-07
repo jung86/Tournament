@@ -160,3 +160,9 @@
 - makePublicStatePayload now copies group.timing (laps, rows with public ids, place, totalMs, co, coAtMs, lapMs) into publicLive. publicLive rules have no nested schema, so no rules change.
 - Live lap-by-lap is not shown: timingEvents need auth, only applied results reach publicLive.
 - Operator settings list race and arena overlay URLs (hints moved to input titles: mobile clutter test counts hint text).
+
+## v318 LIVE LAPS
+- Operator (while a heat is armed) publishes a small live summary to `publicTiming/{venueId}` (throttled 1 s, resend every 4 s when unchanged) from refreshTimingPanelsV312 → publishLiveTimingV318; removed on cancel/apply. Rows carry name, lane, laps, lastLapMs, bestMs, totalMs, co, coAtMs, finished, place, lastAtMs.
+- Race overlay watches publicTiming (venueId from payload tournament.venueId or the venue param) and shows a LIVE tower (LAP x/N, last lap, fastest lap purple, OUT, CHEQUERED FLAG) while the data is <15 s old; otherwise the v317 tower.
+- computeHeatTimingV312 takes `assign` {eventKey: playerId | "ignore"}; rows keep `passes` with keys. renderTimingCheckV318 lists unmatched passes and the latest 6 with a racer picker; setTimingAssignV318 stores it on timingArmedV312.assign. Panel refresh skips while a select inside has focus.
+- database.rules.json: new publicTiming/$venueId (read: public, write: admin or that venue's operator). Needs publishing with the timingEvents rules.

@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 317,
-    label: "BUILD v317 RACE TOWER",
-    title: "MINI4WD TOURNAMENT MAKER - v317 RACE TOWER",
+    version: 318,
+    label: "BUILD v318 LIVE LAPS",
+    title: "MINI4WD TOURNAMENT MAKER - v318 LIVE LAPS",
     rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 317,
-      app: 317,
+      build: 318,
+      app: 318,
       css: 299,
       operatorMobileCss: 285,
       og: 51

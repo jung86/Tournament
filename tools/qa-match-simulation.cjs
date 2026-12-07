@@ -777,6 +777,25 @@ async function runViewport(browser, viewport) {
           assert(out.co && out.laps === 1, `course-out not detected: ${JSON.stringify(out)}`);
         }
         assert(result.unmatched.length === 1, `noise pass should stay unmatched: ${result.unmatched.length}`);
+        {
+          // v318: the operator can hand a pass to a racer or drop it as noise; the live summary follows.
+          const noiseKey = result.unmatched[0].key;
+          const panelHtml = renderTimingCheckV318(result);
+          assert(panelHtml.includes("맞지 않는 신호 1개") && panelHtml.includes(`setTimingAssignV318('${noiseKey}'`), "timing check panel missing the unmatched pass picker");
+          setTimingAssignV318(noiseKey, String(cars[0].id));
+          const forced = getArmedTimingResultV312();
+          const forcedRow = forced.rows.find(row => row.id === cars[0].id);
+          assert(forcedRow.passes.some(pass => pass.key === noiseKey && pass.forced), `forced pass not applied: ${JSON.stringify(forcedRow)}`);
+          setTimingAssignV318(noiseKey, "ignore");
+          const ignored = getArmedTimingResultV312();
+          assert(ignored.unmatched.length === 0 && ignored.rows.find(row => row.id === cars[1].id).place === 1, "ignored pass changed the result");
+          const live = buildLiveTimingV318(ignored);
+          assert(live.rows.length === cars.length && live.rows.some(row => row.bestMs === 2800) && live.groupId === String(group.id), `live timing summary: ${JSON.stringify(live)}`);
+          const towerHtml = raceLiveTowerV318({ ...live, at: Date.now() }, { showTitle: true, showTeam: true });
+          assert(towerHtml.includes("ovl-rc-fl") && towerHtml.includes("P1"), "live race tower did not render");
+          setTimingAssignV318(noiseKey, "");
+          algorithmChecks.timingAssignV318 = { forced: true, ignored: true, liveRows: live.rows.length };
+        }
         applyTimingResultV312();
         await wait(120);
         assert((group.advanceIds || []).length === 1 && group.advanceIds[0] === cars[1].id, "timing did not select the winner");

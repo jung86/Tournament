@@ -46,6 +46,13 @@
         }
       }
     },
+    "publicTiming": {
+      "$venueId": {
+        ".read": true,
+        ".write": "auth != null && (((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true)) || (root.child('userProfiles').child(auth.uid).child('role').val() == 'venue' && root.child('userProfiles').child(auth.uid).child('approved').val() == true && root.child('userProfiles').child(auth.uid).child('permissions').child('operate').val() != false && root.child('userProfiles').child(auth.uid).child('venueId').val() == $venueId))",
+        ".validate": "!newData.exists() || (newData.child('at').isNumber() && newData.child('groupId').isString() && newData.child('rows').exists())"
+      }
+    },
     "seasonSettings": {
       ".read": true,
       ".write": "auth != null && ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true))",
