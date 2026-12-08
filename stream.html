@@ -168,8 +168,9 @@
     var url = base + "#view=overlay";
     if (venue) url += "&venue=" + encodeURIComponent(venue);
     var style = $("styleIn").value;
-    if (style !== "basic") url += "&style=" + style;
-    if ($("posIn").value === "top") url += "&pos=top";
+    if (style === "basic") url += "&style=basic";
+    var defaultPos = style === "basic" ? "bottom" : "top";
+    if ($("posIn").value !== defaultPos) url += "&pos=" + $("posIn").value;
     return url;
   }
 
