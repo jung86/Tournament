@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 319,
-    label: "BUILD v319 PHONE STREAM HELPER",
-    title: "MINI4WD TOURNAMENT MAKER - v319 PHONE STREAM HELPER",
+    version: 320,
+    label: "BUILD v320 TREE HEATS OF THREE",
+    title: "MINI4WD TOURNAMENT MAKER - v320 TREE HEATS OF THREE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 319,
-      app: 319,
+      build: 320,
+      app: 320,
       css: 299,
       operatorMobileCss: 285,
       og: 51

@@ -849,8 +849,30 @@ async function runViewport(browser, viewport) {
         createNextStage(0);
         await wait(180);
       }
+      // v320: 트리타기 한 조 3명, 같은 점수가 한 조에 다 들어가면 동점자 대결 없음.
+      const treePlan = totals => {
+        const ranking = totals.map((total, index) => ({ id: `t${index}`, name: `t${index}`, total }));
+        let cursor = 0;
+        const heats = planPointTreeHeatsV320(ranking).map(size => totals.slice(cursor, cursor += size).join("/")).join(" | ");
+        const ties = getPointTreeSplitTieGroupsV320(ranking).map(group => group[0].total).join(",");
+        return `${heats} # ${ties}`;
+      };
+      [
+        [[1, 1, 3, 5, 5], "1/1/3 | 5/5 # "],
+        [[1, 1, 1, 3, 5], "1/1/1 | 3/5 # "],
+        [[1, 3, 3, 5], "1/3/3 | 5 # "],
+        [[1, 3, 3, 3, 5], "1/3 | 3/3 | 5 # 3"],
+        [[1, 3, 5, 5], "1/3 | 5/5 # "],
+        [[1, 1, 1, 3, 5, 5, 5], "1/1/1 | 3/5 | 5/5 # 5"]
+      ].forEach(([totals, expected]) => assert(treePlan(totals) === expected, `tree plan ${totals}: ${treePlan(totals)} !== ${expected}`));
       let treeGuard = 0;
       while (!isPointFinalDecisionStage(lastStage(0)) && treeGuard++ < 12) {
+        const treeStage = lastStage(0);
+        if (["pointLadder", "pointFinal"].includes(treeStage?.type)) {
+          const heatSize = treeStage.groups.reduce((sum, group) => sum + actualSlots(group).length, 0);
+          assert(treeStage.groups.length === 1 && heatSize <= 3 && heatSize >= 2, `tree heat size ${heatSize}`);
+          if (treeStage.pointTreeStep === 1) assert(heatSize === 3, `first tree heat should have 3 racers, got ${heatSize}`);
+        }
         await selectFirstNInFinalStage(0, 1);
         createNextStage(0);
         await wait(180);

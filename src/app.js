@@ -1567,8 +1567,49 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       return groups.filter(group => group.length > 1);
     }
 
+    // v320 트리타기 조 편성: 한 조 3명(레인이 2개뿐이면 2명). 점수가 같은 선수는 같은 출발선이다.
+    // 첫 조는 가장 낮은 점수 선수들(최대 3명), 이후 조는 직전 승자 + 다음 출발선(최대 2명).
+    // 최하위가 1명이면 바로 위 점수에 붙이고, 한 출발선이 조에 다 못 들어가면 위에서부터 2명씩 남기고
+    // 남는 선수만 아래 조로 내린다(이때만 동점자 대결). 같은 출발선이 한 조에 모두 들어가면 동점자 대결은 없다.
+    function planPointTreeHeatsV320(ranking) {
+      const lanes = Number(state?.settings?.laneCount) || 3;
+      const sizes = [];
+      (ranking || []).forEach((player, index) => {
+        if (index && Number(player.total) === Number(ranking[index - 1].total)) sizes[sizes.length - 1] += 1;
+        else sizes.push(1);
+      });
+      if (lanes < 3) return [2, ...Array.from({ length: Math.max(0, (ranking || []).length - 2) }, () => 1)];
+      const chunks = [];
+      let current = 0;
+      const capacity = () => chunks.length ? 2 : 3;
+      const close = () => { if (current) chunks.push(current); current = 0; };
+      sizes.forEach(size => {
+        if (current + size <= capacity()) { current += size; return; }
+        if (size <= 2) { close(); current = size; return; }
+        let rest = size % 2;
+        if (!chunks.length && current + rest < 2) rest += 2;
+        if (current + rest > capacity()) close();
+        current += rest;
+        let left = size - rest;
+        if (left) close();
+        for (; left > 0; left -= 2) chunks.push(2);
+      });
+      close();
+      return chunks;
+    }
+
+    function getPointTreeSplitTieGroupsV320(ranking) {
+      const chunks = planPointTreeHeatsV320(ranking);
+      const chunkOf = [];
+      chunks.forEach((size, chunkIndex) => { for (let i = 0; i < size; i += 1) chunkOf.push(chunkIndex); });
+      return getPointTreeTieGroups(ranking).filter(group => {
+        const start = ranking.indexOf(group[0]);
+        return new Set(group.map((_, index) => chunkOf[start + index])).size > 1;
+      });
+    }
+
     function makePointTreeTieBreakStage(ranking, round) {
-      const tieGroups = getPointTreeTieGroups(ranking);
+      const tieGroups = getPointTreeSplitTieGroupsV320(ranking);
       return {
         id: `q${round.index}-s${round.stages.length + 1}-${Math.random().toString(36).slice(2, 8)}`,
         qualifierIndex: round.index,
@@ -1615,16 +1656,18 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
     }
 
     function makePointTreeLadderStage(round, ranking, stepIndex, survivor = null) {
-      const firstHeat = stepIndex === 1;
-      const players = firstHeat
-        ? [ranking[0], ranking[1]]
-        : [survivor, ranking[stepIndex]];
-      const isFinal = stepIndex >= ranking.length - 1;
+      const chunks = planPointTreeHeatsV320(ranking);
+      const step = Math.min(Math.max(1, stepIndex), chunks.length);
+      const start = chunks.slice(0, step - 1).reduce((sum, size) => sum + size, 0);
+      const entrants = ranking.slice(start, start + chunks[step - 1]);
+      const players = step === 1 || !survivor ? entrants : [survivor, ...entrants];
+      const isFinal = step >= chunks.length;
       const stage = generateStage(
         players.map(player => ({ id: player.id, name: player.name, team: player.team })),
         round.index,
         round.stages.length + 1,
-        isFinal ? "트리타기 최종전" : `트리타기 ${stepIndex}단계`
+        isFinal ? "트리타기 최종전" : `트리타기 ${step}단계`,
+        1
       );
       stage.type = isFinal ? "pointFinal" : "pointLadder";
       stage.pointFinalRule = "low-score-tree";
@@ -1737,7 +1780,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         if (lowScoreTree) {
           const ranking = getPointTreeRanking(totals);
           if (ranking.length < 2) return showError("트리타기를 진행할 참가자가 부족합니다.");
-          const tieGroups = getPointTreeTieGroups(ranking);
+          const tieGroups = getPointTreeSplitTieGroupsV320(ranking);
           const nextStage = tieGroups.length
             ? makePointTreeTieBreakStage(ranking, round)
             : makePointTreeLadderStage(round, ranking, 1);
@@ -3749,7 +3792,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
 
             <h3>포인트전</h3>
             <p>1차 라운드만 포인트전으로 진행합니다. 1·2차전은 3점/2점/1점/0점, 3차전은 5점/2점/1점/0점입니다. 합산 상위 인원이 결선을 진행하고, 그 승자가 최종 결승에 진출합니다.</p>
-            <p>포인트전 5회는 모두 3점/2점/1점/0점으로 진행합니다. 누적 점수가 같으면 추가 순위 결정전으로 위아래를 정한 뒤, 가장 낮은 점수 선수부터 계단식 트리타기를 진행합니다.</p>
+            <p>포인트전 5회는 모두 3점/2점/1점/0점으로 진행합니다. 가장 낮은 점수 선수부터 한 조 3명씩 계단식 트리타기를 진행합니다. 같은 점수 선수가 한 조에 다 못 들어갈 때만 동점자 대결을 합니다.</p>
 
             <h3>패자부활 토너먼트</h3>
             <p>패자부활은 1차/2차/3차 라운드 구조가 아니라 하나의 큰 토너먼트 흐름입니다. 원하는 시점에 <b>패자부활전 생성</b>을 누르면 현재 경기의 비진출자가 패자부활 대상으로 편성됩니다. 패자부활 진출자는 기존 진출자와 합류하여 다음 경기를 진행합니다.</p>
@@ -4189,7 +4232,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const stageGuide = stage.type === "pointCutoffTie"
         ? `<div class="point-tree-guide-v150">동점자끼리 먼저 겨룹니다. 이긴 ${escapeHtml(stage.pointCutoffSpots || 1)}명이 ${escapeHtml((stage.pointCutoffSeeds || []).map(p => p.name).join(", "))} 선수와 함께 결정전에 올라갑니다.</div>`
         : stage.type === "pointTieBreak"
-        ? `<div class="point-tree-guide-v150">동점 선수만 낮은 순위부터 선택하세요.</div>`
+        ? `<div class="point-tree-guide-v150">한 조에 다 못 들어가는 동점 선수끼리 겨룹니다. 낮은 순위부터 선택하면 먼저 고른 선수가 아래 조로 내려갑니다.</div>`
         : stage.type === "pointLadder"
           ? `<div class="point-tree-guide-v150">승자 1명을 선택하세요. 다음 순위와 이어집니다.</div>`
           : stage.type === "pointFinal" && !isConfirmableRoundFinalStageV228(stage)
