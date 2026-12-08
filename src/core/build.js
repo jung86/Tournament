@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 321,
-    label: "BUILD v321 TREE ALWAYS THREE",
-    title: "MINI4WD TOURNAMENT MAKER - v321 TREE ALWAYS THREE",
+    version: 322,
+    label: "BUILD v322 NO ARENA OVERLAY",
+    title: "MINI4WD TOURNAMENT MAKER - v322 NO ARENA OVERLAY",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 321,
-      app: 321,
+      build: 322,
+      app: 322,
       css: 299,
       operatorMobileCss: 285,
       og: 51
