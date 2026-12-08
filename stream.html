@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>핸드폰 방송 도우미 - MINI4WD TOURNAMENT MAKER</title>
+  <!-- Phone-only streaming helper: GoPro -> PRISM mobile (RTMP video source) + site overlay (web widget) -> YouTube. Static, no Firebase. -->
+  <style>
+    :root { color-scheme: dark; --bg:#0f1720; --card:#18222e; --line:#2a3746; --text:#eef3f8; --muted:#9fb0c2; --accent:#f5b82e; --ok:#3ecf8e; --bad:#ff6b6b; }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; }
+    main { max-width:640px; margin:0 auto; padding:18px 14px 60px; }
+    h1 { font-size:22px; margin:4px 0 4px; }
+    .sub { color:var(--muted); margin:0 0 18px; font-size:14px; }
+    section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; margin:0 0 14px; }
+    h2 { font-size:18px; margin:0 0 10px; display:flex; gap:10px; align-items:center; }
+    .num { background:var(--accent); color:#1b1b1b; border-radius:50%; width:28px; height:28px; display:inline-flex; align-items:center; justify-content:center; font-weight:800; flex:none; }
+    ol, ul { margin:0; padding-left:22px; }
+    li { margin:4px 0; }
+    label { display:block; font-weight:700; margin:12px 0 6px; font-size:15px; }
+    input, textarea, select { width:100%; background:#0c131b; color:var(--text); border:1px solid var(--line); border-radius:10px; padding:12px; font-size:16px; font-family:inherit; }
+    textarea { min-height:92px; resize:vertical; }
+    .out { background:#0c131b; border:2px solid var(--accent); border-radius:10px; padding:12px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:15px; word-break:break-all; min-height:48px; }
+    .out.empty { border-color:var(--line); color:var(--muted); font-family:inherit; }
+    button { width:100%; margin-top:10px; padding:14px; border:0; border-radius:10px; background:var(--accent); color:#1b1b1b; font-size:17px; font-weight:800; cursor:pointer; }
+    button:disabled { opacity:.4; }
+    .row { display:flex; gap:8px; }
+    .row > * { flex:1; }
+    .msg { margin-top:10px; font-size:14px; }
+    .msg div { margin:4px 0; }
+    .ok { color:var(--ok); } .bad { color:var(--bad); } .muted { color:var(--muted); }
+    b.hl { color:var(--accent); }
+    .toast { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); background:var(--ok); color:#06210f; font-weight:800; padding:10px 18px; border-radius:999px; opacity:0; transition:opacity .2s; pointer-events:none; }
+    .toast.show { opacity:1; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>📱 핸드폰 방송 도우미</h1>
+  <p class="sub">컴퓨터 없이 <b>고프로 + 핸드폰(PRISM 앱)</b>으로 유튜브 방송하고, 이 사이트의 경기 화면을 영상 위에 띄워요.</p>
+
+  <section>
+    <h2><span class="num">1</span>PRISM에서 유튜브 연결</h2>
+    <ol>
+      <li>PRISM 앱에서 <b class="hl">유튜브 계정으로 로그인</b>해서 연결하세요.</li>
+      <li>"사용자 지정 RTMP"로 유튜브 주소를 직접 넣지 마세요. 오타가 나면 "URL이 올바른지…" 오류가 나요.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>고프로 화면 넣기</h2>
+    <ol>
+      <li>고프로와 핸드폰을 <b class="hl">같은 와이파이</b>에 연결해요. (매장·포켓 와이파이 추천)</li>
+      <li>PRISM 방송 준비 화면에서 왼쪽으로 밀기 → <b>위젯</b> → <b>RTMP 영상 소스</b> 추가</li>
+      <li>위젯에 나온 주소와 키를 <b>공유 버튼</b>으로 복사해서 아래 칸에 붙여넣어요.</li>
+    </ol>
+    <label for="rtmpIn">PRISM에서 복사한 내용 (주소와 키를 한꺼번에 붙여넣어도 돼요)</label>
+    <textarea id="rtmpIn" placeholder="예) rtmp://192.168.0.5:1935/live&#10;abc123"></textarea>
+    <label for="keyIn">스트림 키 (위 칸에 키가 없을 때만 따로 넣기)</label>
+    <input id="keyIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="예) abc123" />
+    <label>👇 고프로(Quik 앱)에 넣을 주소</label>
+    <div id="goproOut" class="out empty">위 칸에 붙여넣으면 여기에 한 줄로 만들어져요.</div>
+    <button id="copyGopro" disabled>고프로 주소 복사</button>
+    <div id="rtmpMsg" class="msg"></div>
+    <ol style="margin-top:12px">
+      <li>고프로 <b>Quik 앱</b> → 라이브 → 플랫폼 <b>RTMP</b> → 복사한 주소 붙여넣기 → 같은 와이파이 선택 → 시작</li>
+      <li>PRISM에 고프로 화면이 뜨면 손가락으로 <b>화면 가득</b> 키워요.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="num">3</span>경기 화면(오버레이) 넣기</h2>
+    <div class="row">
+      <div>
+        <label for="venueIn">경기장 이름</label>
+        <input id="venueIn" placeholder="예) 기크스" />
+      </div>
+      <div>
+        <label for="styleIn">화면 모양</label>
+        <select id="styleIn">
+          <option value="race">레이싱 중계</option>
+          <option value="arena">콜로세움 연출</option>
+          <option value="basic">기본</option>
+        </select>
+      </div>
+    </div>
+    <label for="posIn">위치</label>
+    <select id="posIn">
+      <option value="top">화면 위쪽</option>
+      <option value="bottom">화면 아래쪽</option>
+    </select>
+    <label>👇 PRISM 웹 위젯에 넣을 주소</label>
+    <div id="overlayOut" class="out"></div>
+    <button id="copyOverlay">오버레이 주소 복사</button>
+    <ol style="margin-top:12px">
+      <li>PRISM → <b>위젯</b> → <b>웹(Web)</b> 추가 → 복사한 주소 붙여넣기</li>
+      <li>웹 위젯을 <b>화면 가득</b> 키우고, 고프로 화면보다 <b>위 레이어</b>에 두세요.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="num">4</span>방송 시작</h2>
+    <p style="margin:0">PRISM에서 <b>방송 시작</b>을 누르면 끝이에요. 고프로 소리는 안 들어가고 핸드폰 마이크 소리가 들어가요.</p>
+  </section>
+
+  <section>
+    <h2>❗ 고프로에서 "URL이 올바른지…" 오류가 나면</h2>
+    <ul>
+      <li>주소와 키가 <b>한 줄로 합쳐졌는지</b> 확인 (위 2번 칸이 자동으로 해줘요)</li>
+      <li>고프로와 핸드폰이 <b>같은 와이파이</b>인지 확인. 핸드폰 핫스팟은 잘 안 될 수 있어요. 꼭 써야 하면 핫스팟을 <b>2.4GHz</b>로 바꾸세요.</li>
+      <li>Quik이 고프로에 붙는 동안 핸드폰 와이파이가 잠깐 바뀌어요. 핸드폰이 <b>원래 와이파이로 돌아왔는지</b>, 주소 숫자(192.168…)가 PRISM에 지금 보이는 숫자와 같은지 확인하세요.</li>
+      <li>PRISM 앱을 켜 둔 채로(화면 끄지 말고) 고프로 방송을 시작하세요.</li>
+    </ul>
+  </section>
+</main>
+<div id="toast" class="toast">복사했어요</div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var base = location.origin + location.pathname.replace(/stream\.html$/, "");
+
+  function normalizeVenue(value) {
+    // Mirrors normalizeKey() in src/app.js for venue ids used by the overlay.
+    var raw = String(value || "").trim().toLowerCase();
+    if (!raw) return "";
+    var normalized = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC");
+    return normalized.replace(/[^a-z0-9가-힣]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "default";
+  }
+
+  function parseRtmp(text, extraKey) {
+    var raw = String(text || "");
+    var match = raw.match(/rtmps?:\/\/[^\s"'<>]+/i);
+    if (!match) return { error: raw.trim() ? "rtmp:// 로 시작하는 주소를 찾지 못했어요. PRISM 위젯의 주소를 그대로 복사해 주세요." : "" };
+    var url = match[0].replace(/[,;)]+$/, "");
+    var rest = (raw.slice(0, match.index) + " " + raw.slice(match.index + match[0].length))
+      .replace(/(rtmp|stream|url|key|server|address|주소|스트림|키|서버|URL)\s*[:：]?/gi, " ")
+      .split(/\s+/).filter(Boolean);
+    var key = String(extraKey || "").trim() || (rest.length ? rest[rest.length - 1] : "");
+    key = key.replace(/^\/+/, "");
+    var full = key ? url.replace(/\/+$/, "") + "/" + key : url;
+    var host = (url.match(/^rtmps?:\/\/([^\/:]+)/i) || [])[1] || "";
+    return { url: url, key: key, full: full, host: host };
+  }
+
+  function updateRtmp() {
+    var r = parseRtmp($("rtmpIn").value, $("keyIn").value);
+    var out = $("goproOut"), msg = $("rtmpMsg"), notes = [];
+    if (!r.full) {
+      out.textContent = "위 칸에 붙여넣으면 여기에 한 줄로 만들어져요.";
+      out.className = "out empty";
+      $("copyGopro").disabled = true;
+      msg.innerHTML = r.error ? '<div class="bad">' + r.error + "</div>" : "";
+      return;
+    }
+    out.textContent = r.full;
+    out.className = "out";
+    $("copyGopro").disabled = false;
+    var pathParts = r.full.replace(/^rtmps?:\/\/[^\/]+/i, "").split("/").filter(Boolean);
+    if (!r.key && pathParts.length < 2) notes.push('<div class="bad">스트림 키가 안 보여요. 키가 따로 있으면 아래 "스트림 키" 칸에 넣어 주세요.</div>');
+    else notes.push('<div class="ok">✔ 주소와 키를 한 줄로 합쳤어요.</div>');
+    if (/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(r.host)) notes.push('<div class="muted">핸드폰 주소: ' + r.host + " — 고프로가 이 핸드폰과 같은 와이파이에 있어야 해요.</div>");
+    else if (r.host) notes.push('<div class="bad">주소가 와이파이 내부 주소(192.168… 등)가 아니에요. PRISM의 "RTMP 영상 소스" 위젯 주소가 맞는지 확인해 주세요.</div>');
+    msg.innerHTML = notes.join("");
+  }
+
+  function overlayUrl() {
+    var venue = normalizeVenue($("venueIn").value);
+    var url = base + "#view=overlay";
+    if (venue) url += "&venue=" + encodeURIComponent(venue);
+    var style = $("styleIn").value;
+    if (style !== "basic") url += "&style=" + style;
+    if ($("posIn").value === "top") url += "&pos=top";
+    return url;
+  }
+
+  function updateOverlay() { $("overlayOut").textContent = overlayUrl(); }
+
+  function toast() {
+    var t = $("toast"); t.classList.add("show");
+    setTimeout(function () { t.classList.remove("show"); }, 1400);
+  }
+
+  function copy(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(toast, function () { fallback(text); });
+    } else fallback(text);
+  }
+  function fallback(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast(); } catch (e) { window.prompt("길게 눌러 복사하세요", text); }
+    document.body.removeChild(ta);
+  }
+
+  var params = new URLSearchParams(location.search);
+  if (params.get("venue")) $("venueIn").value = params.get("venue");
+  try {
+    var saved = JSON.parse(localStorage.getItem("mtmStreamHelper") || "{}");
+    if (!params.get("venue") && saved.venue) $("venueIn").value = saved.venue;
+    if (saved.style) $("styleIn").value = saved.style;
+    if (saved.pos) $("posIn").value = saved.pos;
+  } catch (e) {}
+  function save() {
+    try { localStorage.setItem("mtmStreamHelper", JSON.stringify({ venue: $("venueIn").value, style: $("styleIn").value, pos: $("posIn").value })); } catch (e) {}
+  }
+
+  $("rtmpIn").addEventListener("input", updateRtmp);
+  $("keyIn").addEventListener("input", updateRtmp);
+  ["venueIn", "styleIn", "posIn"].forEach(function (id) {
+    $(id).addEventListener("input", function () { updateOverlay(); save(); });
+    $(id).addEventListener("change", function () { updateOverlay(); save(); });
+  });
+  $("copyGopro").addEventListener("click", function () { copy($("goproOut").textContent); });
+  $("copyOverlay").addEventListener("click", function () { copy(overlayUrl()); });
+  updateOverlay();
+  updateRtmp();
+  window.__streamHelper = { parseRtmp: parseRtmp, normalizeVenue: normalizeVenue };
+})();
+</script>
+</body>
+</html>

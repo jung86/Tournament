@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 318,
-    label: "BUILD v318 LIVE LAPS",
-    title: "MINI4WD TOURNAMENT MAKER - v318 LIVE LAPS",
-    rulesChanged: true,
+    version: 319,
+    label: "BUILD v319 PHONE STREAM HELPER",
+    title: "MINI4WD TOURNAMENT MAKER - v319 PHONE STREAM HELPER",
+    rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 318,
-      app: 318,
+      build: 319,
+      app: 319,
       css: 299,
       operatorMobileCss: 285,
       og: 51
