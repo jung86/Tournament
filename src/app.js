@@ -1567,10 +1567,8 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       return groups.filter(group => group.length > 1);
     }
 
-    // v320 트리타기 조 편성: 한 조 3명(레인이 2개뿐이면 2명). 점수가 같은 선수는 같은 출발선이다.
-    // 첫 조는 가장 낮은 점수 선수들(최대 3명), 이후 조는 직전 승자 + 다음 출발선(최대 2명).
-    // 최하위가 1명이면 바로 위 점수에 붙이고, 한 출발선이 조에 다 못 들어가면 위에서부터 2명씩 남기고
-    // 남는 선수만 아래 조로 내린다(이때만 동점자 대결). 같은 출발선이 한 조에 모두 들어가면 동점자 대결은 없다.
+    // v320/v321 트리타기 조 편성: 한 조 3명(레인이 2개뿐이면 2명). 첫 조는 가장 낮은 점수부터 3명,
+    // 이후 조는 직전 승자 + 다음 2명. 같은 점수 선수가 두 조로 갈릴 때만 동점자 대결로 누가 아래 조로 갈지 정한다.
     function planPointTreeHeatsV320(ranking) {
       const lanes = Number(state?.settings?.laneCount) || 3;
       const sizes = [];
@@ -1579,23 +1577,30 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         else sizes.push(1);
       });
       if (lanes < 3) return [2, ...Array.from({ length: Math.max(0, (ranking || []).length - 2) }, () => 1)];
-      const chunks = [];
-      let current = 0;
-      const capacity = () => chunks.length ? 2 : 3;
-      const close = () => { if (current) chunks.push(current); current = 0; };
-      sizes.forEach(size => {
-        if (current + size <= capacity()) { current += size; return; }
-        if (size <= 2) { close(); current = size; return; }
-        let rest = size % 2;
-        if (!chunks.length && current + rest < 2) rest += 2;
-        if (current + rest > capacity()) close();
-        current += rest;
-        let left = size - rest;
-        if (left) close();
-        for (; left > 0; left -= 2) chunks.push(2);
-      });
-      close();
-      return chunks;
+      const total = (ranking || []).length;
+      if (total <= 3) return [total];
+      // 조는 무조건 3명(첫 조 3명, 이후 승자 + 2명). 인원상 2명 조가 하나 생길 수밖에 없으면
+      // 동점자 대결이 가장 적어지는 자리(같으면 가장 아래)에 둔다.
+      const candidates = [];
+      const pairs = count => Array.from({ length: count }, () => 2);
+      if ((total - 3) % 2 === 0) candidates.push([3, ...pairs((total - 3) / 2)]);
+      else {
+        candidates.push([2, ...pairs((total - 2) / 2)]);
+        const later = (total - 4) / 2;
+        for (let j = 0; j <= later; j += 1) candidates.push([3, ...pairs(j), 1, ...pairs(later - j)]);
+      }
+      const splitCost = chunks => {
+        let index = 0;
+        let cost = 0;
+        const chunkOf = [];
+        chunks.forEach((size, chunkIndex) => { for (let i = 0; i < size; i += 1) chunkOf.push(chunkIndex); });
+        sizes.forEach(size => {
+          if (new Set(chunkOf.slice(index, index + size)).size > 1) cost += size;
+          index += size;
+        });
+        return cost;
+      };
+      return candidates.reduce((best, chunks) => splitCost(chunks) < splitCost(best) ? chunks : best);
     }
 
     function getPointTreeSplitTieGroupsV320(ranking) {

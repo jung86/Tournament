@@ -49,14 +49,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 320,
-    label: "BUILD v320 TREE HEATS OF THREE",
-    title: "MINI4WD TOURNAMENT MAKER - v320 TREE HEATS OF THREE",
+    version: 321,
+    label: "BUILD v321 TREE ALWAYS THREE",
+    title: "MINI4WD TOURNAMENT MAKER - v321 TREE ALWAYS THREE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 320,
-      app: 320,
+      build: 321,
+      app: 321,
       css: 299,
       operatorMobileCss: 285,
       og: 51
