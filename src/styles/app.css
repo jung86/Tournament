@@ -23793,3 +23793,22 @@ html body.surface-player-management .db-bulk-buttons button.roster-bulk-delete-v
   border-color: var(--race-red, #e4002b) !important;
   color: var(--race-red, #e4002b) !important;
 }
+
+    /* v331 player members: today's check-in strip in ② 참가자 and the 가입 회원 card */
+    #app .member-checkin-v331 { margin: 8px 0; padding: 10px; border: 1px dashed #c7d2fe; border-radius: 10px; background: #f8faff; color: #1f2937; }
+    #app .member-checkin-head-v331 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+    #app .member-checkin-head-v331 b { flex: 1 1 auto; font-size: 14px; }
+    #app .member-checkin-head-v331 button { min-height: 30px; padding: 2px 10px; font-size: 12px; }
+    #app button.member-chip-v331 { min-height: 28px; border: 1px solid #c7d2fe; cursor: pointer; font-weight: 700; }
+    #app .member-chip-v331.is-in { background: #dcfce7 !important; color: #166534 !important; }
+    #app .member-card-v331 { margin-top: 16px; }
+    #app .member-card-v331 .hint { margin: 4px 0 10px; }
+    #app .member-table-wrap-v331 { overflow-x: auto; }
+    #app .member-table-v331 { width: 100%; border-collapse: collapse; font-size: 14px; }
+    #app .member-table-v331 th { text-align: left; font-size: 12px; color: #6b7280; padding: 8px; border-bottom: 1px solid #e5e7eb; white-space: nowrap; }
+    #app .member-table-v331 td { padding: 8px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    #app .member-table-v331 td { white-space: nowrap; }
+    #app .member-actions-v331 { display: flex; gap: 6px; justify-content: flex-end; }
+    #app .member-actions-v331 button { min-height: 32px; padding: 4px 10px; font-size: 13px; white-space: nowrap; }
+    #app .member-checkin-v331 button { width: auto !important; flex: 0 0 auto !important; min-height: 30px !important; padding: 2px 10px !important; font-size: 12px !important; }
+    #app .member-checkin-v331 .chips-v315 { gap: 6px !important; }

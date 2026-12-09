@@ -8,7 +8,7 @@ import {
   assertSucceeds,
   initializeTestEnvironment
 } from "@firebase/rules-unit-testing";
-import { get, ref, remove, runTransaction, set, update } from "firebase/database";
+import { get, ref, remove, runTransaction, serverTimestamp, set, update } from "firebase/database";
 
 const PROJECT_ID = "demo-mtm-rules";
 const EMULATOR_HOST = process.env.FIREBASE_DATABASE_EMULATOR_HOST || "127.0.0.1:9000";
@@ -1489,6 +1489,93 @@ try {
     assert.equal(preserved.registryGeneration, legacyGeneration);
     assert.equal(preserved.state.tournament.liveWriteFenceV278, legacyFence);
     assert.equal(preserved.updatedAt, legacyAt);
+  });
+
+  await qaCase("v331-member-signup-family-checkin", async () => {
+    const dbM1 = testEnv.authenticatedContext("qa-member-1", { email: "p1@members.mtm-join.invalid" }).database();
+    const dbM2 = testEnv.authenticatedContext("qa-member-2", { email: "p2@members.mtm-join.invalid" }).database();
+    const dbM3 = testEnv.authenticatedContext("qa-member-3", { email: "p3@members.mtm-join.invalid" }).database();
+    // member number counter only moves one step at a time
+    await assertFails(set(ref(unauthDb, "memberSeq"), 1001));
+    await assertFails(set(ref(dbM1, "memberSeq"), 1005));
+    await assertSucceeds(runTransaction(ref(dbM1, "memberSeq"), current => (Number(current) >= 1001 ? Number(current) : 1000) + 1));
+    await assertSucceeds(runTransaction(ref(dbM2, "memberSeq"), current => (Number(current) >= 1001 ? Number(current) : 1000) + 1));
+    assert.equal((await get(ref(dbM1, "memberSeq"))).val(), 1002);
+
+    // sign-up
+    await assertFails(set(ref(dbM1, "members/1001"), { nickname: "A", ownerUid: "qa-member-2" }));
+    await assertFails(set(ref(dbM1, "members/abc"), { nickname: "A", ownerUid: "qa-member-1" }));
+    await assertSucceeds(set(ref(dbM1, "members/1001"), { nickname: "번개", ownerUid: "qa-member-1", createdAt: Date.now() }));
+    await assertFails(set(ref(dbM2, "members/1001"), { nickname: "뺏기", ownerUid: "qa-member-2" }));
+    await assertSucceeds(set(ref(dbM2, "members/1002"), { nickname: "코너킹", ownerUid: "qa-member-2" }));
+    await assertSucceeds(set(ref(dbM1, "memberPrivate/1001"), { realName: "김보호" }));
+    await assertFails(set(ref(dbM2, "memberPrivate/1001"), { realName: "남의이름" }));
+    await assertSucceeds(set(ref(dbM1, "memberLogin/1001"), { email: "p1@members.mtm-join.invalid" }));
+    await assertFails(set(ref(dbM2, "memberLogin/1001"), { email: "p2@members.mtm-join.invalid" }));
+    await assertSucceeds(get(ref(unauthDb, "memberLogin/1001")));
+    await assertSucceeds(set(ref(dbM1, "memberAccounts/qa-member-1"), { primaryNo: 1001, nos: { 1001: true } }));
+    await assertFails(get(ref(dbM2, "memberAccounts/qa-member-1")));
+
+    // privacy: real names only for the owner and admins; nickname list for venue operators
+    await assertSucceeds(get(ref(dbM1, "memberPrivate/1001")));
+    await assertFails(get(ref(dbM2, "memberPrivate/1001")));
+    await assertFails(get(ref(dbA, "memberPrivate/1001")));
+    await assertFails(get(ref(dbA, "memberPrivate")));
+    await assertSucceeds(get(ref(dbBootstrapAdmin, "memberPrivate")));
+    await assertSucceeds(get(ref(dbA, "members")));
+    await assertFails(get(ref(dbM1, "members")));
+    await assertFails(get(ref(dbPending, "members")));
+    await assertFails(get(ref(unauthDb, "members/1001")));
+
+    // children: only under your own member, own number, no login of their own
+    await assertFails(set(ref(dbM2, "members/1003"), { nickname: "남의자녀", ownerUid: "qa-member-2", parentNo: "1001" }));
+    await assertSucceeds(set(ref(dbM1, "members/1003"), { nickname: "꼬마", ownerUid: "qa-member-1", parentNo: "1001" }));
+    await assertSucceeds(set(ref(dbM1, "members/1001/children/1003"), true));
+    await assertFails(set(ref(dbM1, "memberLogin/1003"), { email: "x@members.mtm-join.invalid" }));
+    await assertSucceeds(update(ref(dbM1, "members/1003"), { nickname: "꼬마레이서" }));
+    await assertFails(update(ref(dbM1, "members/1003"), { parentNo: "1002" }));
+    await assertFails(update(ref(dbM1, "members/1001"), { ownerUid: "qa-member-2" }));
+
+    // check-in needs the venue's QR key and only for your own members
+    await assertFails(set(ref(dbM1, `venueCheckin/${VENUE_A}`), { key: "member-forged-key" }));
+    await assertSucceeds(set(ref(dbA, `venueCheckin/${VENUE_A}`), { key: "VenueKeyA1234" }));
+    await assertFails(get(ref(dbM1, `venueCheckin/${VENUE_A}`)));
+    await assertFails(get(ref(dbB, `venueCheckin/${VENUE_A}`)));
+    const day = "2026-12-09";
+    await assertFails(set(ref(dbM1, `checkins/${VENUE_A}/${day}/1001`), { ownerUid: "qa-member-1", nickname: "번개", k: "WrongKey999", at: serverTimestamp() }));
+    await assertFails(set(ref(dbM2, `checkins/${VENUE_A}/${day}/1001`), { ownerUid: "qa-member-2", nickname: "번개", k: "VenueKeyA1234", at: serverTimestamp() }));
+    await assertFails(set(ref(dbM1, `checkins/${VENUE_A}/${day}/1001`), { ownerUid: "qa-member-1", nickname: "번개", k: "VenueKeyA1234", at: 1 }));
+    await assertFails(set(ref(dbM1, `checkins/${VENUE_A}/not-a-date/1001`), { ownerUid: "qa-member-1", nickname: "번개", k: "VenueKeyA1234", at: serverTimestamp() }));
+    await assertSucceeds(set(ref(dbM1, `checkins/${VENUE_A}/${day}/1001`), { ownerUid: "qa-member-1", nickname: "번개", k: "VenueKeyA1234", at: serverTimestamp() }));
+    await assertSucceeds(set(ref(dbM1, `checkins/${VENUE_A}/${day}/1003`), { ownerUid: "qa-member-1", nickname: "꼬마", k: "VenueKeyA1234", at: serverTimestamp() }));
+    await assertFails(set(ref(dbM1, `checkins/${VENUE_B}/${day}/1001`), { ownerUid: "qa-member-1", nickname: "번개", k: "VenueKeyA1234", at: serverTimestamp() }));
+    await assertSucceeds(get(ref(dbM1, `checkins/${VENUE_A}/${day}/1001`)));
+    await assertFails(get(ref(dbM1, `checkins/${VENUE_A}/${day}`)));
+    await assertSucceeds(get(ref(dbA, `checkins/${VENUE_A}/${day}`)));
+    await assertFails(get(ref(dbB, `checkins/${VENUE_A}/${day}`)));
+    await assertFails(remove(ref(dbM2, `checkins/${VENUE_A}/${day}/1003`)));
+    await assertSucceeds(remove(ref(dbM1, `checkins/${VENUE_A}/${day}/1003`)));
+
+    // PIN reset: only with the admin's code, moves the parent and children to the new login
+    await assertFails(set(ref(dbA, "memberResets/1001"), { code: "ABCD2345", at: Date.now() }));
+    await assertFails(update(ref(dbM3, "members/1001"), { ownerUid: "qa-member-3", resetCode: "ABCD2345" }));
+    await assertSucceeds(set(ref(dbBootstrapAdmin, "memberResets/1001"), { code: "ABCD2345", at: Date.now() }));
+    await assertSucceeds(set(ref(dbBootstrapAdmin, "memberResets/1003"), { code: "ABCD2345", at: Date.now() }));
+    await assertFails(get(ref(dbA, "memberResets/1001")));
+    await assertFails(update(ref(dbM3, "members/1001"), { ownerUid: "qa-member-3", resetCode: "WRONG999" }));
+    await assertFails(update(ref(dbM3, "members/1002"), { ownerUid: "qa-member-3", resetCode: "ABCD2345" }));
+    await assertSucceeds(update(ref(dbM3, "members/1001"), { ownerUid: "qa-member-3", resetCode: "ABCD2345" }));
+    await assertSucceeds(remove(ref(dbM3, "members/1001/resetCode")));
+    await assertSucceeds(remove(ref(dbM3, "memberResets/1001")));
+    await assertSucceeds(update(ref(dbM3, "members/1003"), { ownerUid: "qa-member-3", resetCode: "ABCD2345" }));
+    await assertSucceeds(remove(ref(dbM3, "members/1003/resetCode")));
+    await assertSucceeds(set(ref(dbM3, "memberLogin/1001"), { email: "p3@members.mtm-join.invalid" }));
+    await assertFails(update(ref(dbM1, "members/1001"), { nickname: "옛주인" }));
+    await assertFails(update(ref(dbM1, "members/1001"), { ownerUid: "qa-member-1", resetCode: "ABCD2345" }));
+
+    // admin can clean up
+    await assertSucceeds(remove(ref(dbBootstrapAdmin, "members/1002")));
+    await assertSucceeds(remove(ref(dbBootstrapAdmin, "memberPrivate/1002")));
   });
 
   if (contractFailures.length) {

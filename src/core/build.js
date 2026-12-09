@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 332,
-    label: "BUILD v332 OVERLAY VENUE MATCH",
-    title: "MINI4WD TOURNAMENT MAKER - v332 OVERLAY VENUE MATCH",
-    rulesChanged: false,
+    version: 333,
+    label: "BUILD v333 PLAYER SIGN-UP",
+    title: "MINI4WD TOURNAMENT MAKER - v333 PLAYER SIGN-UP",
+    rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 332,
-      app: 332,
-      css: 330,
+      build: 333,
+      app: 333,
+      css: 333,
       operatorMobileCss: 330,
       og: 51
     }),
