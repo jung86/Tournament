@@ -572,7 +572,19 @@ async function inspectPlayerNumbersV329(page, failures, viewport) {
   await page.locator(".roster-delete-v329").first().click();
   const afterSingle = await page.evaluate(() => loadRoster().filter(player => player.venueId === "qa-v329").length);
   if (afterSingle !== 1) failures.push(`v329 single delete left ${afterSingle}`);
-  return { info, ui, bulkLabel, remaining, afterSingle };
+  // v330: an admin registers a player into a chosen venue and gets that venue's next number.
+  const venueOption = await page.evaluate(() => [...document.querySelectorAll("#dbAdminVenue option")].map(option => option.value).find(value => value.startsWith("qa-v329||")) || "");
+  if (!venueOption) failures.push("v330 admin venue select is missing the qa venue");
+  else {
+    await page.selectOption("#dbAdminVenue", venueOption);
+    await page.fill("#dbNickname", "관리자등록");
+    await page.click(".db-primary-action-v121");
+  }
+  const adminAdded = await page.evaluate(() => { const hit = loadRoster().find(player => player.nickname === "관리자등록"); return hit ? `${hit.venueId}|${hit.no}` : ""; });
+  if (adminAdded !== "qa-v329|6") failures.push(`v330 admin register: ${adminAdded}`);
+  const keptChoice = await page.evaluate(() => document.getElementById("dbAdminVenue")?.value || "");
+  if (keptChoice !== venueOption) failures.push(`v330 admin venue choice not kept: ${keptChoice}`);
+  return { info, ui, bulkLabel, remaining, afterSingle, adminAdded };
 }
 
 async function runViewport(browser, meta, viewport) {

@@ -8431,17 +8431,22 @@ function parseBooleanCell(value, defaultValue = false) {
         });
     }
 
+    var dbAdminVenueChoiceV329 = "";
+
     function addRosterPlayer() {
       const realName = document.getElementById("dbRealName")?.value.trim();
       const contact = document.getElementById("dbContact")?.value.trim();
       const nickname = document.getElementById("dbNickname")?.value.trim();
       const team = document.getElementById("dbTeam")?.value.trim();
       const memo = document.getElementById("dbMemo")?.value.trim();
-      const adminVenueName = document.getElementById("dbAdminVenueName")?.value.trim();
+      // v329: an admin picks which venue the new player belongs to (numbers are per venue).
+      const [adminVenueRawId, ...adminVenueNameParts] = String(document.getElementById("dbAdminVenue")?.value || "").split("||");
+      const adminVenueName = (adminVenueNameParts.join("||") || adminVenueRawId || "").trim();
       if (!nickname) return alert("닉네임/선수명은 필수입니다. 실명과 연락처는 나중에 보완할 수 있습니다.");
-      if (isAdminUser() && !adminVenueName) return alert("관리자 전체 명부에서 선수 추가 시 등록 경기장을 입력해야 합니다.");
+      if (isAdminUser() && !adminVenueName) return alert("관리자 전체 명부에서 선수 추가 시 등록 경기장을 골라야 합니다.");
       const venueName = isAdminUser() ? adminVenueName : currentVenueName();
-      const venueId = isAdminUser() ? normalizeKey(adminVenueName) : currentVenueId();
+      const venueId = isAdminUser() ? normalizeKey(adminVenueRawId || adminVenueName) : currentVenueId();
+      if (isAdminUser()) dbAdminVenueChoiceV329 = venueId;
       const roster = loadRoster();
       const draft = { realName, contact, nickname, team, venueId, venueName };
       const duplicated = roster.find(player => isPossibleRosterDuplicate(player, draft) && (!isAdminUser() || player.venueId === venueId));
@@ -8663,9 +8668,10 @@ function parseBooleanCell(value, defaultValue = false) {
           <div class="db-grid db-player-layout-v98 db-player-layout-v99 db-player-layout-v121 ui-workspace-v212 db-workspace-v212"><aside class="db-player-side-v98 db-player-side-v99">
             <section class="card ui-panel-v212 db-quick-add-card-v96 db-register-card-v121" id="dbQuickAddPanel">
               <div class="db-panel-title"><h2>선수 등록</h2><span class="pill">${escapeHtml(fixedVenueName)}</span></div>
-              ${isAdminUser() ? `<input type="hidden" id="dbAdminVenueName" value="${escapeAttr(fixedVenueName)}" />` : ""}
               <div class="db-register-form-v121">
-                <div class="db-form-row-v121"><label>경기장</label><div class="db-fixed-value-v121">${escapeHtml(fixedVenueName)}</div></div>
+                <div class="db-form-row-v121">${isAdminUser()
+                  ? `<label for="dbAdminVenue">경기장</label><select class="mini-input" id="dbAdminVenue">${registeredVenueOptions().map(([id, name]) => `<option value="${escapeAttr(`${id}||${name}`)}" ${id === (dbAdminVenueChoiceV329 || currentVenueId()) ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select>`
+                  : `<label>경기장</label><div class="db-fixed-value-v121">${escapeHtml(fixedVenueName)}</div>`}</div>
                 <div class="db-form-row-v121"><label for="dbRealName">실명</label><input class="mini-input" id="dbRealName" placeholder="입력" /></div>
                 <div class="db-form-row-v121"><label for="dbNickname">닉네임</label><input class="mini-input" id="dbNickname" placeholder="입력" /></div>
                 <div class="db-form-row-v121"><label for="dbTeam">팀명</label><input class="mini-input" id="dbTeam" list="dbTeamDatalist" placeholder="입력" autocomplete="off" /><datalist id="dbTeamDatalist">${teams.map(t => `<option value="${escapeAttr(t)}"></option>`).join("")}</datalist></div>
