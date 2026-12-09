@@ -49,14 +49,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 324,
-    label: "BUILD v324 SIMPLE OPERATOR SCREEN",
-    title: "MINI4WD TOURNAMENT MAKER - v324 SIMPLE OPERATOR SCREEN",
+    version: 325,
+    label: "BUILD v325 INSTALLABLE APP",
+    title: "MINI4WD TOURNAMENT MAKER - v325 INSTALLABLE APP",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 324,
+      build: 325,
       app: 324,
+      pwa: 325,
       css: 324,
       operatorMobileCss: 324,
       og: 51
