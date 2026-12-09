@@ -503,6 +503,78 @@ async function inspectAccountDeleteV327(page, failures) {
   return { chipState, blocked, rowsAfter };
 }
 
+async function inspectPlayerNumbersV329(page, failures, viewport) {
+  const info = await page.evaluate(() => {
+    const out = {};
+    const venueId = "qa-v329";
+    const stamp = index => new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString();
+    localStorage.removeItem(`mini4wdPlayerSeq_${venueId}`);
+    const base = ["알파", "브라보", "찰리"].map((nickname, index) => ({ id: `qa-v329-${index}`, nickname, team: index === 1 ? "QA팀" : "", venueId, venueName: "QA V329", createdAt: stamp(index), active: true }));
+    saveRoster(base);
+    const ours = () => loadRoster().filter(player => player.venueId === venueId);
+    out.first = ours().map(player => `${player.nickname}:${player.no}`).join(",");
+    const third = ours().find(player => player.nickname === "찰리");
+    saveRoster(loadRoster().filter(player => player.id !== third.id));
+    const next = { id: "qa-v329-new", nickname: "델타", venueId, venueName: "QA V329", createdAt: stamp(9), active: true };
+    saveRoster([...loadRoster(), next]);
+    out.afterDelete = ours().map(player => `${player.nickname}:${player.no}`).join(",");
+    const dupe = { id: "qa-v329-dupe", nickname: "에코", no: 1, venueId, venueName: "QA V329", createdAt: stamp(10), active: true };
+    saveRoster([...loadRoster(), dupe]);
+    out.dupeNo = ours().find(player => player.id === "qa-v329-dupe")?.no;
+    const quick = parseQuickLineV315("#2 오늘닉");
+    out.quick = quick ? `${quick.no}|${quick.name}|${quick.team}|${quick.line}` : "";
+    const bare = parseQuickLineV315("1");
+    out.bare = bare ? `${bare.no}|${bare.name}` : "";
+    const missing = parseQuickLineV315("#999 누구");
+    out.missing = missing ? `${missing.no}|${missing.unknownNo}|${missing.name}` : "";
+    const list = parseQuickListV315("#2 오늘닉\n#2 또다른닉\n1. 홍길동").entries.map(entry => entry.line).join(",");
+    out.list = list;
+    const parsed = parseParticipants("#2 오늘닉\n#1");
+    out.parsed = parsed.map(player => `${player.id}|${player.name}|${player.team}`).join(",");
+    const rec = (day, name) => ({ venueId, venueName: "QA V329", endedAtISO: `${day}T03:00:00.000Z`, rows: [{ 선수명: name, 팀명: "QA팀", 선수번호: 2, 결과: "최종우승" }, { 선수명: "무번호", 팀명: "", 결과: "탈락" }] });
+    const ranking = computeSeasonRankingV306([rec("2026-03-01", "브라보"), rec("2026-04-01", "오늘닉")], normalizeSeasonSettingsV306(null));
+    const top = ranking[0];
+    out.season = `${top.no}|${top.name}|${top.points}|${top.events}|${(top.names || []).join("/")}|${ranking.length}`;
+    return out;
+  });
+  const expect = {
+    first: "알파:1,브라보:2,찰리:3",
+    afterDelete: "알파:1,브라보:2,델타:4",
+    dupeNo: 5,
+    quick: "2|오늘닉|QA팀|#2 오늘닉/QA팀",
+    bare: "1|알파",
+    missing: "999|true|누구",
+    list: "#2 오늘닉/QA팀,홍길동",
+    parsed: "qa-v329-1|오늘닉|QA팀,qa-v329-0|알파|",
+    season: "2|오늘닉|20|2|브라보/오늘닉|2"
+  };
+  Object.entries(expect).forEach(([key, value]) => { if (info[key] !== value) failures.push(`v329 ${key}: expected ${value} got ${info[key]}`); });
+  await page.evaluate(() => { dbSearchText = ""; dbTeamFilter = "전체"; dbStatusFilter = "전체"; dbSelectedIds = new Set(); renderDbPage(); });
+  const ui = await page.evaluate(() => ({
+    badges: document.querySelectorAll(".roster-table .player-no-v329").length,
+    deletes: document.querySelectorAll(".roster-table .roster-delete-v329").length,
+    rows: document.querySelectorAll(".roster-table tbody tr").length,
+    selectHasDelete: [...document.querySelectorAll(".roster-action-select-v121 option")].some(option => option.value === "delete"),
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1
+  }));
+  if (!ui.badges || ui.badges !== ui.deletes || ui.badges !== ui.rows) failures.push(`v329 roster badges/deletes ${JSON.stringify(ui)}`);
+  if (ui.selectHasDelete) failures.push("v329 delete must be a visible button, not a select option");
+  if (ui.overflow) failures.push(`v329 roster page overflows at ${viewport.width}`);
+  await page.evaluate(() => { dbSearchText = "#4"; renderDbPage(); });
+  const searchRows = await page.evaluate(() => [...document.querySelectorAll(".roster-table tbody tr .player-no-v329")].map(el => el.textContent).join(","));
+  if (searchRows !== "#4") failures.push(`v329 number search: ${searchRows}`);
+  await page.evaluate(() => { dbSearchText = ""; dbSelectedIds = new Set(loadRoster().filter(player => player.venueId === "qa-v329" && ["델타", "에코"].includes(player.nickname)).map(rosterRecordKey)); renderDbPage(); });
+  const bulkLabel = await page.locator(".roster-bulk-delete-v329").textContent();
+  if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator(".roster-table").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v329-roster-${viewport.width}.png`), fullPage: false }); }
+  await page.locator(".roster-bulk-delete-v329").click();
+  const remaining = await page.evaluate(() => loadRoster().filter(player => player.venueId === "qa-v329").map(player => player.nickname).join(","));
+  if (bulkLabel !== "선택 2명 삭제" || remaining !== "알파,브라보") failures.push(`v329 bulk delete: ${bulkLabel} -> ${remaining}`);
+  await page.locator(".roster-delete-v329").first().click();
+  const afterSingle = await page.evaluate(() => loadRoster().filter(player => player.venueId === "qa-v329").length);
+  if (afterSingle !== 1) failures.push(`v329 single delete left ${afterSingle}`);
+  return { info, ui, bulkLabel, remaining, afterSingle };
+}
+
 async function runViewport(browser, meta, viewport) {
   const failures = [];
   const logs = [];
@@ -521,6 +593,7 @@ async function runViewport(browser, meta, viewport) {
   const rosterSearch = page.getByRole("textbox", { name: "선수 명단 검색" });
   await rosterSearch.pressSequentially("race");
   if (await rosterSearch.inputValue() !== "race" || await draft.inputValue() !== "작성 중") failures.push("roster filtering lost input focus or registration draft");
+  logs.push({ step: "player-numbers-v329", info: await inspectPlayerNumbersV329(page, failures, viewport) });
   await page.evaluate(() => {
     window.__dashboardRecords = [{ id: "qa-search", tournamentName: "race", venueName: "QA", raceClass: "오픈", rows: [] }];
     renderDashboardWithRecords(window.__dashboardRecords);

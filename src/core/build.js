@@ -51,16 +51,16 @@
   ];
 
   const meta = Object.freeze({
-    version: 328,
-    label: "BUILD v328 RACING THEME",
-    title: "MINI4WD TOURNAMENT MAKER - v328 RACING THEME",
+    version: 329,
+    label: "BUILD v329 PLAYER NUMBERS",
+    title: "MINI4WD TOURNAMENT MAKER - v329 PLAYER NUMBERS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 328,
-      app: 328,
-      css: 328,
-      operatorMobileCss: 328,
+      build: 329,
+      app: 329,
+      css: 329,
+      operatorMobileCss: 329,
       og: 51
     }),
     surfaces: Object.freeze(surfaces),

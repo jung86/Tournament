@@ -11145,7 +11145,7 @@ body:not(.tv-mode):not(.live-lobby-page-v89) .status-panel .status-actions {
     body.ui-mode-pc:not(.tv-mode) .roster-table-v121 th:nth-child(2),
     body.ui-mode-pc:not(.tv-mode) .roster-table-v121 td:nth-child(2) { width: 32px !important; text-align: center !important; }
     body.ui-mode-pc:not(.tv-mode) .roster-table-v121 th:last-child,
-    body.ui-mode-pc:not(.tv-mode) .roster-table-v121 td:last-child { width: 88px !important; }
+    body.ui-mode-pc:not(.tv-mode) .roster-table-v121 td:last-child { width: 132px !important; }
     body.ui-mode-pc:not(.tv-mode) .roster-table-v121 .mini-input,
     body.ui-mode-pc:not(.tv-mode) .roster-table-v121 select {
       width: 100% !important;
@@ -15508,14 +15508,14 @@ body.surface-player-management .roster-table-v121 :is(th:nth-child(2), td:nth-ch
 body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(3), td:nth-child(3)) { width: 12% !important; }
 body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(4), td:nth-child(4)) { width: 12% !important; }
 body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(5), td:nth-child(5)) { width: 13% !important; }
-body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(6), td:nth-child(6)) { width: 14% !important; }
-body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(7), td:nth-child(7)) { width: 14% !important; }
-body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(9), td:nth-child(9)) { width: 12% !important; }
+body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(6), td:nth-child(6)) { width: 12% !important; }
+body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(7), td:nth-child(7)) { width: 12% !important; }
+body.surface-player-management .roster-table-admin-v203 :is(th:nth-child(9), td:nth-child(9)) { width: 16% !important; }
 body.surface-player-management .roster-table-venue-v203 :is(th:nth-child(3), td:nth-child(3)) { width: 14% !important; }
 body.surface-player-management .roster-table-venue-v203 :is(th:nth-child(4), td:nth-child(4)) { width: 15% !important; }
 body.surface-player-management .roster-table-venue-v203 :is(th:nth-child(5), td:nth-child(5)) { width: 16% !important; }
-body.surface-player-management .roster-table-venue-v203 :is(th:nth-child(6), td:nth-child(6)) { width: 16% !important; }
-body.surface-player-management .roster-table-venue-v203 :is(th:nth-child(8), td:nth-child(8)) { width: 13% !important; }
+body.surface-player-management .roster-table-venue-v203 :is(th:nth-child(6), td:nth-child(6)) { width: 14% !important; }
+body.surface-player-management .roster-table-venue-v203 :is(th:nth-child(8), td:nth-child(8)) { width: 16% !important; }
 
 /* Mobile live bracket: viewer-first and compact */
 body.surface-mobile-live {
@@ -23738,4 +23738,58 @@ html body.surface-operator #app .op-step-v313.is-current {
         var(--race-blue) 70.8%) !important;
   }
   html body[class*="surface-"]:not(.surface-tv-live) #app header.header.app-titlebar-v132::before { display: none !important; }
+}
+
+/* v329: player number badge (#12), visible roster delete and bulk delete. */
+.player-no-v329 {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 30px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--race-navy, #0a1a3f);
+  color: var(--race-yellow, #ffd400);
+  font-size: 11px;
+  font-style: italic;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.roster-nick-v329 {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.roster-nick-v329 .player-no-v329 { margin-right: 0; }
+.roster-actions-v329 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+body.surface-player-management .roster-table-v121 .roster-delete-v329 {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 4px !important;
+  border: 1px solid var(--race-red, #e4002b) !important;
+  border-radius: 8px !important;
+  background: #fff !important;
+  color: var(--race-red, #e4002b) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+}
+html body.surface-player-management .db-bulk-buttons button.roster-bulk-delete-v329:not(:disabled) {
+  border-color: var(--race-red, #e4002b) !important;
+  color: var(--race-red, #e4002b) !important;
 }

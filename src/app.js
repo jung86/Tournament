@@ -2903,6 +2903,11 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const cleanName = String(name || "").trim();
       const cleanTeam = String(team || "").trim();
       if (!cleanName) return null;
+      const numbered = splitPlayerNoV329(cleanName);
+      const byNo = numbered ? findRosterByNoV329(numbered.no) : null;
+      if (byNo) {
+        return { id: byNo.id, name: numbered.rest || byNo.nickname || byNo.name || cleanName, team: cleanTeam || byNo.team || "", realName: byNo.realName || "", contact: byNo.contact || "", contactStatus: byNo.contactStatus || contactStatusOf(byNo), venueId: byNo.venueId || currentVenueId(), venueName: byNo.venueName || currentVenueName() };
+      }
       const roster = findRosterMatch(cleanName, cleanTeam);
       if (roster) {
         return { id: roster.id, name: cleanName, team: cleanTeam || roster.team || "", realName: roster.realName || "", contact: roster.contact || "", contactStatus: roster.contactStatus || contactStatusOf(roster), venueId: roster.venueId || currentVenueId(), venueName: roster.venueName || currentVenueName() };
@@ -3008,7 +3013,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       if (!player) return showError("추가할 선수명을 입력하세요.");
       const existing = getAllStagePlayers().find(item => String(item.id) === String(player.id) || (item.name === player.name && item.team === player.team));
       if (existing && !isPlayerWithdrawn(existing.id)) return showError("이미 대회 명단 또는 현재 경기 안에 있는 선수입니다.");
-      const line = `${player.name}${player.team ? "/" + player.team : ""}`;
+      const rosterNo = playerNoOfV329(loadRoster().find(item => String(item.id) === String(player.id)));
+      const line = `${rosterNo ? `#${rosterNo} ` : ""}${player.name}${player.team ? "/" + player.team : ""}`;
       const lines = String(state.inputText || "").split(/\r?\n/).map(v => v.trim()).filter(Boolean);
       if (!lines.some(v => { const e = parseQuickLineV315(v); return e && e.name === player.name && e.team === (player.team || ""); })) state.inputText = [...lines, line].join("\n");
       if (state.tournament?.status === "running") state.tournament.lockedParticipants = state.inputText;
@@ -3327,11 +3333,12 @@ function setBroadcastStage(roundIndex, stageIndex) {
         const to = item.team ? `${item.suggest}/${item.team}` : item.suggest;
         return `<div class="quick-similar-v315">⚠ <b>${escapeHtml(item.entry.line)}</b> → 선수 명단의 <b>${escapeHtml(to)}</b>와 같은 사람인가요? <button type="button" class="ghost" onclick="fixQuickNameV315(${escapeAttr(JSON.stringify(item.entry.line))}, ${escapeAttr(JSON.stringify(to))})">명단 이름으로 바꾸기</button></div>`;
       }).join("");
-      const rows = entries.map((entry, index) => `<div class="qp-row-v325"><span class="qp-name-v325"><i>${index + 1}</i><span class="qp-txt-v325"><b>${escapeHtml(entry.name)}</b>${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span></span><button type="button" class="qp-x-v325" aria-label="${escapeAttr(`${entry.name} 빼기`)}" onclick="removeQuickPlayerV325(${index})">×</button></div>`).join("");
+      const missingNo = (report.missingNo || []).map(entry => `<div class="quick-similar-v315">⚠ <b>#${escapeHtml(entry.no)}</b> 번호가 선수 명단에 없어요. 번호를 확인하거나 명단에 먼저 등록하세요.</div>`).join("");
+      const rows = entries.map((entry, index) => `<div class="qp-row-v325"><span class="qp-name-v325"><i>${index + 1}</i>${entry.no && !entry.unknownNo ? `<span class="player-no-v329">#${escapeHtml(entry.no)}</span>` : ""}<span class="qp-txt-v325"><b>${escapeHtml(entry.name)}</b>${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span></span><button type="button" class="qp-x-v325" aria-label="${escapeAttr(`${entry.name} 빼기`)}" onclick="removeQuickPlayerV325(${index})">×</button></div>`).join("");
       return `<div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickAddV325"><b>② 참가자</b> <span id="quickCountV314" class="qp-count-v325">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
             <div class="qp-add-v325"><input id="quickAddV325" class="mini-input" placeholder="이름 쓰고 추가" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">추가</button></div>
-            <div class="hint qp-hint-v325">이름만 쓰면 돼요. 팀명은 안 써도 돼요.<br>카톡 명단을 붙여넣으면 한 번에 들어가요.</div>
-            ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${similar}
+            <div class="hint qp-hint-v325">이름만 쓰면 돼요. 팀명은 안 써도 돼요.<br>선수 번호로 넣으려면 <b>#12</b> 또는 <b>#12 오늘닉네임</b>처럼 쓰세요.<br>카톡 명단을 붙여넣으면 한 번에 들어가요.</div>
+            ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${missingNo}${similar}
             <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="openDbPage()">명단에서 고르기</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : (entries.length ? `<button type="button" class="ghost qp-clear-v325" onclick="clearQuickPlayersV325()">전체 지우기</button>` : "")}</div></div>`;
     }
 
@@ -3349,11 +3356,11 @@ function setBroadcastStage(roundIndex, stageIndex) {
 
     function addQuickPlayersFromTextV325(raw) {
       const current = parseQuickListV315(state.inputText).entries;
-      const seen = new Set(current.map(entry => `${compactNameV315(entry.name)}|${compactNameV315(entry.team)}`));
+      const seen = new Set(current.map(quickEntryKeyV329));
       const added = [];
       let dupes = 0;
       parseQuickListV315(raw).entries.forEach(entry => {
-        const key = `${compactNameV315(entry.name)}|${compactNameV315(entry.team)}`;
+        const key = quickEntryKeyV329(entry);
         if (seen.has(key)) { dupes += 1; return; }
         seen.add(key);
         added.push(entry);
@@ -3399,6 +3406,19 @@ function setBroadcastStage(roundIndex, stageIndex) {
       let text = String(line || "").replace(/[​﻿]/g, "").trim();
       text = text.replace(/^(?:[-•·*▶▷✔✓☑️]+\s*)/, "").replace(/^\(?\d{1,3}\s*[.)\]:번]\s*/, "").replace(/^\d{1,3}\s+(?=\S)/, "").trim();
       if (!text) return null;
+      // v329: "#12", "#12 오늘닉네임", "#12 닉/팀" or a line that is only a number link to roster player #12.
+      const numbered = splitPlayerNoV329(text);
+      if (numbered) {
+        let hit = null;
+        try { hit = findRosterByNoV329(numbered.no); } catch (error) { hit = null; }
+        if (hit || text.startsWith("#")) {
+          const restEntry = numbered.rest ? parseQuickLineV315(numbered.rest) : null;
+          const name = restEntry?.name || (hit ? String(hit.nickname || hit.name || hit.realName || "") : "") || `#${numbered.no}`;
+          const team = restEntry?.team || (hit ? String(hit.team || "") : "");
+          const label = name === `#${numbered.no}` ? name : `#${numbered.no} ${name}`;
+          return { name, team, no: numbered.no, unknownNo: !hit, line: team ? `${label}/${team}` : label };
+        }
+      }
       let name = text;
       let team = "";
       let m;
@@ -3420,6 +3440,10 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return { name, team, line: team ? `${name}/${team}` : name };
     }
 
+    function quickEntryKeyV329(entry) {
+      return entry?.no ? `#${entry.no}` : `${compactNameV315(entry?.name)}|${compactNameV315(entry?.team)}`;
+    }
+
     function parseQuickListV315(raw) {
       const seen = new Set();
       const entries = [];
@@ -3427,7 +3451,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       String(raw || "").split(/\r?\n/).forEach(line => {
         const entry = parseQuickLineV315(line);
         if (!entry) return;
-        const key = `${compactNameV315(entry.name)}|${compactNameV315(entry.team)}`;
+        const key = quickEntryKeyV329(entry);
         if (seen.has(key)) { dupes += 1; return; }
         seen.add(key);
         entries.push(entry);
@@ -3456,7 +3480,12 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const known = [];
       const fresh = [];
       const similar = [];
+      const missingNo = [];
       entries.forEach(entry => {
+        if (entry.no) {
+          if (entry.unknownNo) { fresh.push(entry); missingNo.push(entry); } else known.push(entry);
+          return;
+        }
         const match = roster.length ? findRosterMatch(entry.name, entry.team) : null;
         const sameTeam = match && (String(match.team || "") === entry.team || !entry.team || !String(match.team || ""));
         if (match && sameTeam) { known.push(entry); return; }
@@ -3469,7 +3498,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         });
         if (hit) similar.push({ entry, suggest: String(hit.nickname || hit.name || hit.realName || ""), team: String(hit.team || "") });
       });
-      return { known, fresh, similar, rosterSize: roster.length };
+      return { known, fresh, similar, missingNo, rosterSize: roster.length };
     }
 
     function renderQuickReportV315(raw) {
@@ -3483,7 +3512,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         const to = item.team ? `${item.suggest}/${item.team}` : item.suggest;
         return `<div class="quick-similar-v315">⚠ <b>${escapeHtml(item.entry.line)}</b> → 선수 명단의 <b>${escapeHtml(to)}</b>와 같은 사람인가요? <button type="button" class="ghost" onclick="fixQuickNameV315(${escapeAttr(JSON.stringify(item.entry.line))}, ${escapeAttr(JSON.stringify(to))})">명단 이름으로 바꾸기</button></div>`;
       }).join("");
-      const sample = entries.slice(0, 6).map(entry => `<span class="chip-v315">${escapeHtml(entry.name)}${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span>`).join("") + (entries.length > 6 ? `<span class="chip-v315">…</span>` : "");
+      const sample = entries.slice(0, 6).map(entry => `<span class="chip-v315">${entry.no && !entry.unknownNo ? `#${escapeHtml(entry.no)} ` : ""}${escapeHtml(entry.name)}${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span>`).join("") + (entries.length > 6 ? `<span class="chip-v315">…</span>` : "");
       return `<div class="quick-report-v315"><div>${parts.join(" · ")}</div><div class="chips-v315">${sample}</div>${similar}</div>`;
     }
 
@@ -6269,8 +6298,9 @@ function toggleRosterField(key, field) {
       const roster = loadRoster();
       const target = getRosterPlayerByKey(key, roster);
       if (!target) return alert("삭제할 선수를 찾지 못했습니다.");
-      const label = `${target.venueName || target.venueId || "경기장"} · ${target.nickname || target.realName || target.name || "선수"}`;
-      if (!confirm(`${label} 선수를 명부에서 삭제할까요?`)) return;
+      const noText = playerNoOfV329(target) ? `#${playerNoOfV329(target)} ` : "";
+      const label = `${target.venueName || target.venueId || "경기장"} · ${noText}${target.nickname || target.realName || target.name || "선수"}`;
+      if (!confirm(`${label} 선수를 명부에서 삭제할까요?\n지난 대회 기록과 점수는 그대로 남고, 이 번호는 다시 쓰지 않습니다.`)) return;
       const nextRoster = roster.filter(player => !rosterKeyMatches(player, key));
       dbSelectedIds.delete(rosterRecordKey(target));
       if (!String(key || "").includes("::")) dbSelectedIds.delete(String(key));
@@ -6278,6 +6308,20 @@ function toggleRosterField(key, field) {
       if (isAdminUser()) removeAdminRosterPlayer(target);
       renderDbPage();
     }
+    function deleteSelectedRosterPlayersV329() {
+      const roster = loadRoster();
+      const visible = new Set(getDbFilteredRoster(roster).map(rosterRecordKey));
+      const targets = roster.filter(player => visible.has(rosterRecordKey(player)) && dbSelectedIds.has(rosterRecordKey(player)));
+      if (!targets.length) return alert("삭제할 선수를 먼저 체크하세요.");
+      const names = targets.slice(0, 5).map(player => `${playerNoOfV329(player) ? `#${playerNoOfV329(player)} ` : ""}${player.nickname || player.realName || "선수"}`).join(", ");
+      if (!confirm(`선택한 ${targets.length}명을 명부에서 삭제할까요?\n${names}${targets.length > 5 ? " 외" : ""}\n지난 대회 기록과 점수는 그대로 남습니다.`)) return;
+      const doomed = new Set(targets.map(rosterRecordKey));
+      targets.forEach(player => dbSelectedIds.delete(rosterRecordKey(player)));
+      saveRoster(roster.filter(player => !doomed.has(rosterRecordKey(player))));
+      if (isAdminUser()) targets.forEach(removeAdminRosterPlayer);
+      renderDbPage();
+    }
+
 function toggleDbSelected(key, checked) {
       if (checked) dbSelectedIds.add(key);
       else dbSelectedIds.delete(key);
@@ -6348,13 +6392,15 @@ function selectFavoritePlayers() {
       if (field === "favorite") return player.favorite ? 1 : 0;
       if (field === "active") return player.active ? 1 : 0;
       if (field === "venue") return String(player.venueName || player.venueId || "").toLowerCase();
+      if (field === "no") return playerNoOfV329(player) || Number.MAX_SAFE_INTEGER;
       return String(player[field] || "").toLowerCase();
     }
 
     function getDbFilteredRoster(roster = loadRoster()) {
       const search = dbSearchText.trim().toLowerCase();
+      const searchNo = (search.match(/^#?\s*(\d{1,4})$/) || [])[1];
       const filtered = roster.filter(player => {
-        const matchesSearch = !search || [player.realName, player.contact, player.name, player.team, player.nickname, player.memo, player.venueName, player.venueId].some(value => String(value || "").toLowerCase().includes(search));
+        const matchesSearch = !search || (searchNo && playerNoOfV329(player) === Number(searchNo)) || [player.realName, player.contact, player.name, player.team, player.nickname, player.memo, player.venueName, player.venueId].some(value => String(value || "").toLowerCase().includes(search));
         const matchesTeam = dbTeamFilter === "전체" || (player.team || "") === dbTeamFilter;
         const matchesStatus = dbStatusFilter === "전체"
           || (dbStatusFilter === "활성" && player.active)
@@ -8177,6 +8223,93 @@ function parseBooleanCell(value, defaultValue = false) {
       return roster.find(player => rosterKeyMatches(player, key));
     }
 
+    /* v329: per-venue player number (#1, #2, ...). Numbers are never reused after a delete:
+       venues/{venueId}/playerSeq (and a local copy) keep the highest number handed out.
+       Existing players without a number get one in registration order. */
+    const PLAYER_SEQ_KEY_V329 = "mini4wdPlayerSeq";
+
+    function playerNoOfV329(player) {
+      const n = Number(player?.no);
+      return Number.isInteger(n) && n > 0 ? n : 0;
+    }
+
+    function readPlayerSeqV329(venueId) {
+      const n = Number(localStorage.getItem(`${PLAYER_SEQ_KEY_V329}_${venueId}`) || 0);
+      return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+    }
+
+    function notePlayerSeqV329(venueId, value) {
+      const n = Math.floor(Number(value) || 0);
+      if (!venueId || n <= readPlayerSeqV329(venueId)) return;
+      safeSetItem(`${PLAYER_SEQ_KEY_V329}_${venueId}`, String(n));
+    }
+
+    function assignPlayerNumbersV329(players) {
+      const byVenue = new Map();
+      (players || []).forEach(player => {
+        if (!player) return;
+        const venueId = String(player.venueId || currentVenueId());
+        if (!byVenue.has(venueId)) byVenue.set(venueId, []);
+        byVenue.get(venueId).push(player);
+      });
+      const changed = [];
+      byVenue.forEach((list, venueId) => {
+        const ordered = list.slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+        let top = readPlayerSeqV329(venueId);
+        ordered.forEach(player => { top = Math.max(top, playerNoOfV329(player)); });
+        const seen = new Set();
+        ordered.forEach(player => {
+          const n = playerNoOfV329(player);
+          if (n && !seen.has(n)) { seen.add(n); return; }
+          top += 1;
+          player.no = top;
+          seen.add(top);
+          changed.push(player);
+        });
+        notePlayerSeqV329(venueId, top);
+      });
+      return changed;
+    }
+
+    function pushPlayerSeqV329(players) {
+      const db = initFirebase();
+      if (!db || !currentAuthUser) return;
+      const tops = new Map();
+      (players || []).forEach(player => {
+        const venueId = String(player?.venueId || currentVenueId());
+        const n = playerNoOfV329(player);
+        if (n > (tops.get(venueId) || 0)) tops.set(venueId, n);
+      });
+      tops.forEach((top, venueId) => {
+        db.ref(`venues/${venueId}/playerSeq`).transaction(current => ((Number(current) || 0) >= top ? undefined : top))
+          .catch(error => console.warn("player number counter save failed", error));
+      });
+    }
+
+    function findRosterByNoV329(no, roster = loadRoster()) {
+      const n = Number(no);
+      if (!Number.isInteger(n) || n <= 0) return null;
+      const venueId = currentVenueId();
+      return roster.find(player => player.active && playerNoOfV329(player) === n && (!isAdminUser() || String(player.venueId || "") === venueId))
+        || roster.find(player => player.active && playerNoOfV329(player) === n)
+        || null;
+    }
+
+    // "#12 번개/팀", "#12", or a line that is only a number ("12") → { no, rest }
+    function splitPlayerNoV329(text) {
+      const value = String(text || "").trim();
+      let m = value.match(/^#\s*(\d{1,4})(?:\s+|$)(.*)$/);
+      if (m) return { no: Number(m[1]), rest: m[2].trim() };
+      m = value.match(/^(\d{1,4})$/);
+      if (m) return { no: Number(m[1]), rest: "" };
+      return null;
+    }
+
+    function playerNoBadgeV329(player) {
+      const n = playerNoOfV329(player);
+      return n ? `<span class="player-no-v329">#${n}</span>` : "";
+    }
+
     function persistAdminRosterPlayer(player) {
       const db = initFirebase();
       const normalized = normalizeRosterPlayer(player);
@@ -8199,12 +8332,15 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function saveRoster(roster) {
+      const numbered = assignPlayerNumbersV329(roster);
       const normalized = roster.map(normalizeRosterPlayer);
       safeSetItem(getRosterStorageKey(), JSON.stringify(normalized));
       const db = initFirebase();
       if (!db || !currentAuthUser) return;
+      pushPlayerSeqV329(normalized);
       if (isAdminUser()) {
-        // 관리자 전체명부에서는 현재 경기장 경로에 통째로 덮어쓰지 않는다.
+        // 관리자 전체명부에서는 현재 경기장 경로에 통째로 덮어쓰지 않는다. 새 번호를 받은 선수만 개별 저장한다.
+        numbered.forEach(persistAdminRosterPlayer);
         return;
       }
       db.ref(`venues/${currentVenueId()}/players`).set(Object.fromEntries(normalized.map(player => [player.id, player]))).catch(error => console.warn("roster cloud save failed", error));
@@ -8220,7 +8356,8 @@ function parseBooleanCell(value, defaultValue = false) {
       const storageKey = getRosterStorageKey();
       function applyRoster(players) {
         if (dbCloudLoadedVenueId !== loadKey || currentAuthUser?.uid !== userId || getRosterStorageKey() !== storageKey) return;
-        safeSetItem(storageKey, JSON.stringify(players));
+        if (assignPlayerNumbersV329(players).length) saveRoster(players);
+        else safeSetItem(storageKey, JSON.stringify(players));
         if (app.querySelector(".db-roster-list-card-v99")) renderDbPage("cloud");
       }
       function allowRetry() {
@@ -8233,6 +8370,7 @@ function parseBooleanCell(value, defaultValue = false) {
           const merged = [];
           Object.keys(allVenues).forEach(vId => {
             const node = allVenues[vId] || {};
+            notePlayerSeqV329(vId, node.playerSeq);
             const players = node.players || {};
             Object.values(players).forEach(p => {
               const np = normalizeRosterPlayer(p);
@@ -8245,7 +8383,10 @@ function parseBooleanCell(value, defaultValue = false) {
         }).catch(allowRetry);
         return;
       }
-      db.ref(`venues/${venueId}/players`).get().then(snapshot => {
+      Promise.all([
+        db.ref(`venues/${venueId}/players`).get(),
+        db.ref(`venues/${venueId}/playerSeq`).get().then(seq => notePlayerSeqV329(venueId, seq.val())).catch(() => null)
+      ]).then(([snapshot]) => {
         const raw = snapshot.val();
         if (!raw) return;
         const cloud = Object.values(raw).map(normalizeRosterPlayer);
@@ -8268,8 +8409,19 @@ function parseBooleanCell(value, defaultValue = false) {
         .filter(Boolean)
         .map((line, index) => {
           const parts = line.includes("/") ? line.split("/") : line.includes("\t") ? line.split("\t") : line.split(",");
-          const name = (parts[0] || `참가자 ${index + 1}`).trim();
+          let name = (parts[0] || `참가자 ${index + 1}`).trim();
           const team = (parts[1] || "").trim();
+          // v329: "#12 오늘닉네임" links to roster player #12 whatever nickname is used today.
+          const numbered = splitPlayerNoV329(name);
+          if (numbered) {
+            const byNo = findRosterByNoV329(numbered.no);
+            if (byNo && !usedRosterIds.has(String(byNo.id))) {
+              usedRosterIds.add(String(byNo.id));
+              const shownName = numbered.rest || String(byNo.nickname || byNo.name || byNo.realName || "") || `#${numbered.no}`;
+              return { id: byNo.id, name: shownName, team: team || byNo.team || "", realName: byNo.realName, contact: byNo.contact, contactStatus: byNo.contactStatus, venueId: byNo.venueId, venueName: byNo.venueName };
+            }
+            if (name.startsWith("#") && numbered.rest) name = numbered.rest;
+          }
           const found = findRosterMatch(name, team);
           const teamFits = found && (String(found.team || "") === team || !team || !String(found.team || ""));
           const roster = teamFits && !usedRosterIds.has(String(found.id)) ? found : null;
@@ -8333,6 +8485,12 @@ function parseBooleanCell(value, defaultValue = false) {
       const el = document.getElementById("selectedPreview");
       const count = document.getElementById("selectedCount");
       if (count) count.textContent = selected.length;
+      const bulkDelete = document.querySelector(".roster-bulk-delete-v329");
+      if (bulkDelete) {
+        const visibleSelected = getDbFilteredRoster(roster).filter(player => dbSelectedIds.has(rosterRecordKey(player))).length;
+        bulkDelete.textContent = `선택 ${visibleSelected}명 삭제`;
+        bulkDelete.disabled = !visibleSelected;
+      }
       if (!el) return;
       if (!selected.length) { el.innerHTML = `<div class="hint">선택된 선수가 없습니다.</div>`; return; }
       el.innerHTML = selected.map(player => `<div class="finalist-item selected-nickname-v145"><b>${escapeHtml(player.nickname || player.name || player.realName)}</b></div>`).join("");
@@ -8342,7 +8500,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const roster = loadRoster();
       const selected = roster.filter(player => (dbSelectedIds.has(rosterRecordKey(player)) || dbSelectedIds.has(rosterRecordKey(player))) && player.active);
       if (!selected.length) return alert("참가자를 선택하세요.");
-      const text = selected.map(player => `${player.nickname || player.name || player.realName}/${player.team || ""}`).join("\n");
+      const text = selected.map(player => `${playerNoOfV329(player) ? `#${playerNoOfV329(player)} ` : ""}${player.nickname || player.name || player.realName}/${player.team || ""}`).join("\n");
       safeSetItem(PENDING_PARTICIPANTS_KEY, text);
       safeSetItem(RECENT_PARTICIPANTS_KEY, JSON.stringify(selected.map(rosterRecordKey)));
       state.inputText = text;
@@ -8435,7 +8593,8 @@ function parseBooleanCell(value, defaultValue = false) {
       const nextRoster = roster.map(player => {
         if (!rosterKeyMatches(player, key)) return player;
         previousVenueId = player.venueId || "";
-        changed = normalizeRosterPlayer({ ...player, venueId, venueName });
+        // v329: numbers are per venue, so a player moved to another venue gets that venue's next number.
+        changed = normalizeRosterPlayer({ ...player, venueId, venueName, no: String(player.venueId || "") === venueId ? player.no : undefined });
         return changed;
       });
       if (!changed) return;
@@ -8517,7 +8676,7 @@ function parseBooleanCell(value, defaultValue = false) {
             </section>
 
             <section class="card ui-panel-v212 selected-box db-selected-card-v121"><div class="db-panel-title"><h2>참가자 선택</h2><span class="pill"><span id="selectedCount">0</span>명 선택</span></div><div class="db-actions db-selected-actions-v121" style="margin-bottom:10px;"><button class="ghost" onclick="selectRecentPlayers()">최근 참가자</button><button class="ghost" onclick="selectFavoritePlayers()">즐겨찾기</button><button class="ghost" onclick="clearSelectedPlayers()">선택 해제</button></div><div id="selectedPreview" class="finalist-grid selected-preview-v145"></div><button class="primary db-primary-action-v120 db-primary-action-v121" onclick="applySelectedPlayersToTournament()">선택 선수로 대진 생성 준비</button></section>
-          </aside><main class="db-player-main-v98 db-player-main-v99"><section class="card ui-panel-v212 db-roster-list-card-v98 db-roster-list-card-v99"><div class="db-panel-title"><div><h2>선수 명부</h2><div class="meta">총 ${roster.length}명 · 표시 ${filtered.length}명</div></div><div class="db-actions db-filter-actions"><input class="mini-input" aria-label="선수 명단 검색" placeholder="검색(이름/팀/경기장)" value="${escapeHtml(dbSearchText)}" oninput="setDbSearch(this.value)"  /><select aria-label="팀 필터" onchange="setDbTeamFilter(this.value)" ><option value="전체">전체 팀</option>${teams.map(team => `<option value="${escapeHtml(team)}" ${team === dbTeamFilter ? "selected" : ""}>${escapeHtml(team)}</option>`).join("")}</select><select aria-label="선수 상태 필터" onchange="setDbStatusFilter(this.value)" >${["전체", "활성", "비활성", "즐겨찾기", "연락처 있음", "연락처 없음"].map(value => `<option value="${value}" ${value === dbStatusFilter ? "selected" : ""}>${value}</option>`).join("")}</select></div></div><div class="db-stat-grid"><div class="db-stat"><small>전체 선수</small><strong>${roster.length}</strong></div><div class="db-stat"><small>활성 선수</small><strong>${activeCount}</strong></div><div class="db-stat"><small>즐겨찾기</small><strong>${favoriteCount}</strong></div><div class="db-stat"><small>연락처 미등록</small><strong>${missingContactCount}</strong></div></div><div class="db-bulk-toolbar"><div><label class="db-checkline"><input type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /> 일괄 선택</label><span class="hint db-bulk-count-v130">${filtered.length}명 · 선택 ${visibleSelectedCount}명</span></div><div class="db-bulk-buttons"><button class="ghost" onclick="selectVisiblePlayers()">전체 선택</button><button class="ghost" onclick="deselectVisiblePlayers()">선택 해제</button><button class="ghost" onclick="selectAllActivePlayers()">활성 선수만 선택</button>${dbSortButton("realName", "실명")}${dbSortButton("nickname", "닉네임")}${dbSortButton("team", "팀명")}${isAdminUser() ? dbSortButton("venue", "경기장") : ""}${dbSortButton("createdAt", "등록일")}</div></div><div class="roster-table-wrap db-roster-scroll-v98 db-roster-scroll-v99"><table class="roster-table roster-table-v121 ${isAdminUser() ? "roster-table-admin-v203" : "roster-table-venue-v203"}"><thead><tr><th><input aria-label="표시된 활성 선수 일괄 선택" type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /></th><th>★</th>${isAdminUser() ? `<th><button class="ghost table-sort-btn" onclick="setDbSort('venue')">경기장${dbSortField === "venue" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th>` : ""}<th><button class="ghost table-sort-btn" onclick="setDbSort('realName')">실명${dbSortField === "realName" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('nickname')">닉네임${dbSortField === "nickname" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('team')">팀명${dbSortField === "team" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th>연락처</th><th>메모</th><th>상태&관리</th></tr></thead><tbody>${filtered.map(player => renderRosterRow(player)).join("") || `<tr><td colspan="${rosterColspan}"><div class="db-empty">${roster.length ? "조건에 맞는 선수가 없습니다." : "등록된 선수가 없습니다."}</div></td></tr>`}</tbody></table></div></section></main></div></div>`;
+          </aside><main class="db-player-main-v98 db-player-main-v99"><section class="card ui-panel-v212 db-roster-list-card-v98 db-roster-list-card-v99"><div class="db-panel-title"><div><h2>선수 명부</h2><div class="meta">총 ${roster.length}명 · 표시 ${filtered.length}명</div></div><div class="db-actions db-filter-actions"><input class="mini-input" aria-label="선수 명단 검색" placeholder="검색(이름/팀/경기장)" value="${escapeHtml(dbSearchText)}" oninput="setDbSearch(this.value)"  /><select aria-label="팀 필터" onchange="setDbTeamFilter(this.value)" ><option value="전체">전체 팀</option>${teams.map(team => `<option value="${escapeHtml(team)}" ${team === dbTeamFilter ? "selected" : ""}>${escapeHtml(team)}</option>`).join("")}</select><select aria-label="선수 상태 필터" onchange="setDbStatusFilter(this.value)" >${["전체", "활성", "비활성", "즐겨찾기", "연락처 있음", "연락처 없음"].map(value => `<option value="${value}" ${value === dbStatusFilter ? "selected" : ""}>${value}</option>`).join("")}</select></div></div><div class="db-stat-grid"><div class="db-stat"><small>전체 선수</small><strong>${roster.length}</strong></div><div class="db-stat"><small>활성 선수</small><strong>${activeCount}</strong></div><div class="db-stat"><small>즐겨찾기</small><strong>${favoriteCount}</strong></div><div class="db-stat"><small>연락처 미등록</small><strong>${missingContactCount}</strong></div></div><div class="db-bulk-toolbar"><div><label class="db-checkline"><input type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /> 일괄 선택</label><span class="hint db-bulk-count-v130">${filtered.length}명 · 선택 ${visibleSelectedCount}명</span></div><div class="db-bulk-buttons"><button class="ghost" onclick="selectVisiblePlayers()">전체 선택</button><button class="ghost" onclick="deselectVisiblePlayers()">선택 해제</button><button class="ghost" onclick="selectAllActivePlayers()">활성 선수만 선택</button><button class="ghost roster-bulk-delete-v329" onclick="deleteSelectedRosterPlayersV329()" ${visibleSelectedCount ? "" : "disabled"}>선택 ${visibleSelectedCount}명 삭제</button>${dbSortButton("no", "번호")}${dbSortButton("realName", "실명")}${dbSortButton("nickname", "닉네임")}${dbSortButton("team", "팀명")}${isAdminUser() ? dbSortButton("venue", "경기장") : ""}${dbSortButton("createdAt", "등록일")}</div></div><div class="roster-table-wrap db-roster-scroll-v98 db-roster-scroll-v99"><table class="roster-table roster-table-v121 ${isAdminUser() ? "roster-table-admin-v203" : "roster-table-venue-v203"}"><thead><tr><th><input aria-label="표시된 활성 선수 일괄 선택" type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /></th><th>★</th>${isAdminUser() ? `<th><button class="ghost table-sort-btn" onclick="setDbSort('venue')">경기장${dbSortField === "venue" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th>` : ""}<th><button class="ghost table-sort-btn" onclick="setDbSort('realName')">실명${dbSortField === "realName" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('nickname')">닉네임${dbSortField === "nickname" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('team')">팀명${dbSortField === "team" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th>연락처</th><th>메모</th><th>상태&관리</th></tr></thead><tbody>${filtered.map(player => renderRosterRow(player)).join("") || `<tr><td colspan="${rosterColspan}"><div class="db-empty">${roster.length ? "조건에 맞는 선수가 없습니다." : "등록된 선수가 없습니다."}</div></td></tr>`}</tbody></table></div></section></main></div></div>`;
       if (update !== "page" && app.querySelector(".db-roster-list-card-v99")) {
         const template = document.createElement("template");
         template.innerHTML = markup;
@@ -8582,7 +8741,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const key = rosterRecordKey(player);
       const activeAction = player.active ? "active" : "inactive";
       const venueCell = isAdminUser() ? `<td data-label="경기장">${venueSelectMarkupForRoster(player, key)}</td>` : "";
-      return `<tr><td data-label="참가"><input type="checkbox" data-roster-select value="${escapeAttr(key)}" ${dbSelectedIds.has(key) ? "checked" : ""} ${player.active ? "" : "disabled"} onchange="toggleDbSelected('${escapeAttr(key)}', this.checked)" /></td><td data-label="즐겨찾기"><button class="ghost roster-star-btn-v121" onclick="toggleRosterField('${escapeAttr(key)}', 'favorite')">${player.favorite ? "★" : "☆"}</button></td>${venueCell}<td data-label="실명"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.realName || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'realName', this.value)" /></td><td data-label="닉네임"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.nickname || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'nickname', this.value)" /></td><td data-label="팀명"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.team || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'team', this.value)" /></td><td data-label="연락처"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.contact || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'contact', this.value)" /></td><td data-label="메모"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.memo || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'memo', this.value)" /></td><td data-label="상태&관리"><select class="mini-input roster-action-select-v121 ${player.active ? "active" : "inactive"}" onchange="handleRosterAction('${escapeAttr(key)}', this.value)"><option value="active" ${activeAction === "active" ? "selected" : ""}>활성</option><option value="inactive" ${activeAction === "inactive" ? "selected" : ""}>비활성</option><option value="delete">삭제</option></select></td></tr>`;
+      return `<tr><td data-label="참가"><input type="checkbox" data-roster-select value="${escapeAttr(key)}" ${dbSelectedIds.has(key) ? "checked" : ""} ${player.active ? "" : "disabled"} onchange="toggleDbSelected('${escapeAttr(key)}', this.checked)" /></td><td data-label="즐겨찾기"><button class="ghost roster-star-btn-v121" onclick="toggleRosterField('${escapeAttr(key)}', 'favorite')">${player.favorite ? "★" : "☆"}</button></td>${venueCell}<td data-label="실명"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.realName || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'realName', this.value)" /></td><td data-label="닉네임"><div class="roster-nick-v329">${playerNoBadgeV329(player)}<input class="mini-input" placeholder="입력" value="${escapeHtml(player.nickname || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'nickname', this.value)" /></div></td><td data-label="팀명"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.team || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'team', this.value)" /></td><td data-label="연락처"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.contact || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'contact', this.value)" /></td><td data-label="메모"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.memo || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'memo', this.value)" /></td><td data-label="상태&관리"><div class="roster-actions-v329"><select class="mini-input roster-action-select-v121 ${player.active ? "active" : "inactive"}" onchange="handleRosterAction('${escapeAttr(key)}', this.value)"><option value="active" ${activeAction === "active" ? "selected" : ""}>활성</option><option value="inactive" ${activeAction === "inactive" ? "selected" : ""}>비활성</option></select><button type="button" class="ghost roster-delete-v329" aria-label="${escapeAttr(`${player.nickname || player.realName || "선수"} 삭제`)}" onclick="deleteRosterPlayer('${escapeAttr(key)}')">삭제</button></div></td></tr>`;
     }
 
     function getCurrentTournamentId() {
@@ -8664,16 +8823,16 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function resolvePlayerIdentity(player) {
-      if (!player || player.isEmptyLane) return { playerId: "", realName: "", contact: "" };
+      if (!player || player.isEmptyLane) return { playerId: "", realName: "", contact: "", no: "" };
       const sourcePlayerId = player.sourcePlayerId || player.originalPlayerId || player.basePlayerId || player.id;
       const match = loadRoster().find(item => item.id === sourcePlayerId || item.id === player.id) || findRosterMatch(player.name, player.team);
-      return { playerId: match?.id || sourcePlayerId || player.id || "", realName: match?.realName || player.realName || "", contact: match?.contact || player.contact || "" };
+      return { playerId: match?.id || sourcePlayerId || player.id || "", realName: match?.realName || player.realName || "", contact: match?.contact || player.contact || "", no: playerNoOfV329(match) || "" };
     }
 function exportTournamentCsv() {
       ensureTournamentStarted();
       const rows = getStageResultRows();
       if (!rows.length) return alert("다운로드할 경기 결과가 없습니다.");
-      const headers = ["경기일시", "종료일시", "대회상태", "대회명", "경기장", "경기장ID", "클래스", "경기방식", "레인수", "차수", "단계", "조", "레인", "선수ID", "실명", "연락처", "선수명", "팀명", "점수", "결과", "비고"];
+      const headers = ["경기일시", "종료일시", "대회상태", "대회명", "경기장", "경기장ID", "클래스", "경기방식", "레인수", "차수", "단계", "조", "레인", "선수ID", "선수번호", "실명", "연락처", "선수명", "팀명", "점수", "결과", "비고"];
       downloadTextFile(`tournament_result_${Date.now()}.csv`, toCsv([headers, ...rows.map(row => headers.map(header => row[header] ?? ""))]));
     }
 
@@ -8684,6 +8843,7 @@ function exportTournamentCsv() {
         조: row.조 || "",
         레인: row.레인 || "",
         선수명: row.선수명 || row.닉네임 || "",
+        ...(Number(row.선수번호) > 0 ? { 선수번호: Number(row.선수번호) } : {}),
         팀명: row.팀명 || "",
         점수: row.점수 ?? "",
         결과: row.결과 || "",
@@ -10762,7 +10922,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const score = stage.type === "points" && !player.isEmptyLane ? Number((group.points || {})[player.id] ?? 0) : "";
         const ident = resolvePlayerIdentity(player);
         const result = getQualifierStageResultV187(round, stage, stageIndex, group, player);
-        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: round.title, 단계: stage.name, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: score, 결과: result, 비고: stage.type || "", 기록: player.isEmptyLane ? "" : timingRecordTextV312(group, player.id) });
+        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 선수번호: ident.no, 실명: ident.realName, 연락처: ident.contact, 차수: round.title, 단계: stage.name, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: score, 결과: result, 비고: stage.type || "", 기록: player.isEmptyLane ? "" : timingRecordTextV312(group, player.id) });
       }))));
       const resultFinalGroups = [...(state.finalRace?.semiGroups || []), ...getFinalGroups()];
       if (state.finalRace) resultFinalGroups.forEach(group => group.slots.forEach(player => {
@@ -10772,7 +10932,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const isGgpSemi = state.finalRace.type === "ggpSemiFinal" || (savedSemi && state.finalRace.type === "ggpFinal");
         const isCrowSemi = state.finalRace.type === "crowSemi" || (savedSemi && state.finalRace.type === "crowFinal");
         const finalType = isGgpSemi ? "GGP최종준결" : isCrowSemi ? "9강준결" : "FINAL";
-        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 실명: ident.realName, 연락처: ident.contact, 차수: isGgpSemi ? "GGP 최종 준결승" : isCrowSemi ? "9강 최종 준결" : state.finalRace.name || "최종 결승", 단계: finalType, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: "", 결과: player.isEmptyLane ? "빈 레인" : selected ? (isCrowSemi || isGgpSemi ? "결승진출" : "최종우승") : (!isCrowSemi && !isGgpSemi && getFinalPlaceV310(group, player.id)) || "결승참가", 비고: isGgpSemi ? "ggpSemiFinal" : isCrowSemi ? "crowSemi" : state.finalRace.type || "final", 기록: player.isEmptyLane ? "" : timingRecordTextV312(group, player.id) });
+        rows.push({ ...meta, 경기장ID: currentVenueId(), 선수ID: ident.playerId, 선수번호: ident.no, 실명: ident.realName, 연락처: ident.contact, 차수: isGgpSemi ? "GGP 최종 준결승" : isCrowSemi ? "9강 최종 준결" : state.finalRace.name || "최종 결승", 단계: finalType, 조: group.name, 레인: `${player.lane}LANE`, 선수명: player.name, 팀명: player.team || "", 점수: "", 결과: player.isEmptyLane ? "빈 레인" : selected ? (isCrowSemi || isGgpSemi ? "결승진출" : "최종우승") : (!isCrowSemi && !isGgpSemi && getFinalPlaceV310(group, player.id)) || "결승참가", 비고: isGgpSemi ? "ggpSemiFinal" : isCrowSemi ? "crowSemi" : state.finalRace.type || "final", 기록: player.isEmptyLane ? "" : timingRecordTextV312(group, player.id) });
       }));
       return rows;
     }
@@ -11517,9 +11677,13 @@ function normalizePlayerForFinal(player, extra = {}) {
       return [...custom, ...years.map(year => ({ id: `year:${year}`, label: `${year} 시즌`, start: `${year}-01-01`, end: `${year}-12-31` }))];
     }
 
-    function seasonPlayerKeyV306(row) {
+    function seasonPlayerKeyV306(row, record = null) {
       const name = String(row?.선수명 || row?.닉네임 || "").trim();
       if (!name) return "";
+      // v329: a roster number (per venue) keeps one player together even when the nickname changes.
+      const no = Number(row?.선수번호);
+      const venueId = String(record?.venueId || normalizeKey(record?.venueName || "") || "");
+      if (Number.isInteger(no) && no > 0 && venueId) return `no:${venueId}#${no}`;
       return `${normalizeKey(name)}|${normalizeKey(row?.팀명 || "")}`;
     }
 
@@ -11531,7 +11695,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const best = new Map();
         (record.rows || []).forEach(row => {
           if (!row || row.결과 === "빈 레인") return;
-          const key = seasonPlayerKeyV306(row);
+          const key = seasonPlayerKeyV306(row, record);
           if (!key) return;
           const result = String(row.결과 || "");
           const tier = result === "최종우승" ? "champion"
@@ -11543,7 +11707,11 @@ function normalizePlayerForFinal(player, extra = {}) {
           if (!current || tierRank[tier] > tierRank[current.tier]) best.set(key, { tier, row });
         });
         best.forEach(({ tier, row }, key) => {
-          const item = players.get(key) || { key, name: String(row.선수명 || row.닉네임 || "").trim(), team: String(row.팀명 || "").trim(), points: 0, events: 0, champion: 0, finalist: 0, venues: new Set() };
+          const rowName = String(row.선수명 || row.닉네임 || "").trim();
+          const item = players.get(key) || { key, no: Number(row.선수번호) > 0 ? Number(row.선수번호) : 0, name: rowName, team: String(row.팀명 || "").trim(), names: [], points: 0, events: 0, champion: 0, finalist: 0, venues: new Set() };
+          // v329: show the latest nickname; keep the others as aliases.
+          if (rowName && !item.names.includes(rowName)) item.names.push(rowName);
+          if (rowName && seasonRecordDateV306(record) >= (item.lastDay || "")) { item.lastDay = seasonRecordDateV306(record); item.name = rowName; item.team = String(row.팀명 || "").trim() || item.team; }
           item.points += Number(points[tier] || 0);
           item.events += 1;
           if (tier === "champion") item.champion += 1;
@@ -11590,7 +11758,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const filtered = filterSeasonRecordsV306(view.records, option, view.venue, view.raceClass);
       const ranking = computeSeasonRankingV306(filtered, settings);
       const p = settings.points;
-      const rows = ranking.slice(0, 200).map(item => `<tr><td><b>${item.rank}</b></td><td>${escapeHtml(item.name)}${item.team ? `<br><small class="meta">${escapeHtml(item.team)}</small>` : ""}</td><td style="text-align:right;"><b>${escapeHtml(item.points)}</b></td><td style="text-align:right;">${item.events}</td><td style="text-align:right;">${item.champion}</td><td style="text-align:right;">${item.finalist}</td></tr>`).join("");
+      const rows = ranking.slice(0, 200).map(item => `<tr><td><b>${item.rank}</b></td><td>${item.no ? `<span class="player-no-v329">#${escapeHtml(item.no)}</span> ` : ""}${escapeHtml(item.name)}${(item.names || []).filter(name => name !== item.name).length ? ` <small class="meta">(${escapeHtml(item.names.filter(name => name !== item.name).join(", "))})</small>` : ""}${item.team ? `<br><small class="meta">${escapeHtml(item.team)}</small>` : ""}</td><td style="text-align:right;"><b>${escapeHtml(item.points)}</b></td><td style="text-align:right;">${item.events}</td><td style="text-align:right;">${item.champion}</td><td style="text-align:right;">${item.finalist}</td></tr>`).join("");
       const status = view.loading ? "기록을 불러오는 중입니다." : view.error ? view.error : "";
       const adminPanel = view.isAdmin ? `
         <section class="card ui-panel-v212">
