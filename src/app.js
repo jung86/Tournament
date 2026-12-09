@@ -11610,15 +11610,29 @@ function normalizePlayerForFinal(player, extra = {}) {
         broadcastOverlayRefV301 = db.ref(PUBLIC_LIVE_PATH).orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT);
         broadcastOverlayHandlerV301 = snapshot => {
           const all = snapshot.val() || {};
+          // v331: a venue account's venueId can differ from its display name, while the operator's
+          // overlay URL is built from the name, so match the venue by id or by name.
+          const wanted = compactVenueKeyV310(options.venueId);
+          const venueKeysOf = item => [item?.venueId, item?.state?.tournament?.venueId, item?.venueName, item?.state?.tournament?.venue]
+            .filter(value => String(value || "").trim())
+            .flatMap(value => [compactVenueKeyV310(value), compactVenueKeyV310(normalizeKey(value))]);
           const scoped = options.venueId
-            ? Object.fromEntries(Object.entries(all).filter(([, item]) => compactVenueKeyV310(item?.venueId || item?.state?.tournament?.venueId || "") === compactVenueKeyV310(options.venueId)))
+            ? Object.fromEntries(Object.entries(all).filter(([, item]) => venueKeysOf(item).includes(wanted)))
             : all;
           const latest = findLatestPublicLiveEntryV267(scoped);
+          let waitMessage = options.venueId ? "이 경기장에서 진행 중인 LIVE가 없습니다" : "진행 중인 LIVE가 없습니다";
+          if (!latest && options.venueId) {
+            const others = Object.values(all)
+              .filter(item => findLatestPublicLiveEntryV267({ x: item }))
+              .map(item => String(item?.venueName || item?.state?.tournament?.venue || item?.venueId || "").trim())
+              .filter(Boolean);
+            waitMessage += others.length ? ` (지금 진행 중인 경기장: ${[...new Set(others)].join(", ")})` : " (지금 진행 중인 대회가 하나도 없습니다. 운영 화면에서 대회를 시작해 주세요)";
+          }
           if ((latest?.id || "") !== broadcastOverlayLastIdV301) overlayResultSeenV307 = null;
           broadcastOverlayLastIdV301 = latest?.id || "";
           const payload = latest ? normalize(latest.item) : null;
           updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
-          renderBroadcastOverlayV301(payload, options.venueId ? "이 경기장에서 진행 중인 LIVE가 없습니다" : "진행 중인 LIVE가 없습니다");
+          renderBroadcastOverlayV301(payload, waitMessage);
         };
       }
       broadcastOverlayRefV301.on("value", broadcastOverlayHandlerV301, error => {
