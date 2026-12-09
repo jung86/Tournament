@@ -600,11 +600,22 @@ async function inspectMembersV331(page, failures, viewport) {
     };
     store.memberPrivate = { 1001: { realName: "김보호" }, 1002: { realName: "김꼬마" }, 1003: { realName: "박코너" } };
     store.checkins = { [venueId]: { [day]: { 1001: { ownerUid: "u1", nickname: "번개", at: 1 }, 1003: { ownerUid: "u2", nickname: "코너킹", at: 2 } } } };
+    Object.keys(localStorage).filter(key => key.startsWith("mini4wdAutoCheckinV335_")).forEach(key => localStorage.removeItem(key));
+    state.tournament.status = "draft";
     stopMemberSyncV331();
     ensureMemberSyncV331();
     return venueId;
   });
   await page.waitForFunction(() => memberLoadedV331 && Object.keys(memberCheckinsV331).length === 2, null, { timeout: 5000 });
+  // v335: checked-in members join the draft list by themselves, and a removed member is not added back.
+  const auto = await page.evaluate(() => {
+    const first = state.inputText;
+    state.inputText = parseQuickListV315(state.inputText).entries.filter(entry => entry.no !== 1003).map(entry => entry.line).join("\n");
+    autoAddCheckedInMembersV335();
+    return { first, again: state.inputText };
+  });
+  if (!/#1001 번개/.test(auto.first) || !/#1003 코너킹\/A팀/.test(auto.first) || /#1002/.test(auto.first)) failures.push(`v335 auto check-in add: ${auto.first}`);
+  if (/#1003/.test(auto.again)) failures.push(`v335 removed member came back: ${auto.again}`);
   const logic = await page.evaluate(() => {
     const keep = state.inputText;
     state.inputText = "#1001\n#1002 오늘닉";

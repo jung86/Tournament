@@ -3370,10 +3370,10 @@ function setBroadcastStage(roundIndex, stageIndex) {
         + entries.filter(entry => entry.absent).map(entry => `<div class="quick-similar-v315">⚠ <b>#${escapeHtml(entry.no)} ${escapeHtml(entry.name)}</b> 오늘 참석을 안 눌렀어요. 참석을 눌러야 경기에 나갈 수 있어요.</div>`).join("");
       const rows = entries.map((entry, index) => `<div class="qp-row-v325"><span class="qp-name-v325"><i>${index + 1}</i>${entry.no && !entry.unknownNo ? `<span class="player-no-v329">#${escapeHtml(entry.no)}</span>` : ""}<span class="qp-txt-v325"><b>${escapeHtml(entry.name)}</b>${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span></span><button type="button" class="qp-x-v325" aria-label="${escapeAttr(`${entry.name} 빼기`)}" onclick="removeQuickPlayerV325(${index})">×</button></div>`).join("");
       return `<div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickAddV325"><b>② 참가자</b> <span id="quickCountV314" class="qp-count-v325">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
-            <div class="qp-add-v325"><input id="quickAddV325" class="mini-input" placeholder="이름 쓰고 추가" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">추가</button></div>
-            <div class="hint qp-hint-v325">이름만 쓰면 돼요. 팀명은 안 써도 돼요.<br>선수 번호나 회원번호로 넣으려면 <b>#12</b>, <b>#1024</b>처럼 쓰세요.<br>카톡 명단을 붙여넣으면 한 번에 들어가요.</div>
             ${renderMemberCheckinPanelV331()}
             ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${missingNo}${similar}
+            <div class="qp-add-v325 qp-guest-v335"><input id="quickAddV325" class="mini-input" placeholder="손님 이름 (가입 안 한 선수)" aria-label="손님 이름" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">손님 추가</button></div>
+            <div class="hint qp-hint-v325">회원은 참석하면 자동으로 들어가요. 손님은 이름/팀으로, 회원번호는 #1024처럼 넣을 수 있어요.</div>
             <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="openDbPage()">명단에서 고르기</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : (entries.length ? `<button type="button" class="ghost qp-clear-v325" onclick="clearQuickPlayersV325()">전체 지우기</button>` : "")}</div></div>`;
     }
 
@@ -8388,9 +8388,9 @@ function parseBooleanCell(value, defaultValue = false) {
         ref.on("value", handler, error => console.warn(`${path} read failed`, error));
         memberSyncOffV331.push(() => ref.off("value", handler));
       };
-      watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; });
+      watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; autoAddCheckedInMembersV335(); });
       if (isAdminUser()) watch("memberPrivate", value => { memberRealNamesV331 = value; });
-      if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; });
+      if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; autoAddCheckedInMembersV335(); });
     }
 
     function isMemberNoV331(no) {
@@ -8454,8 +8454,8 @@ function parseBooleanCell(value, defaultValue = false) {
         ? `<span class="chip-v315 member-chip-v331 is-in">#${item.no} ${escapeHtml(item.nickname)} ✓</span>`
         : `<button type="button" class="chip-v315 member-chip-v331" onclick="addCheckedInMembersV331([${item.no}])">+ #${item.no} ${escapeHtml(item.nickname)}</button>`).join("");
       return `<div class="member-checkin-v331" id="memberCheckinV331">
-        <div class="member-checkin-head-v331"><b>오늘 참석 회원 ${today.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="addCheckedInMembersV331()">${waiting.length}명 모두 넣기</button>` : ""}<button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
-        ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 경기장 QR을 찍고 참석을 누르면 여기에 떠요.</div>`}
+        <div class="member-checkin-head-v331"><b>오늘 참석 회원 ${today.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="addCheckedInMembersV331()">${waiting.length}명 다시 넣기</button>` : ""}<button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
+        ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 경기장 QR을 찍고 참석을 누르면 자동으로 참가자에 들어가요.</div>`}
       </div>`;
     }
 
@@ -8468,6 +8468,34 @@ function parseBooleanCell(value, defaultValue = false) {
       }
       const card = document.getElementById("memberCardV331");
       if (card) card.outerHTML = renderMemberCardV331();
+    }
+
+    /* v335: a member who checks in goes into the draft participant list by themselves, once per venue and day.
+       A member the operator removes is not added back (the "+" chip in the check-in panel re-adds them). */
+    function autoAddedKeyV335() {
+      return `mini4wdAutoCheckinV335_${currentVenueId()}_${memberTodayKeyV331()}`;
+    }
+
+    function autoAddCheckedInMembersV335() {
+      if (!memberLoadedV331 || String(state.tournament?.status || "draft") !== "draft") return;
+      let done = {};
+      try { done = JSON.parse(localStorage.getItem(autoAddedKeyV335()) || "{}") || {}; } catch (error) { done = {}; }
+      const fresh = Object.keys(memberCheckinsV331 || {}).map(Number).filter(no => memberCacheV331[no] && !done[no]);
+      if (!fresh.length) return;
+      fresh.forEach(no => { done[no] = 1; });
+      safeSetItem(autoAddedKeyV335(), JSON.stringify(done));
+      const current = parseQuickListV315(state.inputText).entries;
+      const inList = new Set(current.filter(entry => entry.no).map(entry => Number(entry.no)));
+      const lines = fresh.filter(no => !inList.has(no))
+        .sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0))
+        .map(no => {
+          const member = memberCacheV331[no];
+          const line = `#${no} ${member.nickname || ""}`.trim();
+          return member.team ? `${line}/${member.team}` : line;
+        });
+      if (!lines.length) return;
+      state.inputText = current.map(entry => entry.line).concat(lines).join("\n");
+      saveLiveState();
     }
 
     function addCheckedInMembersV331(nos) {
