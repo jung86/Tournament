@@ -596,7 +596,7 @@ async function inspectMembersV331(page, failures, viewport) {
     store.members = {
       1001: { nickname: "번개", ownerUid: "u1", children: { 1002: true } },
       1002: { nickname: "꼬마", ownerUid: "u1", parentNo: "1001" },
-      1003: { nickname: "코너킹", ownerUid: "u2" }
+      1003: { nickname: "코너킹", ownerUid: "u2", team: "A팀" }
     };
     store.memberPrivate = { 1001: { realName: "김보호" }, 1002: { realName: "김꼬마" }, 1003: { realName: "박코너" } };
     store.checkins = { [venueId]: { [day]: { 1001: { ownerUid: "u1", nickname: "번개", at: 1 }, 1003: { ownerUid: "u2", nickname: "코너킹", at: 2 } } } };
@@ -620,6 +620,8 @@ async function inspectMembersV331(page, failures, viewport) {
       absent: [parseQuickLineV315("#1001").absent, parseQuickLineV315("#1002").absent].join(","),
       absentError, okError, unknownError,
       found: findRosterByNoV329(1001)?.id || "",
+      team: parseQuickLineV315("#1003").line,
+      teamParsed: (() => { const keep2 = state.inputText; state.inputText = "#1003"; const p = parseParticipants()[0]; state.inputText = keep2; return `${p.id}|${p.team}`; })(),
       ident: resolvePlayerIdentity({ id: "m1001", name: "번개" }).no,
       season: seasonPlayerKeyV306({ 선수명: "번개", 선수번호: 1001, 회원: true }, { venueId: "a" }),
       venueSeason: seasonPlayerKeyV306({ 선수명: "번개", 선수번호: 3 }, { venueId: "a" }),
@@ -632,6 +634,7 @@ async function inspectMembersV331(page, failures, viewport) {
   if (!/#1002/.test(logic.absentError) || /#1001/.test(logic.absentError)) failures.push(`v331 absent start error: ${logic.absentError}`);
   if (logic.okError) failures.push(`v331 checked-in member blocked: ${logic.okError}`);
   if (!/#1009/.test(logic.unknownError)) failures.push(`v331 unknown member: ${logic.unknownError}`);
+  if (logic.team !== "#1003 코너킹/A팀" || logic.teamParsed !== "m1003|A팀") failures.push(`v334 member team ${logic.team} ${logic.teamParsed}`);
   if (logic.found !== "m1001" || logic.ident !== 1001) failures.push(`v331 member link ${logic.found} ${logic.ident}`);
   if (logic.season !== "member#1001" || logic.venueSeason !== "no:a#3") failures.push(`v331 season keys ${logic.season} ${logic.venueSeason}`);
   if (!logic.panelCount || !logic.panelIn || !logic.panelAdd) failures.push(`v331 check-in panel ${JSON.stringify(logic)}`);
@@ -642,6 +645,7 @@ async function inspectMembersV331(page, failures, viewport) {
     resets: document.querySelectorAll("#memberCardV331 button[onclick^='resetMemberPinV331']").length,
     overflow: document.documentElement.scrollWidth > window.innerWidth + 1
   }));
+  if (!/A팀/.test(await page.evaluate(() => document.getElementById("memberCardV331")?.innerText || ""))) failures.push("v334 member card team column");
   if (card.rows !== 3 || !card.realName || card.resets !== 2) failures.push(`v331 member card ${JSON.stringify(card)}`);
   if (card.overflow) failures.push(`v331 member card overflows at ${viewport.width}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v331-members-${viewport.width}.png`), fullPage: false }); }

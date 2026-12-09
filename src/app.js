@@ -8374,7 +8374,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!member) return null;
       return {
         id: `m${n}`, no: n, memberNo: n, nickname: String(member.nickname || ""), name: String(member.nickname || ""),
-        realName: String(memberRealNamesV331[n]?.realName || ""), team: "", contact: "", contactStatus: "missing", active: true,
+        realName: String(memberRealNamesV331[n]?.realName || ""), team: String(member.team || ""), contact: "", contactStatus: "missing", active: true,
         venueId: currentVenueId(), venueName: currentVenueName(), absentV331: !memberCheckinsV331[n]
       };
     }
@@ -8438,7 +8438,11 @@ function parseBooleanCell(value, defaultValue = false) {
         .filter(no => memberCheckinsV331[no] && memberCacheV331[no]);
       if (!list.length) return;
       const lines = list.sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0))
-        .map(no => `#${no} ${memberCacheV331[no].nickname || ""}`.trim());
+        .map(no => {
+          const member = memberCacheV331[no];
+          const line = `#${no} ${member.nickname || ""}`.trim();
+          return member.team ? `${line}/${member.team}` : line;
+        });
       addQuickPlayersFromTextV325(lines.join("\n"));
     }
 
@@ -8518,13 +8522,13 @@ function parseBooleanCell(value, defaultValue = false) {
         const family = item.parentNo ? `#${escapeHtml(item.parentNo)}의 자녀` : (children ? `자녀 ${escapeHtml(children)}` : "-");
         const checked = memberCheckinsV331[item.no] ? `<span class="pill">오늘 참석</span>` : "";
         const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
-        return `<tr><td data-label="회원번호"><span class="player-no-v329">#${item.no}</span></td><td data-label="닉네임"><b>${escapeHtml(item.nickname || "")}</b> ${checked}</td>${admin ? `<td data-label="본명">${escapeHtml(memberRealNamesV331[item.no]?.realName || "")}</td>` : ""}<td data-label="가족">${family}</td>${admin ? `<td data-label="관리"><div class="member-actions-v331">${actions}</div></td>` : ""}</tr>`;
+        return `<tr><td data-label="회원번호"><span class="player-no-v329">#${item.no}</span></td><td data-label="닉네임"><b>${escapeHtml(item.nickname || "")}</b> ${checked}</td><td data-label="팀명">${escapeHtml(item.team || "-")}</td>${admin ? `<td data-label="본명">${escapeHtml(memberRealNamesV331[item.no]?.realName || "")}</td>` : ""}<td data-label="가족">${family}</td>${admin ? `<td data-label="관리"><div class="member-actions-v331">${actions}</div></td>` : ""}</tr>`;
       }).join("");
       const joinUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "join/";
       return `<section class="card ui-panel-v212 member-card-v331" id="memberCardV331">
         <div class="db-panel-title"><div><h2>가입 회원</h2><div class="meta">${memberLoadedV331 ? `${members.length}명` : "불러오는 중"} · 공통 회원번호 · 가입 주소 ${escapeHtml(joinUrl)}</div></div><div class="db-actions"><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button>${admin ? "" : ""}</div></div>
         <div class="hint">회원은 대회 참가자에 <b>#회원번호</b>로 넣어요. 오늘 참석을 누른 회원만 대회를 시작할 수 있어요.${admin ? "" : " 본명은 관리자만 봐요."}</div>
-        ${rows ? `<div class="member-table-wrap-v331"><table class="member-table-v331"><thead><tr><th>회원번호</th><th>닉네임</th>${admin ? "<th>본명</th>" : ""}<th>가족</th>${admin ? "<th>관리</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="hint">아직 가입한 회원이 없어요.</div>`}
+        ${rows ? `<div class="member-table-wrap-v331"><table class="member-table-v331"><thead><tr><th>회원번호</th><th>닉네임</th><th>팀명</th>${admin ? "<th>본명</th>" : ""}<th>가족</th>${admin ? "<th>관리</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="hint">아직 가입한 회원이 없어요.</div>`}
       </section>`;
     }
 

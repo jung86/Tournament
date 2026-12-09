@@ -38,3 +38,4 @@ label{display:block;font-size:14px;color:#cfc8bb;margin:16px 0 6px;font-weight:7
 .ok-msg{margin-top:12px;padding:10px 12px;border-radius:10px;background:rgba(74,222,128,.14);color:#bbf7d0;font-size:14px;line-height:1.5}
 .loading{padding:60px 0;text-align:center;color:#9e968a}
 .foot{margin-top:26px;text-align:center;font-size:12px;color:#6b6459}
+.mem .small-btn{flex:none}

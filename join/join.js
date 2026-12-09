@@ -155,7 +155,7 @@
         db.ref(`memberPrivate/${no}`).get().then(s => s.val()).catch(() => null)
       ]);
       if (!m || m.ownerUid !== uid) return null;
-      return { no, nickname: m.nickname || "", realName: p?.realName || "", parentNo: m.parentNo || "" };
+      return { no, nickname: m.nickname || "", team: m.team || "", realName: p?.realName || "", parentNo: m.parentNo || "" };
     }));
     ui.family = rows.filter(Boolean).sort((a, b) => (a.no === ui.primaryNo ? -1 : b.no === ui.primaryNo ? 1 : a.no - b.no));
     if (ui.checkin) await loadCheckedIn();
@@ -173,6 +173,7 @@
   async function signup(form) {
     const realName = cleanName(form.realName.value, 30);
     const nickname = cleanName(form.nickname.value, 20);
+    const team = cleanName(form.team.value, 20);
     const pin = String(form.pin.value || "").trim();
     const pin2 = String(form.pin2.value || "").trim();
     if (!realName) return fail("본명을 써 주세요.");
@@ -183,7 +184,7 @@
       const email = syntheticEmail();
       const cred = await auth.createUserWithEmailAndPassword(email, pinPassword(pin));
       const uid = cred.user.uid;
-      const no = await claimMemberNo({ nickname, ownerUid: uid });
+      const no = await claimMemberNo({ nickname, ownerUid: uid, ...(team ? { team } : {}) });
       await db.ref(`memberPrivate/${no}`).set({ realName });
       await db.ref(`memberLogin/${no}`).set({ email });
       await db.ref(`memberAccounts/${uid}`).set({ primaryNo: no, nos: { [no]: true } });
@@ -264,13 +265,14 @@
   async function addChild(form) {
     const realName = cleanName(form.realName.value, 30);
     const nickname = cleanName(form.nickname.value, 20);
+    const team = cleanName(form.team.value, 20);
     if (!realName) return fail("자녀 본명을 써 주세요.");
     if (!nickname) return fail("자녀 닉네임을 써 주세요.");
     if (!ui.primaryNo) return fail("보호자 정보를 못 찾았어요. 다시 로그인해 주세요.");
     if (ui.family.length >= 10) return fail("한 계정에 10명까지 넣을 수 있어요.");
     await busy(async () => {
       const uid = auth.currentUser.uid;
-      const no = await claimMemberNo({ nickname, ownerUid: uid, parentNo: String(ui.primaryNo) });
+      const no = await claimMemberNo({ nickname, ownerUid: uid, parentNo: String(ui.primaryNo), ...(team ? { team } : {}) });
       await db.ref(`memberPrivate/${no}`).set({ realName });
       await db.ref(`members/${ui.primaryNo}/children/${no}`).set(true);
       await db.ref(`memberAccounts/${uid}/nos/${no}`).set(true);
@@ -307,6 +309,20 @@
       await db.ref(`checkins/${ui.checkin.venueId}/${todayKST()}/${no}`).remove();
       delete ui.checkedIn[no];
       ui.message = "참석을 취소했어요.";
+      render();
+    });
+  }
+
+  async function changeTeam(no) {
+    const member = ui.family.find(item => item.no === no);
+    if (!member) return;
+    const answer = window.prompt(`${member.nickname} 팀명 (팀이 없으면 비워 두세요)`, member.team || "");
+    if (answer === null) return;
+    const team = cleanName(answer, 20);
+    await busy(async () => {
+      await db.ref(`members/${no}/team`).set(team || null);
+      member.team = team;
+      ui.message = team ? `${member.nickname} 팀명: ${team}` : `${member.nickname} 팀명을 지웠어요.`;
       render();
     });
   }
@@ -372,6 +388,8 @@
         <label for="realName">본명</label><input class="in" id="realName" name="realName" maxlength="30" autocomplete="name" required />
         <div class="hint">🔒 본명은 관리자만 봐요. 대진표와 방송에는 닉네임만 나와요.</div>
         <label for="nickname">닉네임</label><input class="in" id="nickname" name="nickname" maxlength="20" autocomplete="nickname" required />
+        <label for="team">팀명</label><input class="in" id="team" name="team" maxlength="20" autocomplete="off" placeholder="팀이 없으면 비워 두세요" />
+        <div class="hint">같은 팀끼리는 되도록 같은 조에 안 붙게 대진을 짜요.</div>
         ${pinInput("pin", "비밀번호 (숫자 4자리)", "new-password")}
         ${pinInput("pin2", "비밀번호 확인", "new-password")}
         ${notes()}
@@ -424,7 +442,9 @@
         : "";
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
-      return `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}</span></div>${right}</${tag}>`;
+      const teamText = member.team ? ` · ${esc(member.team)}팀` : "";
+      const edit = withCheck ? "" : `<button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>`;
+      return `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}</span></div>${right}${edit}</${tag}>`;
     }).join("");
   }
 
@@ -432,6 +452,7 @@
     return `<form class="card dash" data-form="child" novalidate><b>+ 자녀 추가</b>
       <label for="childReal">자녀 본명</label><input class="in" id="childReal" name="realName" maxlength="30" placeholder="예: 김하준" />
       <label for="childNick">자녀 닉네임</label><input class="in" id="childNick" name="nickname" maxlength="20" placeholder="예: 하준" />
+      <label for="childTeam">자녀 팀명</label><input class="in" id="childTeam" name="team" maxlength="20" value="${esc(ui.family.find(item => item.no === ui.primaryNo)?.team || "")}" placeholder="팀이 없으면 비워 두세요" />
       <button class="btn" type="submit" style="margin-top:14px;padding:12px" ${dis()}>추가하고 회원번호 받기</button>
       <div class="hint">자녀는 보호자 비밀번호로 같이 관리해요. 회원번호는 따로 나와요.</div></form>`;
   }
@@ -464,7 +485,7 @@
   }
 
   root.addEventListener("click", event => {
-    const target = event.target.closest("[data-go],[data-act],[data-cancel]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -473,6 +494,7 @@
     }
     if (target.dataset.act === "logout") return logout();
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
+    if (target.dataset.team) return changeTeam(Number(target.dataset.team));
   });
 
   root.addEventListener("submit", event => {
