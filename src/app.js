@@ -3309,14 +3309,85 @@ function setBroadcastStage(roundIndex, stageIndex) {
           <div class="op-quick-step-v314 ${nameDone ? "is-done" : ""}"><label for="quickNameV314"><b>① 대회명</b>${nameDone ? " ✓" : ""}</label>
             <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" />${!isVenueUser() && !String(state.tournament?.venue || currentVenueName() || "").trim() ? `
             <input id="quickVenueV323" class="mini-input" placeholder="경기장 (필수)" list="knownVenuesV310" value="" oninput="setTournamentField('venue', this.value)" onchange="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />` : ""}</div>
-          <div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickPlayersV314"><b>② 참가자</b> <span id="quickCountV314">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
-            <textarea id="quickPlayersV314" class="mini-input" rows="4" placeholder="한 줄에 한 명씩 입력 (이름/팀)&#10;예) 홍길동/GEEKS&#10;김철수" oninput="previewQuickPlayersV314(this.value)">${escapeHtml(text)}</textarea>
-            <div id="quickReportV315">${renderQuickReportV315(text)}</div>
-            <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="applyQuickPlayersV314()">참가자 적용</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : ""}<button type="button" class="ghost" onclick="openDbPage()">선수 명단에서 고르기</button></div></div>
+          ${renderQuickPlayersStepV325(participantCount, playersDone, text)}
           <div class="op-quick-step-v314 is-done"><label><b>③ 방식</b></label>${renderMatchModeButtonsV323()}${renderGgpSeeds()}</div>
           ${button}
         </div>
       </div>`;
+    }
+
+    /* v325: phone-friendly player entry. One name box + 추가 button (Enter works too), each player is a row
+       with ×, and every change is applied at once (no separate 적용 step). Team is optional ("이름/팀" still works),
+       and pasting a multi-line KakaoTalk list into the box adds everyone at once. */
+    function renderQuickPlayersStepV325(participantCount, playersDone, text) {
+      const { entries } = parseQuickListV315(text);
+      const report = entries.length ? quickRosterReportV315(entries) : { similar: [] };
+      const similar = report.similar.map(item => {
+        const to = item.team ? `${item.suggest}/${item.team}` : item.suggest;
+        return `<div class="quick-similar-v315">⚠ <b>${escapeHtml(item.entry.line)}</b> → 선수 명단의 <b>${escapeHtml(to)}</b>와 같은 사람인가요? <button type="button" class="ghost" onclick="fixQuickNameV315(${escapeAttr(JSON.stringify(item.entry.line))}, ${escapeAttr(JSON.stringify(to))})">명단 이름으로 바꾸기</button></div>`;
+      }).join("");
+      const rows = entries.map((entry, index) => `<div class="qp-row-v325"><span class="qp-name-v325"><i>${index + 1}</i><span class="qp-txt-v325"><b>${escapeHtml(entry.name)}</b>${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span></span><button type="button" class="qp-x-v325" aria-label="${escapeAttr(`${entry.name} 빼기`)}" onclick="removeQuickPlayerV325(${index})">×</button></div>`).join("");
+      return `<div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickAddV325"><b>② 참가자</b> <span id="quickCountV314" class="qp-count-v325">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
+            <div class="qp-add-v325"><input id="quickAddV325" class="mini-input" placeholder="이름 쓰고 추가" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">추가</button></div>
+            <div class="hint qp-hint-v325">이름만 쓰면 돼요. 팀명은 안 써도 돼요.<br>카톡 명단을 붙여넣으면 한 번에 들어가요.</div>
+            ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${similar}
+            <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="openDbPage()">명단에서 고르기</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : (entries.length ? `<button type="button" class="ghost qp-clear-v325" onclick="clearQuickPlayersV325()">전체 지우기</button>` : "")}</div></div>`;
+    }
+
+    function setQuickPlayersV325(lines, { keepUndo = false } = {}) {
+      if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 시작된 뒤에는 선수 명단 화면에서 바꾸세요.");
+      const next = lines.join("\n");
+      if (next === String(state.inputText || "")) return false;
+      if (keepUndo) quickUndoV315 = String(state.inputText || "");
+      else quickUndoV315 = null;
+      state.inputText = next;
+      saveLiveState();
+      renderOperator();
+      return true;
+    }
+
+    function addQuickPlayersFromTextV325(raw) {
+      const current = parseQuickListV315(state.inputText).entries;
+      const seen = new Set(current.map(entry => `${compactNameV315(entry.name)}|${compactNameV315(entry.team)}`));
+      const added = [];
+      let dupes = 0;
+      parseQuickListV315(raw).entries.forEach(entry => {
+        const key = `${compactNameV315(entry.name)}|${compactNameV315(entry.team)}`;
+        if (seen.has(key)) { dupes += 1; return; }
+        seen.add(key);
+        added.push(entry);
+      });
+      if (added.length) setQuickPlayersV325(current.concat(added).map(entry => entry.line), { keepUndo: added.length > 1 });
+      requestAnimationFrame(() => document.getElementById("quickAddV325")?.focus({ preventScroll: true }));
+      if (dupes) showError(added.length ? `이미 있는 ${dupes}명은 빼고 넣었어요.` : "이미 들어 있는 선수예요.");
+    }
+
+    function addQuickPlayerV325() {
+      const input = document.getElementById("quickAddV325");
+      const raw = String(input?.value || "");
+      if (!raw.trim()) return input?.focus();
+      if (input) input.value = "";
+      addQuickPlayersFromTextV325(raw);
+    }
+
+    function pasteQuickPlayersV325(event) {
+      const raw = event?.clipboardData?.getData("text") || "";
+      if (!/\r?\n/.test(raw.trim())) return;
+      event.preventDefault();
+      addQuickPlayersFromTextV325(raw);
+    }
+
+    function removeQuickPlayerV325(index) {
+      const entries = parseQuickListV315(state.inputText).entries;
+      if (index < 0 || index >= entries.length) return;
+      entries.splice(index, 1);
+      setQuickPlayersV325(entries.map(entry => entry.line));
+    }
+
+    function clearQuickPlayersV325() {
+      if (!parseQuickListV315(state.inputText).entries.length) return;
+      if (!confirm("참가자를 모두 지울까요?")) return;
+      setQuickPlayersV325([], { keepUndo: true });
     }
 
     function compactNameV315(text) {
@@ -3441,13 +3512,17 @@ function setBroadcastStage(roundIndex, stageIndex) {
 
     function fixQuickNameV315(fromLine, toLine) {
       const area = document.getElementById("quickPlayersV314");
-      if (!area) return;
-      const lines = String(area.value || "").split(/\r?\n/);
-      area.value = lines.map(line => {
-        const entry = parseQuickLineV315(line);
-        return entry && entry.line === fromLine ? toLine : line;
-      }).join("\n");
-      previewQuickPlayersV314(area.value);
+      if (area) {
+        const lines = String(area.value || "").split(/\r?\n/);
+        area.value = lines.map(line => {
+          const entry = parseQuickLineV315(line);
+          return entry && entry.line === fromLine ? toLine : line;
+        }).join("\n");
+        previewQuickPlayersV314(area.value);
+        return;
+      }
+      const entries = parseQuickListV315(state.inputText).entries;
+      setQuickPlayersV325(entries.map(entry => entry.line === fromLine ? toLine : entry.line), { keepUndo: true });
     }
 
     let quickUndoV315 = null;
@@ -7002,6 +7077,20 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .op-quick-step-v314.is-done{background:#f0fdf4;border-color:#bbf7d0}
 #app .op-quick-step-v314 label{font-size:14px;color:#111827}
 #app .op-quick-step-v314 textarea.mini-input{height:auto!important;min-height:110px!important;resize:vertical;font-size:14px!important;line-height:1.5!important;padding:8px 10px!important;white-space:pre-wrap!important}
+#app .qp-add-v325{display:flex;gap:8px;align-items:stretch}
+#app .qp-add-v325 input.mini-input{flex:1;min-width:0;height:42px!important;font-size:17px!important;border:2px solid #be185d!important;border-radius:12px!important;padding:0 12px!important}
+#app .qp-add-v325 button.qp-go-v325{flex:0 0 72px;height:42px!important;min-height:42px!important;margin:0!important;padding:0!important;border-radius:12px!important;font-size:17px!important;font-weight:800!important}
+#app .qp-hint-v325{font-size:12px!important;line-height:1.5!important;color:#6b7280!important;margin:0 2px!important}
+#app .qp-count-v325{color:#be185d;font-weight:800}
+#app .qp-list-v325{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#app .qp-row-v325{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:42px;padding:0 4px 0 10px;background:#fff;border:1px solid #e5e7eb;border-radius:10px}
+#app .qp-name-v325{display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:15px}
+#app .qp-txt-v325{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+#app .qp-name-v325 i{font-style:normal;font-size:12px;color:#9ca3af}
+#app .qp-name-v325 b{overflow:hidden;text-overflow:ellipsis}
+#app .qp-name-v325 small{font-size:11px;color:#9ca3af;overflow:hidden;text-overflow:ellipsis}
+#app button.qp-x-v325{flex:0 0 32px;width:32px!important;height:32px!important;min-height:32px!important;margin:0!important;padding:0!important;border-radius:8px!important;background:#f3f4f6!important;color:#6b7280!important;border:0!important;font-size:18px!important;line-height:1!important}
+#app button.qp-clear-v325{color:#b91c1c!important}
 #app .op-quick-actions-v314{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
 #app .op-quick-actions-v314 button{min-height:40px!important;height:auto!important;font-size:13px!important;padding:6px!important}
 #app .op-step-v313.is-current{background:#be185d;color:#fff;border-color:#be185d;font-weight:700}

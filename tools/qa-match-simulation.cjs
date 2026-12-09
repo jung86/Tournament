@@ -738,6 +738,20 @@ async function runViewport(browser, viewport) {
         assert(state.inputText === before, "quick paste undo did not restore the previous list");
         if (!existingArea) area.remove();
         algorithmChecks.quickPasteV315 = { parsed: parsed.entries.length, kept: players.length };
+        // v325: one-box entry adds names at once, skips repeats, and × removes a single player.
+        {
+          const savedText = state.inputText;
+          const originalShowError = window.showError; window.showError = () => {};
+          try {
+            state.inputText = "";
+            addQuickPlayersFromTextV325("홍길동");
+            addQuickPlayersFromTextV325("1. 김철수\n2. 이영희(GEEKS)\n홍길동");
+            assert(state.inputText === "홍길동\n김철수\n이영희/GEEKS", `v325 quick add: ${JSON.stringify(state.inputText)}`);
+            removeQuickPlayerV325(1);
+            assert(state.inputText === "홍길동\n이영희/GEEKS", `v325 quick remove: ${JSON.stringify(state.inputText)}`);
+          } finally { window.showError = originalShowError; state.inputText = savedText; quickUndoV315 = null; renderOperator(); }
+          algorithmChecks.quickEntryV325 = true;
+        }
       }
 
       // v312: lane sensor timing. Passes identify cars by lane order; course-outs and finish order apply as results.
