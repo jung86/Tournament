@@ -143,6 +143,10 @@ const firebaseStub = `
     else node[parts[0]] = clone(value);
   }
   function mergeAt(path, value) {
+    if (value && typeof value === "object" && Object.keys(value).some(key => key.includes("/"))) {
+      Object.entries(value).forEach(([key, child]) => setAt([path, key].filter(Boolean).join("/"), child));
+      return;
+    }
     const current = getAt(path);
     if (current && typeof current === "object" && value && typeof value === "object") setAt(path, { ...current, ...clone(value) });
     else setAt(path, value);
@@ -273,13 +277,15 @@ async function inspectAdminRoute(page, meta, hash, expectedSurface, failures) {
       .slice(0, 6)
       .map(row => Math.round(row.getBoundingClientRect().height));
     const permissionRows = [...document.querySelectorAll(".admin-account-row-v186 .permission-flags-v204")].map(flags => {
-      const buttonRects = [...flags.querySelectorAll(".permission-toggle-v204")].map(button => button.getBoundingClientRect());
+      const buttonRects = [...flags.querySelectorAll(".permission-toggle-v204:not(.permission-delete-v327)")].map(button => button.getBoundingClientRect());
+      const deleteButtons = flags.querySelectorAll(".permission-delete-v327").length;
       const columns = getComputedStyle(flags).gridTemplateColumns.split(" ").filter(Boolean).length;
       const widths = buttonRects.map(rect => Math.round(rect.width));
       const heights = buttonRects.map(rect => Math.round(rect.height));
       return {
         columns,
         buttons: buttonRects.length,
+        deleteButtons,
         topCount: new Set(buttonRects.map(rect => Math.round(rect.top))).size,
         widthSpread: widths.length ? Math.max(...widths) - Math.min(...widths) : 0,
         heightSpread: heights.length ? Math.max(...heights) - Math.min(...heights) : 0
@@ -338,6 +344,7 @@ async function inspectAdminRoute(page, meta, hash, expectedSurface, failures) {
   if (expectedSurface === "admin-accounts" && (info.permissionBadges || info.permissionDetails)) failures.push(`${hash}: redundant account permission copy remains ${JSON.stringify({ permissionBadges: info.permissionBadges, permissionDetails: info.permissionDetails })}`);
   if (expectedSurface === "admin-accounts" && info.accountActionCells) failures.push(`${hash}: account management column remains ${info.accountActionCells}`);
   if (expectedSurface === "admin-accounts" && info.permissionRows.length !== info.accountRows) failures.push(`${hash}: permission toggle rows mismatch ${info.permissionRows.length}/${info.accountRows}`);
+  if (expectedSurface === "admin-accounts" && info.permissionRows.some(row => row.deleteButtons !== 1)) failures.push(`${hash}: each account row needs one delete chip ${JSON.stringify(info.permissionRows)}`);
   if (expectedSurface === "admin-accounts" && info.permissionRows.some(row => row.buttons !== 4)) failures.push(`${hash}: permission toggles should replace account action buttons ${JSON.stringify(info.permissionRows)}`);
   if (expectedSurface === "admin-accounts" && info.permissionRows.some(row => row.widthSpread > 2 || row.heightSpread > 1)) failures.push(`${hash}: permission toggle sizes diverged ${JSON.stringify(info.permissionRows)}`);
   if (expectedSurface === "admin-accounts" && info.accountHeaders.join("|") !== "계정|상태|권한") failures.push(`${hash}: account header order changed ${JSON.stringify(info.accountHeaders)}`);
@@ -348,7 +355,7 @@ async function inspectAdminRoute(page, meta, hash, expectedSurface, failures) {
   if (expectedSurface === "admin-matches" && (info.recordSubtexts || info.recordSourceBadges)) failures.push(`${hash}: redundant record source copy remains ${JSON.stringify({ recordSubtexts: info.recordSubtexts, recordSourceBadges: info.recordSourceBadges })}`);
   if (info.innerWidth <= 760 && info.tableDisplay !== "table") failures.push(`${hash}: admin mobile list should stay as compact table, got ${info.tableDisplay}`);
   if (expectedSurface === "admin-matches" && info.innerWidth <= 760 && !info.tableWrapScrollable) failures.push(`${hash}: admin match table wrapper is not horizontally scrollable`);
-  if (info.innerWidth <= 760 && info.maxRowHeight > (expectedSurface === "admin-accounts" ? 76 : 52)) failures.push(`${hash}: admin mobile row too tall ${info.maxRowHeight}px`);
+  if (info.innerWidth <= 760 && info.maxRowHeight > (expectedSurface === "admin-accounts" ? 100 : 52)) failures.push(`${hash}: admin mobile row too tall ${info.maxRowHeight}px`);
   if (info.actionButtons < 1) failures.push(`${hash}: missing admin action buttons`);
   return info;
 }
@@ -472,6 +479,30 @@ async function inspectDelegatedXssActions(page, failures) {
   return { record: { ...recordSetup, ...recordResult }, removeFailureResult, live: liveResult };
 }
 
+async function inspectAccountDeleteV327(page, failures) {
+  const chipState = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll(".admin-account-row-v186")];
+    return rows.map(row => {
+      const chip = row.querySelector(".permission-delete-v327");
+      return { email: row.querySelector(".admin-account-main-v205 strong")?.textContent || "", disabled: Boolean(chip?.disabled) };
+    });
+  });
+  const ownerChip = chipState.find(item => item.email === "j66348572@gmail.com");
+  const pendingChip = chipState.find(item => item.email === "pending@example.com");
+  if (!ownerChip || !ownerChip.disabled) failures.push(`self/owner delete chip must be disabled ${JSON.stringify(chipState)}`);
+  if (!pendingChip || pendingChip.disabled) failures.push(`pending delete chip must be enabled ${JSON.stringify(chipState)}`);
+  const blocked = await page.evaluate(() => ({
+    self: accountDeleteBlockReasonV327({ email: "x@example.com", role: "admin", approved: true }, currentAuthUser.uid, 3),
+    lastAdmin: accountDeleteBlockReasonV327({ email: "x@example.com", role: "admin", approved: true }, "other-admin", 1),
+    secondAdmin: accountDeleteBlockReasonV327({ email: "x@example.com", role: "admin", approved: true }, "other-admin", 2)
+  }));
+  if (!blocked.self || !blocked.lastAdmin || blocked.secondAdmin) failures.push(`delete guards wrong ${JSON.stringify(blocked)}`);
+  await page.evaluate(() => deleteUserAccountV327("qa-pending"));
+  await page.waitForFunction(() => document.querySelectorAll(".admin-account-row-v186").length > 0 && !document.body.innerText.includes("pending@example.com"), null, { timeout: 5000 }).catch(() => failures.push("deleted account still listed"));
+  const rowsAfter = await page.evaluate(() => document.querySelectorAll(".admin-account-row-v186").length);
+  return { chipState, blocked, rowsAfter };
+}
+
 async function runViewport(browser, meta, viewport) {
   const failures = [];
   const logs = [];
@@ -481,6 +512,7 @@ async function runViewport(browser, meta, viewport) {
   page.on("pageerror", error => failures.push(`pageerror: ${error.message}`));
   page.on("dialog", dialog => dialog.accept());
   logs.push({ step: "admin-accounts", info: await inspectAdminRoute(page, meta, "#view=admin", "admin-accounts", failures) });
+  logs.push({ step: "account-delete", info: await inspectAccountDeleteV327(page, failures) });
   logs.push({ step: "admin-matches", info: await inspectAdminRoute(page, meta, "#view=admin-matches", "admin-matches", failures) });
   logs.push({ step: "delegated-xss-actions", info: await inspectDelegatedXssActions(page, failures) });
   await page.evaluate(() => renderDbPage());

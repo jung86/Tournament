@@ -18298,7 +18298,7 @@ html body.surface-admin-accounts:not(.tv-mode) .admin-permission-stack-v204 {
 
 html body.surface-admin-accounts:not(.tv-mode) .permission-flags-v204 {
   display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
   align-items: stretch !important;
   justify-items: stretch !important;
   gap: 5px !important;
@@ -18364,6 +18364,12 @@ html body.surface-admin-accounts:not(.tv-mode) .permission-toggle-v204.admin.on 
 html body.surface-admin-accounts:not(.tv-mode) .permission-toggle-v204.danger.on {
   border-color: rgba(239, 68, 68, .28) !important;
   background: #fff1f2 !important;
+  color: #be123c !important;
+}
+
+html body.surface-admin-accounts:not(.tv-mode) .permission-delete-v327:not(:disabled) {
+  border-color: rgba(239, 68, 68, .32) !important;
+  background: #ffffff !important;
   color: #be123c !important;
 }
 
@@ -19552,6 +19558,10 @@ html body.surface-admin-matches:not(.tv-mode) .admin-number-cell-v177 {
     font-size: 9.5px !important;
     line-height: 1 !important;
     white-space: nowrap !important;
+  }
+
+  html body.surface-admin-accounts.ui-mode-mobile.ui-page-admin:not(.tv-mode) .permission-delete-v327 {
+    grid-column: 1 / -1 !important;
   }
 
   html body.surface-admin-accounts.ui-mode-mobile.ui-page-admin:not(.tv-mode) .permission-toggle-v204,

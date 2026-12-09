@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 326,
-    label: "BUILD v326 HOME MENU",
-    title: "MINI4WD TOURNAMENT MAKER - v326 HOME MENU",
+    version: 327,
+    label: "BUILD v327 ACCOUNT DELETE",
+    title: "MINI4WD TOURNAMENT MAKER - v327 ACCOUNT DELETE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 326,
-      app: 326,
-      css: 326,
+      build: 327,
+      app: 327,
+      css: 327,
       operatorMobileCss: 324,
       og: 51
     }),

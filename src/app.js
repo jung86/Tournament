@@ -7851,15 +7851,17 @@ function parseBooleanCell(value, defaultValue = false) {
       return `<button type="button" class="permission-flag permission-toggle-v204 ${stateClass} ${escapeAttr(tone)}" ${disabled ? "disabled" : ""} title="${escapeAttr(title)}" onclick="${action}">${escapeHtml(label)} ${enabled ? "ON" : "OFF"}</button>`;
     }
 
-    function renderPermissionCell(profile = {}, uid = "") {
+    function renderPermissionCell(profile = {}, uid = "", adminCount = 0) {
       const flags = profilePermissionFlags(profile);
       const uidAttr = escapeAttr(uid);
       const isSelf = uid === currentAuthUser?.uid;
+      const deleteBlock = accountDeleteBlockReasonV327(profile, uid, adminCount);
       const toggles = [
         renderPermissionToggleV204({ uid, label: "운영", enabled: flags.operate, action: flags.operate ? `revokeOperatePermission('${uidAttr}')` : `grantVenuePermission('${uidAttr}')` }),
         renderPermissionToggleV204({ uid, label: "대시보드", enabled: flags.dashboard, action: `setDashboardPermission('${uidAttr}', ${flags.dashboard ? "false" : "true"})` }),
         renderPermissionToggleV204({ uid, label: "관리자", enabled: flags.admin, tone: "admin", disabled: isSelf && flags.admin, action: flags.admin ? `demoteAdminToVenue('${uidAttr}')` : `grantAdminRole('${uidAttr}')` }),
-        renderPermissionToggleV204({ uid, label: "중지", enabled: flags.suspended, tone: "danger", action: flags.suspended ? `unsuspendUser('${uidAttr}')` : `suspendUser('${uidAttr}')` })
+        renderPermissionToggleV204({ uid, label: "중지", enabled: flags.suspended, tone: "danger", action: flags.suspended ? `unsuspendUser('${uidAttr}')` : `suspendUser('${uidAttr}')` }),
+        `<button type="button" class="permission-flag permission-toggle-v204 permission-delete-v327 danger off" ${deleteBlock ? "disabled" : ""} title="${escapeAttr(deleteBlock || "계정 삭제")}" onclick="deleteUserAccountV327('${uidAttr}')">삭제</button>`
       ];
       return `<div class="admin-permission-stack-v186 admin-permission-stack-v204"><div class="permission-flags permission-flags-v204">${toggles.join("")}</div></div>`;
     }
@@ -7928,7 +7930,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ]);
         const tableRows = rows.map(([uid, p]) => {
           const status = adminStatusToneV186(p);
-          return `<tr class="admin-account-row-v177 admin-account-row-v186 tone-${escapeAttr(status.tone)}"><td data-label="계정" class="admin-primary-cell-v177">${renderAdminAccountCellV205(p)}</td><td data-label="상태"><span class="admin-status-text-v177 admin-status-v186 tone-${escapeAttr(status.tone)}">${escapeHtml(status.label)}</span></td><td data-label="권한" class="admin-permission-cell-v204">${renderPermissionCell(p, uid)}</td></tr>`;
+          return `<tr class="admin-account-row-v177 admin-account-row-v186 tone-${escapeAttr(status.tone)}"><td data-label="계정" class="admin-primary-cell-v177">${renderAdminAccountCellV205(p)}</td><td data-label="상태"><span class="admin-status-text-v177 admin-status-v186 tone-${escapeAttr(status.tone)}">${escapeHtml(status.label)}</span></td><td data-label="권한" class="admin-permission-cell-v204">${renderPermissionCell(p, uid, adminCount)}</td></tr>`;
         }).join("") || `<tr class="admin-empty-row-v177"><td colspan="3">사용자가 없습니다.</td></tr>`;
         app.innerHTML = `<div class="db-page admin-light-page admin-list-page-v177 admin-command-page-v186 app-shell-v212 admin-shell-v212">${renderUnifiedPageHeaderV173({ className: "admin-titlebar-v177", kicker: "ADMIN", title: "계정 · 경기장 관리", description: "경기장 계정 승인과 화면 접근 권한을 관리합니다.", stats: [{ label: "계정", value: `${rows.length}개` }, { label: "경기장", value: `${venueCount}곳` }, { label: "승인 대기", value: `${pendingCount}개` }, { label: "중지", value: `${suspendedCount}개` }] })}${renderAdminUnifiedToolbarV145("users")}<main class="admin-workspace-v186 ui-workspace-v212 admin-workspace-v212">${overviewHtml}<section class="card ui-panel-v212 admin-list-card-v177 admin-list-card-v186"><div class="admin-list-head-v177 admin-list-head-v186"><div><h2>경기장 계정 리스트</h2><p class="meta">경기장명은 계정 위에 두고, 권한 칩은 맨 오른쪽에서 바로 변경합니다.</p></div><span class="pill">${rows.length}개 계정</span></div><div class="roster-table-wrap admin-table-wrap-v177"><table class="admin-table admin-table-v177 admin-table-v186 admin-account-table-v204"><thead><tr><th>계정</th><th>상태</th><th>권한</th></tr></thead><tbody>${tableRows}</tbody></table></div><p class="privacy-note admin-list-note-v177">현재 권한 칩을 누르면 해당 계정의 권한이 바로 반영됩니다.</p></section></main><div class="admin-build-mark">${escapeHtml(mini4wdBuildLabel())}</div></div>`;
       }).catch(error => alert(`사용자 목록 로드 실패: ${error.message || error}`));
@@ -8085,6 +8087,37 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!venue) return;
       await db.ref(`${USER_PROFILE_PATH}/${uid}`).update({ role: 'venue', approved: true, venueName: venue.venueName, venueId: venue.venueId, permissions: { operate: true, dashboard: true } });
       renderAdminPage();
+    }
+
+    /* v327: 계정 삭제. 본인·대표 관리자 이메일·마지막 관리자는 지울 수 없다.
+       userProfiles와 레거시 users 노드만 지우며, 로그인 계정 자체는 남아 다시 로그인하면 승인 대기로 돌아온다. */
+    function accountDeleteBlockReasonV327(profile = {}, uid = "", adminCount = 0) {
+      if (!uid) return "계정 정보가 없습니다.";
+      if (uid === currentAuthUser?.uid) return "현재 로그인한 본인 계정은 삭제할 수 없습니다.";
+      if (ADMIN_EMAILS.includes(String(profile.email || "").toLowerCase())) return "대표 관리자 계정은 삭제할 수 없습니다.";
+      if (profilePermissionFlags(profile).admin && adminCount <= 1) return "마지막 관리자는 삭제할 수 없습니다.";
+      return "";
+    }
+
+    async function deleteUserAccountV327(uid) {
+      if (!isAdminUser() || !uid) return;
+      const db = initFirebase();
+      if (!db) return;
+      try {
+        const profiles = (await db.ref(USER_PROFILE_PATH).get()).val() || {};
+        const profile = profiles[uid];
+        if (!profile) { alert('이미 삭제된 계정입니다.'); renderAdminPage(); return; }
+        const adminCount = Object.values(profiles).filter(p => profilePermissionFlags(p || {}).admin).length;
+        const blocked = accountDeleteBlockReasonV327(profile, uid, adminCount);
+        if (blocked) { alert(blocked); return; }
+        const who = [profile.venueName, profile.email].filter(Boolean).join(' · ') || uid;
+        const roleText = profilePermissionFlags(profile).admin ? '관리자 ' : '';
+        if (!confirm(`${roleText}계정을 삭제할까요?\n${who}\n\n삭제하면 모든 권한이 사라집니다. 이 사람이 다시 로그인하면 승인 대기로 돌아옵니다.`)) return;
+        await db.ref().update({ [`${USER_PROFILE_PATH}/${uid}`]: null, [`users/${uid}`]: null });
+        renderAdminPage();
+      } catch (error) {
+        alert(`계정 삭제 실패: ${error?.message || error}`);
+      }
     }
 
     async function suspendUser(uid) {
