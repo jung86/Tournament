@@ -49,16 +49,16 @@
   ];
 
   const meta = Object.freeze({
-    version: 323,
-    label: "BUILD v323 RACE OVERLAY DEFAULT",
-    title: "MINI4WD TOURNAMENT MAKER - v323 RACE OVERLAY DEFAULT",
+    version: 324,
+    label: "BUILD v324 SIMPLE OPERATOR SCREEN",
+    title: "MINI4WD TOURNAMENT MAKER - v324 SIMPLE OPERATOR SCREEN",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 323,
-      app: 323,
-      css: 299,
-      operatorMobileCss: 285,
+      build: 324,
+      app: 324,
+      css: 324,
+      operatorMobileCss: 324,
       og: 51
     }),
     surfaces: Object.freeze(surfaces),

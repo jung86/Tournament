@@ -21797,7 +21797,6 @@ html body.surface-operator:not(.tv-mode) .operator-titlebar-v226 {
 }
 
 html body.surface-operator:not(.tv-mode) .operator-overview-v226,
-html body.surface-operator:not(.tv-mode) .operator-round-rail-v226,
 html body.surface-operator:not(.tv-mode) .operator-control-console-v226,
 html body.surface-operator:not(.tv-mode) .operator-current-task-v226,
 html body.surface-operator:not(.tv-mode) .operator-page.ui-panel-v224 {
@@ -21865,55 +21864,6 @@ html body.surface-operator:not(.tv-mode) .operator-overview-stat-v226 strong {
   color: var(--v218-text) !important;
   font-size: 21px !important;
   line-height: 1 !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-rail-v226 {
-  display: grid !important;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-  gap: 8px !important;
-  min-width: 0 !important;
-  padding: 8px !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 {
-  display: grid !important;
-  place-items: center !important;
-  gap: 3px !important;
-  min-width: 0 !important;
-  min-height: 48px !important;
-  padding: 8px !important;
-  border: 1px solid var(--v218-line) !important;
-  border-radius: var(--v218-radius-card) !important;
-  background: var(--v218-surface) !important;
-  color: var(--v218-text) !important;
-  box-shadow: none !important;
-  text-align: center !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226.is-active {
-  color: #ffffff !important;
-  border-color: var(--v218-accent) !important;
-  background: var(--v218-accent) !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 span {
-  overflow: hidden !important;
-  font-size: 13px !important;
-  font-weight: 900 !important;
-  line-height: 1.1 !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 small {
-  overflow: hidden !important;
-  color: currentColor !important;
-  font-size: 10px !important;
-  font-weight: 800 !important;
-  line-height: 1.1 !important;
-  opacity: .78 !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
 }
 
 html body.surface-operator:not(.tv-mode) .operator-control-console-v226 {
@@ -22038,20 +21988,6 @@ html body.surface-operator:not(.tv-mode) .operator-current-task-v226 > .round-he
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-overview-stat-v226 strong {
     font-size: 19px !important;
-  }
-
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-round-rail-v226 {
-    gap: 6px !important;
-    padding: 7px !important;
-  }
-
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-round-tab-v226 {
-    min-height: 48px !important;
-    padding: 7px 5px !important;
-  }
-
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-round-tab-v226 span {
-    font-size: 12px !important;
   }
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-control-console-v226 {
@@ -22486,7 +22422,6 @@ html body.surface-operator:not(.tv-mode) .operator-static-panel-v236 > .ui-panel
 }
 
 html body.surface-operator:not(.tv-mode) .operator-overview-v226,
-html body.surface-operator:not(.tv-mode) .operator-round-rail-v226,
 html body.surface-operator:not(.tv-mode) .operator-control-console-v226,
 html body.surface-operator:not(.tv-mode) .operator-current-task-v226,
 html body.surface-operator:not(.tv-mode) .operator-current-task-v227,
@@ -22501,7 +22436,6 @@ html body.surface-operator:not(.tv-mode) .operator-final-area-v227 > .final-box 
 
 html body.surface-operator:not(.tv-mode) .operator-overview-current-v226,
 html body.surface-operator:not(.tv-mode) .operator-overview-stat-v226,
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226,
 html body.surface-operator:not(.tv-mode) .operator-current-ready-head-v227,
 html body.surface-operator:not(.tv-mode) .operator-current-empty-v227,
 html body.surface-operator:not(.tv-mode) .operator-stage-v227 .operator-stage-head-v227,
@@ -22981,38 +22915,6 @@ html body.surface-operator:not(.tv-mode) .operator-overview-stat-v226 strong {
   font-size: 20px !important;
 }
 
-html body.surface-operator:not(.tv-mode) .operator-round-rail-v226 {
-  gap: 6px !important;
-  padding: 6px !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 7px !important;
-  min-height: 40px !important;
-  padding: 0 8px !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 span,
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 small {
-  min-width: 0 !important;
-  margin: 0 !important;
-  line-height: 1 !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 small {
-  display: none !important;
-}
-
-html body.surface-operator:not(.tv-mode) .operator-round-tab-v226 span {
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  white-space: nowrap !important;
-}
-
 html body.surface-operator:not(.tv-mode) .operator-final-shortcut-v245 > button {
   height: 42px !important;
   min-height: 42px !important;
@@ -23107,21 +23009,6 @@ html body.surface-operator.ui-page-operator:not(.tv-mode) #operatorOpsAreaV183 .
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-overview-stat-v226 {
     min-height: 42px !important;
     padding: 6px !important;
-  }
-
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-round-rail-v226 {
-    gap: 5px !important;
-    padding: 5px !important;
-  }
-
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-round-tab-v226 {
-    min-height: 38px !important;
-    padding: 0 5px !important;
-    gap: 0 !important;
-  }
-
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-round-tab-v226 small {
-    display: none !important;
   }
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-final-shortcut-v245 > button {
@@ -23235,7 +23122,6 @@ html body.surface-operator:not(.tv-mode) .operator-side-v224 {
 
 html body.surface-operator:not(.tv-mode) .operator-task-stack-v227 > :where(
   .operator-overview-v226,
-  .operator-round-rail-v226,
   .operator-final-shortcut-v245,
   .operator-current-task-v227,
   .operator-final-area-v227
@@ -23249,8 +23135,6 @@ html body.surface-operator:not(.tv-mode) .operator-side-v227 > :where(
   margin-inline: 0 !important;
 }
 
-html body.surface-operator:not(.tv-mode) :where(
-  .operator-round-rail-v226,
   .operator-controller-grid-v226,
   .operator-static-panel-v236 .btnrow,
   .operator-static-panel-v236 .operator-download-button-row-v243,

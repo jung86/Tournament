@@ -681,7 +681,6 @@ async function assertNoUiBreakage(page, label, failures) {
       };
       const buttonGroupSelectors = [
         ".operator-mobile-dock-v233",
-        ".operator-round-rail-v226",
         ".operator-controller-grid-v226",
         ".operator-static-panel-v236 .btnrow",
         ".operator-static-panel-v236 .operator-download-button-row-v243",
@@ -731,7 +730,6 @@ async function assertNoUiBreakage(page, label, failures) {
         ".operator-commandbar-v224",
         ".operator-overview-v226",
         ".operator-workspace-v227",
-        ".operator-round-rail-v226",
         ".operator-current-task-v227",
         "#operatorSetupAreaV214",
         "#operatorOpsAreaV183",
@@ -771,7 +769,7 @@ async function assertNoUiBreakage(page, label, failures) {
         topRouteColumns: columnCount(".operator-mobile-top-route-v233"),
         dockColumns: columnCount(".operator-mobile-dock-v233"),
         overviewColumns: columnCount(".operator-overview-v226"),
-        roundColumns: columnCount(".operator-round-rail-v226"),
+        section: document.querySelector(".operator-shell-v211")?.getAttribute("data-op-section-v323") || "",
         frames,
         frameEdgeDelta: frames.length ? Math.max(
           Math.max(...frameLefts) - Math.min(...frameLefts),
@@ -822,7 +820,7 @@ async function assertNoUiBreakage(page, label, failures) {
             childTopCount: new Set(childTops).size
           };
         });
-      const roundTabHeights = [...document.querySelectorAll(".operator-round-tab-v226")]
+      const roundTabHeights = [...document.querySelectorAll(".op-step-pick-v323")]
         .filter(visible)
         .map(tab => Math.round(tab.getBoundingClientRect().height));
       const taskStack = document.querySelector(".operator-task-stack-v227");
@@ -836,7 +834,8 @@ async function assertNoUiBreakage(page, label, failures) {
         headerHeight: header ? Math.round(header.getBoundingClientRect().height) : 0
       };
     })();
-    const operatorRoundRail = document.querySelector(".operator-round-rail-v226");
+    // v323: the round tab row is gone; the final shortcut now heads the task stack, right above the current round card.
+    const operatorFinalShortcutAnchorV323 = document.querySelector(".operator-current-task-v227");
     const operatorFinalShortcut = document.querySelector(".operator-final-shortcut-v245");
     const operatorPendingFinalBoxes = [...document.querySelectorAll(".operator-final-area-v227 > .final-box")].filter(visible);
     const operatorMergedOverviewV246 = {
@@ -850,7 +849,7 @@ async function assertNoUiBreakage(page, label, failures) {
       text: String(operatorOverview?.innerText || operatorOverview?.textContent || "").trim().slice(0, 220)
     };
     const operatorFinalShortcutV245 = (() => {
-      const railRect = operatorRoundRail?.getBoundingClientRect();
+      const anchorRect = operatorFinalShortcutAnchorV323?.getBoundingClientRect();
       const shortcutRect = operatorFinalShortcut?.getBoundingClientRect();
       const text = String(operatorFinalShortcut?.innerText || operatorFinalShortcut?.textContent || "").trim();
       let finalRaceStarted = false;
@@ -874,16 +873,14 @@ async function assertNoUiBreakage(page, label, failures) {
         isRevival,
         finalDecisionReady,
         pendingFinalBoxCount: operatorPendingFinalBoxes.length,
-        topGap: railRect && shortcutRect ? Math.round(shortcutRect.top - railRect.bottom) : 999,
-        leftDelta: railRect && shortcutRect ? Math.round(Math.abs(shortcutRect.left - railRect.left)) : 999,
-        rightDelta: railRect && shortcutRect ? Math.round(Math.abs(shortcutRect.right - railRect.right)) : 999
+        topGap: anchorRect && shortcutRect ? Math.round(anchorRect.top - shortcutRect.bottom) : 999,
+        leftDelta: anchorRect && shortcutRect ? Math.round(Math.abs(shortcutRect.left - anchorRect.left)) : 999,
+        rightDelta: anchorRect && shortcutRect ? Math.round(Math.abs(shortcutRect.right - anchorRect.right)) : 999
       };
     })();
     const operatorBorderSample = [
       [".operator-overview-v226", "overview"],
       [".operator-commandbar-v224", "commandbar"],
-      [".operator-round-rail-v226", "round-rail"],
-      [".operator-round-tab-v226", "round-tab"],
       [".operator-current-task-v227", "current-task"],
       [".operator-side-panel-v227", "side-panel"],
       [".operator-mobile-dock-v233", "mobile-dock"]
@@ -914,7 +911,9 @@ async function assertNoUiBreakage(page, label, failures) {
     const operatorSideUnified = {
       sections: document.querySelectorAll(".operator-unified-section-v230").length,
       subheads: document.querySelectorAll(".operator-subhead-v230").length,
-      toolPrimaryRows: document.querySelectorAll(".operator-tool-primary-row-v230").length
+      toolPrimaryRows: document.querySelectorAll(".operator-tool-primary-row-v230").length,
+      // v323: while preparing, 방식 lives in the quick start, so the setup panel has one section less.
+      expectedSections: String(state?.tournament?.status || "draft") === "draft" ? 3 : 4
     };
     const operatorPointStageTrimV247 = [...document.querySelectorAll(".point-stage-trim-v247")]
       .filter(visible)
@@ -937,6 +936,8 @@ async function assertNoUiBreakage(page, label, failures) {
     const operatorSideAlignmentV243 = ["operatorSetupAreaV214", "operatorOpsAreaV183"].map(id => {
       const panel = document.getElementById(id);
       if (!panel) return { id, missing: true, headerEdgeDelta: 999, headerHeight: 0, badRows: [] };
+      // v323: phones show one dock section at a time; a panel of another section is hidden on purpose.
+      if (window.innerWidth <= 760 && !panel.getClientRects().length) return null;
       const panelRect = panel.getBoundingClientRect();
       const header = panel.querySelector(":scope > .ui-panel-head-v224");
       const headerRect = header ? header.getBoundingClientRect() : null;
@@ -1021,7 +1022,8 @@ async function assertNoUiBreakage(page, label, failures) {
         && !operatorToolsTextV242.includes("\uB77C\uC774\uBE0C \uC1A1\uCD9C")
         && !operatorToolsTextV242.includes("\uC1A1\uCD9C \uC5C6\uC74C")
         && !operatorToolsTextV242.includes("\uC1A1\uCD9C \uC911"),
-      operatorControllerPrimaryText: String(operatorControllerPrimary?.innerText || operatorControllerPrimary?.textContent || "").trim(),
+      // v323: the big "지금 할 일" button is the single desktop primary while the tournament is open.
+      operatorControllerPrimaryText: String(operatorControllerPrimary?.innerText || operatorControllerPrimary?.textContent || document.querySelector(".op-next-v314")?.innerText || "").trim(),
       operatorDockPrimaryText: String(operatorDockPrimary?.innerText || operatorDockPrimary?.textContent || "").trim(),
       operatorMobileTopRouteLabels,
       operatorMobileDockLabels,
@@ -1097,9 +1099,9 @@ async function assertNoUiBreakage(page, label, failures) {
   if (info.surface === "operator") {
     const shortcut = info.operatorFinalShortcutV245;
     if (shortcut.finalDecisionReady) {
-      if (shortcut.count !== 1) failures.push(`${label}: ready final shortcut missing under round tabs ${JSON.stringify(shortcut)}`);
+      if (shortcut.count !== 1) failures.push(`${label}: ready final shortcut missing above the current round ${JSON.stringify(shortcut)}`);
       if (!/최종 결승 진행|9강 준결 생성|결승 미성립|9강 미성립/.test(shortcut.text)) failures.push(`${label}: final shortcut text mismatch ${JSON.stringify(shortcut)}`);
-      if (shortcut.topGap < 0 || shortcut.topGap > 16 || shortcut.leftDelta > 1 || shortcut.rightDelta > 1) failures.push(`${label}: final shortcut not aligned below round tabs ${JSON.stringify(shortcut)}`);
+      if (shortcut.topGap < 0 || shortcut.topGap > 16 || shortcut.leftDelta > 1 || shortcut.rightDelta > 1) failures.push(`${label}: final shortcut not aligned above the current round ${JSON.stringify(shortcut)}`);
     } else if (shortcut.count !== 0) {
       failures.push(`${label}: final shortcut visible before final decision ${JSON.stringify(shortcut)}`);
     }
@@ -1116,11 +1118,11 @@ async function assertNoUiBreakage(page, label, failures) {
   if (info.surface === "operator" && info.currentStage && !info.operatorLowerPanels.stageBoard) failures.push(`${label}: operator v227 stage board missing`);
   if (info.surface === "operator" && !info.operatorQueuePanelGoneV248) failures.push(`${label}: operator v248 queue panel still visible ${info.operatorLowerPanels.queuePanel}`);
   if (info.surface === "operator" && info.operatorLowerPanels.sidePanel !== 2) failures.push(`${label}: operator v227 side panel count ${info.operatorLowerPanels.sidePanel} !== 2`);
-  if (info.surface === "operator" && info.operatorSideUnified.sections < 4) failures.push(`${label}: operator v230 unified sections missing ${JSON.stringify(info.operatorSideUnified)}`);
-  if (info.surface === "operator" && info.operatorSideUnified.subheads < 4) failures.push(`${label}: operator v230 subheads missing ${JSON.stringify(info.operatorSideUnified)}`);
+  if (info.surface === "operator" && info.operatorSideUnified.sections < info.operatorSideUnified.expectedSections) failures.push(`${label}: operator v230 unified sections missing ${JSON.stringify(info.operatorSideUnified)}`);
+  if (info.surface === "operator" && info.operatorSideUnified.subheads < info.operatorSideUnified.expectedSections) failures.push(`${label}: operator v230 subheads missing ${JSON.stringify(info.operatorSideUnified)}`);
   if (info.surface === "operator" && info.operatorSideUnified.toolPrimaryRows !== 1) failures.push(`${label}: operator v230 tool primary row count ${info.operatorSideUnified.toolPrimaryRows} !== 1`);
   if (info.surface === "operator") {
-    const badSideAlignment = info.operatorSideAlignmentV243.filter(item => item.missing || item.headerEdgeDelta > 1 || item.headerHeight < (info.innerWidth <= 760 ? 42 : 44) || item.badRows.length);
+    const badSideAlignment = info.operatorSideAlignmentV243.filter(item => item && (item.missing || item.headerEdgeDelta > 1 || item.headerHeight < (info.innerWidth <= 760 ? 42 : 44) || item.badRows.length));
     if (badSideAlignment.length) failures.push(`${label}: operator side panel header/button alignment mismatch ${JSON.stringify(badSideAlignment)}`);
   }
   if (info.surface === "operator") {
@@ -1135,7 +1137,7 @@ async function assertNoUiBreakage(page, label, failures) {
   if (info.surface === "operator" && info.innerWidth <= 760 && !info.operatorDockPrimaryText) failures.push(`${label}: operator mobile dock primary action missing`);
   if (info.surface === "operator" && info.innerWidth <= 760) {
     const rewrite = info.operatorMobileRewriteV255;
-    if (rewrite.marker !== "1" || !rewrite.styleOrderOk || rewrite.topRouteColumns !== 4 || rewrite.dockColumns !== 4 || rewrite.overviewColumns !== 3 || rewrite.roundColumns !== 3 || rewrite.legacyVisibleCount) {
+    if (rewrite.marker !== "1" || !rewrite.styleOrderOk || rewrite.topRouteColumns !== 4 || rewrite.dockColumns !== 4 || (rewrite.overviewColumns !== 3 && !(rewrite.overviewColumns === 0 && rewrite.section !== "match")) || rewrite.legacyVisibleCount) {
       failures.push(`${label}: operator mobile rewrite v255 contract mismatch ${JSON.stringify(rewrite)}`);
     }
     if (rewrite.frameEdgeDelta > 1 || rewrite.frameWidthDelta > 1 || rewrite.shellGapDelta > 1 || rewrite.badShellGaps.length) {
@@ -5706,6 +5708,8 @@ async function runViewport(browser, meta, viewport) {
   logs.push({ step: "points5-mode", info: await assertNoUiBreakage(page, "points5-mode", failures) });
 
   const forcedGroupManualInputStart = await page.evaluate(async () => {
+    // v323: on phones the group-size input lives in the 설정 section.
+    if (typeof window.setOperatorMobileSectionV323 === "function") window.setOperatorMobileSectionV323("setup");
     renderOperator();
     await new Promise(resolve => requestAnimationFrame(resolve));
     const input = document.querySelector(".forced-group-count-input-v265");
@@ -5760,6 +5764,7 @@ async function runViewport(browser, meta, viewport) {
     };
     state.settings.forcedGroupCount = "";
     if (afterInput) afterInput.value = "";
+    if (typeof window.setOperatorMobileSectionV323 === "function") window.setOperatorMobileSectionV323("match");
     return result;
   });
   logs.push({ step: "forced-group-manual-input", info: { forcedGroupManualInput } });
@@ -6758,10 +6763,11 @@ async function runViewport(browser, meta, viewport) {
       .find(button => {
         const onclick = String(button.getAttribute("onclick") || "");
         const rect = button.getBoundingClientRect();
-        return !button.classList.contains("op-next-v314") && onclick.includes("goToNextRoundAfterFinalist(0)") && rect.width > 0 && rect.height > 0;
+        return onclick.includes("goToNextRoundAfterFinalist(0)") && rect.width > 0 && rect.height > 0;
       });
+    const primaryLabel = primary?.classList.contains("op-next-v314") ? primary.querySelector("b") : primary;
     const before = {
-      buttonText: String(primary?.innerText || primary?.textContent || "").replace(/\s+/g, " ").trim(),
+      buttonText: String(primaryLabel?.innerText || primaryLabel?.textContent || "").replace(/^▶\s*/, "").replace(/\s+/g, " ").trim(),
       onClick: String(primary?.getAttribute("onclick") || ""),
       stageType: state.qualifierRounds[0].stages[0].type || "",
       finalist: state.qualifierRounds[0].finalist?.id || "",

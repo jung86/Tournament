@@ -198,7 +198,6 @@ if (!operatorMobileCss.includes("v262: dock button row is vertically centered in
   ".operator-titlebar-v249",
   ".operator-mobile-top-route-v233",
   ".operator-overview-v226",
-  ".operator-round-rail-v226",
   ".operator-current-task-v227",
   ".operator-static-panel-v236",
   ".operator-mobile-dock-v233"
@@ -346,7 +345,7 @@ if (!adminQa.includes("remove-failure-not-success-v278") || !appJs.includes("asy
 if (!resultMatrixQa.includes("fresh-write-failure") || !appJs.includes("Firebase transaction was not committed")) fail("v277 Firebase write failures must reject and remain covered by QA.");
 if (!resultMatrixQa.includes("snapshot-access-and-cap-v278") || !appJs.includes("snapshots[key] = snapshot") || !appJs.includes("Object.values(loadSnapshotMap())") || !appJs.includes("LOCAL_SNAPSHOT_MAX_ENTRIES_V278") || !appJs.includes("snapshotDisplayTextV278")) fail("v278 cross-tournament snapshot access and bounded retention guard is missing.");
 if (!operatorMobileCss.includes("v277: mobile operator focus remains visible") || !operatorMobileCss.includes("button:focus-visible") || !operatorMobileCss.includes("forced-colors: active")) fail("v277 mobile operator focus visibility guard is missing.");
-if (!buildJs.includes("version: 323") || !appJs.includes("RTDB_WRITE_PROTOCOL_V279 = 279") || !indexHtml.includes("build.js?v=323") || !indexHtml.includes("app.js?v=323") || !indexHtml.includes("app.css?v=299") || !indexHtml.includes("operator-mobile.css?v=285")) fail("v323 build/app assets, v299 shared CSS and v285 operator-mobile CSS assets, and v279 server-enforced write protocol markers must stay aligned.");
+if (!buildJs.includes("version: 324") || !appJs.includes("RTDB_WRITE_PROTOCOL_V279 = 279") || !indexHtml.includes("build.js?v=324") || !indexHtml.includes("app.js?v=324") || !indexHtml.includes("app.css?v=324") || !indexHtml.includes("operator-mobile.css?v=324")) fail("v324 build/app assets, v324 shared and operator-mobile CSS assets, and v279 server-enforced write protocol markers must stay aligned.");
 if (!appJs.includes("calculateGroupCountV280") || !appJs.includes("ensureAdvanceStageCompleteV280") || !appJs.includes("ensurePointStageCompleteV280") || !appJs.includes("winnersByGroup.some(players => players.length !== 1)")) fail("v280 bracket planning and qualifier advancement guards are incomplete.");
 if (!matchSimulationQa.includes("incomplete groups advanced and dropped racers") || !matchSimulationQa.includes("points3 tied-cutoff playoff did not converge") || !matchSimulationQa.includes("crow semi accepted three qualifiers without one winner per group")) fail("tools/qa-match-simulation.cjs must guard the v280 bracket advancement regressions.");
 if (!appJs.includes("serverOperationLeaseIsAuthoritativeV281") || !appJs.includes("retireLegacyOperationLockV281") || !appJs.includes('authority: "server-lease-v281"') || !operatorQa.includes("operation-lease-single-authority-v281") || !operatorQa.includes("stale legacy operation lock blocked the authoritative server lease")) fail("v281 authenticated operation ownership must use one authoritative server lease and retire stale local locks.");
@@ -382,7 +381,9 @@ if (!appJs.includes("scrollOperatorSectionV147('operatorOpsAreaV183')")) fail("s
 if (!appJs.includes("renderOperatorMobileDockV226") || !appJs.includes("ui-workspace-v224")) fail("src/app.js is missing the operator UI foundation DOM.");
 if (!appJs.includes("operator-mobile-top-route-v233") || !appJs.includes("operator-mobile-dock-v233") || !appJs.includes("openDbPage()") || !appJs.includes("openDashboardPage()") || !appJs.includes("openLiveLobbyPage()")) fail("src/app.js is missing the v233 mobile operator top route navigation.");
 if (appJs.includes("operator-mobile-route-v232")) fail("src/app.js must not put route navigation back into the fixed mobile operator dock.");
-if (!appJs.includes("renderOperatorControlConsoleV226") || !appJs.includes("operator-control-console-v226") || !appJs.includes("operator-round-rail-v226")) fail("src/app.js is missing the v226 operator frame DOM.");
+if (!appJs.includes("renderOperatorControlConsoleV226") || !appJs.includes("operator-control-console-v226") ) fail("src/app.js is missing the v226 operator frame DOM.");
+if (appJs.includes("renderOperatorRoundRailV226") || !appJs.includes("op-step-pick-v323")) fail("v323 operator round selection must live in the progress steps, not a separate round tab row.");
+if (!appJs.includes("data-op-section-v323") || !appJs.includes("setOperatorMobileSectionV323") || !appJs.includes("hasNextTaskButtonV323")) fail("v323 operator phone sections (경기/설정/기타) and single primary action markers are missing.");
 if (!appJs.includes("operator-current-task-v227") || !appJs.includes("operator-stage-board-v227") || !appJs.includes("operator-side-panel-v227")) fail("src/app.js is missing the v227 operator lower workflow DOM.");
 if (!appJs.includes("isConfirmableRoundFinalStageV228") || !appJs.includes("operator-feedback-v228")) fail("src/app.js is missing the v228 finalist action feedback DOM.");
 if (!appJs.includes("logTournamentAction(\"진출자 변경\"") || !appJs.includes("saveLiveState();")) fail("src/app.js is missing the v229 advance selection save path.");

@@ -3079,6 +3079,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       document.documentElement.setAttribute("data-ui-surface", surface || "");
     }
 
+    let operatorMobileSectionV323 = "match";
+    let operatorLastStatusV323 = "";
     let __operatorRenderLiveSyncTimerV269 = null;
     let __operatorRenderLiveSyncLastAtV269 = 0;
 
@@ -3123,9 +3125,14 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const hasActiveStage = Boolean(activeRound?.stages?.length);
       const shouldOpenSetupPanel = !isMobileOperatorView || (!hasActiveStage && state.tournament.status !== "running");
       const operatorHeaderDescription = "";
+      const operatorStatusV323 = String(state.tournament?.status || "draft");
+      if (operatorStatusV323 !== operatorLastStatusV323) {
+        operatorMobileSectionV323 = "match";
+        operatorLastStatusV323 = operatorStatusV323;
+      }
 
       app.innerHTML = `
-        <div class="wrap app-shell-v211 app-shell-v224 operator-shell-v211 operator-shell-v224 operator-shell-v226 operator-shell-v227">
+        <div class="wrap app-shell-v211 app-shell-v224 operator-shell-v211 operator-shell-v224 operator-shell-v226 operator-shell-v227" data-op-section-v323="${escapeAttr(operatorMobileSectionV323)}" data-op-status-v323="${escapeAttr(operatorStatusV323)}">
           ${renderUnifiedPageHeaderV173({
             className: "operator-titlebar-v132 operator-titlebar-v224 operator-titlebar-v226 operator-titlebar-v249",
             kicker: "운영",
@@ -3146,7 +3153,6 @@ function setBroadcastStage(roundIndex, stageIndex) {
           <div class="layout ui-workspace-v211 ui-workspace-v224 operator-workspace-v211 operator-workspace-v224 operator-workspace-v226 operator-workspace-v227">
             <main class="main-area ui-work-main-v224 operator-main-v211 operator-main-v224 operator-main-v226 operator-main-v227" id="operatorMatchAreaV147">
               <section class="operator-task-stack-v224 operator-task-stack-v227" aria-label="운영 현재 작업">
-                ${renderOperatorRoundRailV226()}
                 ${renderOperatorFinalShortcutV245()}
                 ${renderActiveRound(activeRound, activeRoundIndex)}
                 ${renderOperatorFinalPanelV224()}
@@ -3216,16 +3222,22 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const raceClass = normalizeRaceClassName(state.tournament?.raceClass || "오픈");
       const roundIndex = counts.roundIndex ?? activeRoundIndex;
       const isMobileOperatorView = !!counts.isMobileOperatorView;
-      return `<section class="operator-overview-v226 ui-panel-v224" aria-label="운영 현황">
+      // v323: while preparing, the quick start already asks for the name and players,
+      // so the overview shows one status line instead of a meta line and three counters.
+      const isDraftV323 = String(state.tournament?.status || "draft") === "draft";
+      const statusTextV323 = isDraftV323
+        ? `${statusLabel("draft")} · 참가자 ${participantCount}명`
+        : statusLabel(state.tournament?.status || "draft");
+      return `<section class="operator-overview-v226 ui-panel-v224 ${isDraftV323 ? "operator-overview-draft-v323" : ""}" aria-label="운영 현황">
         <div class="operator-overview-current-v226">
-          <small>${escapeHtml(statusLabel(state.tournament?.status || "draft"))}</small>
+          <small>${escapeHtml(statusTextV323)}</small>
           <strong>${escapeHtml(stageLabel)}</strong>
           ${currentStage ? `<span class="operator-overview-next-v246">${escapeHtml(nextGroupText || "현재 조 대기")}</span><b class="operator-overview-progress-v246">${escapeHtml(progressLabel)}</b>` : ""}
-          <span class="operator-overview-meta-v246">${escapeHtml(`${tournamentName} · ${venueName} · ${raceClass}`)}</span>
+          ${isDraftV323 ? "" : `<span class="operator-overview-meta-v246">${escapeHtml(`${tournamentName} · ${venueName} · ${raceClass}`)}</span>`}
         </div>
-        <div class="operator-overview-stat-v226"><small>참가자</small><strong>${participantCount}</strong></div>
+        ${isDraftV323 ? "" : `<div class="operator-overview-stat-v226"><small>참가자</small><strong>${participantCount}</strong></div>
         <div class="operator-overview-stat-v226"><small>현재 조</small><strong>${escapeHtml(currentGroupValue)}</strong></div>
-        <div class="operator-overview-stat-v226"><small>진출 확정</small><strong>${finalizedCount}/${state.qualifierRounds.length}</strong></div>
+        <div class="operator-overview-stat-v226"><small>진출 확정</small><strong>${finalizedCount}/${state.qualifierRounds.length}</strong></div>`}
         ${renderOperatorStepsV313()}
         ${renderOperatorNextTaskV314(round, roundIndex, participantCount, nextGroupText)}
         ${renderOperatorControlConsoleV226(round, roundIndex, isMobileOperatorView)}
@@ -3257,7 +3269,17 @@ function setBroadcastStage(roundIndex, stageIndex) {
         let seen = false;
         steps.forEach(step => { if (step.state === "current") { if (seen) step.state = "todo"; seen = true; } });
       }
-      return `<div class="op-steps-v313" style="grid-column:1/-1" aria-label="대회 진행 단계">${steps.map((step, index) => `<span class="op-step-v313 is-${step.state}">${index + 1}. ${escapeHtml(step.label)}</span>`).join("")}</div>`;
+      // v323: the round chips double as the round selector (the separate round tab row is gone).
+      const canPickRoundV323 = status !== "draft" && !isRevivalMode();
+      return `<div class="op-steps-v313" style="grid-column:1/-1" aria-label="대회 진행 단계">${steps.map((step, index) => {
+        const roundIndex = index - 1;
+        const isRound = roundIndex >= 0 && roundIndex < rounds.length;
+        const text = `${index + 1}. ${escapeHtml(step.label)}`;
+        if (!isRound || !canPickRoundV323) return `<span class="op-step-v313 is-${step.state}">${text}</span>`;
+        const round = rounds[roundIndex];
+        const viewing = roundIndex === activeRoundIndex;
+        return `<button type="button" class="op-step-v313 op-step-pick-v323 is-${step.state} ${viewing ? "is-viewing" : ""}" aria-pressed="${viewing ? "true" : "false"}" aria-label="${escapeAttr(`${round.title} ${getRoundStatus(round)}`)}" title="${escapeAttr(`${round.title} · ${getRoundStatus(round)}`)}" onclick="setActiveRound(${roundIndex})">${text}</button>`;
+      }).join("")}</div>`;
     }
 
     /* v314: one big "지금 할 일" button (the same action as the primary control) with a short reason, and
@@ -3285,11 +3307,13 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return `<div class="op-next-wrap-v314" style="grid-column:1/-1">
         <div class="op-quick-v314">
           <div class="op-quick-step-v314 ${nameDone ? "is-done" : ""}"><label for="quickNameV314"><b>① 대회명</b>${nameDone ? " ✓" : ""}</label>
-            <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" /></div>
+            <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" />${!isVenueUser() && !String(state.tournament?.venue || currentVenueName() || "").trim() ? `
+            <input id="quickVenueV323" class="mini-input" placeholder="경기장 (필수)" list="knownVenuesV310" value="" oninput="setTournamentField('venue', this.value)" onchange="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />` : ""}</div>
           <div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickPlayersV314"><b>② 참가자</b> <span id="quickCountV314">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
             <textarea id="quickPlayersV314" class="mini-input" rows="4" placeholder="한 줄에 한 명씩 입력 (이름/팀)&#10;예) 홍길동/GEEKS&#10;김철수" oninput="previewQuickPlayersV314(this.value)">${escapeHtml(text)}</textarea>
             <div id="quickReportV315">${renderQuickReportV315(text)}</div>
             <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="applyQuickPlayersV314()">참가자 적용</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : ""}<button type="button" class="ghost" onclick="openDbPage()">선수 명단에서 고르기</button></div></div>
+          <div class="op-quick-step-v314 is-done"><label><b>③ 방식</b></label>${renderMatchModeButtonsV323()}${renderGgpSeeds()}</div>
           ${button}
         </div>
       </div>`;
@@ -3571,6 +3595,13 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return playableGroups.length <= 1;
     }
 
+    // v323: the big "지금 할 일" button and the controller's primary button ran the same action;
+    // the controller keeps its own primary only when the big button is not shown.
+    function hasNextTaskButtonV323() {
+      const status = String(state.tournament?.status || "draft");
+      return status !== "finished" && status !== "archived";
+    }
+
     function renderOperatorControlConsoleV226(round, roundIndex, isMobileOperatorView = false) {
       const { currentStage } = getOperatorControlContextV246(round);
       const hideMobileReadyConsoleV240 = isMobileOperatorView && !currentStage;
@@ -3594,12 +3625,11 @@ function setBroadcastStage(roundIndex, stageIndex) {
         secondaryActions.push({ label: "초기화", onClick: `resetQualifierRound(${roundIndex})`, className: "danger" });
       } else {
         secondaryActions.push({ label: "선수 명단", onClick: "openDbPage()", className: "ghost" });
-        secondaryActions.push({ label: "설정 열기", onClick: "scrollOperatorSectionV147('operatorSetupAreaV214')", className: "ghost" });
       }
 
       return `<div class="operator-control-console-v226 operator-overview-controls-v246 ${hideMobileReadyConsoleV240 ? "operator-ready-console-v240" : ""}" aria-label="운영 컨트롤러" data-has-stage="${currentStage ? "true" : "false"}" ${hideMobileReadyConsoleV240 ? `hidden aria-hidden="true"` : ""}>
         <div class="operator-controller-grid-v226">
-          ${!isMobileOperatorView ? `<button type="button" class="${escapeAttr(primary.className)} operator-controller-primary-v226" onclick="${escapeAttr(primary.onClick)}">${escapeHtml(primary.label)}</button>` : ""}
+          ${!isMobileOperatorView && !hasNextTaskButtonV323() ? `<button type="button" class="${escapeAttr(primary.className)} operator-controller-primary-v226" onclick="${escapeAttr(primary.onClick)}">${escapeHtml(primary.label)}</button>` : ""}
           <div class="operator-controller-actions-v226" role="group" aria-label="운영 보조 작업">
             ${secondaryActions.map(action => `<button type="button" class="${escapeAttr(action.className)}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>`).join("")}
           </div>
@@ -3608,17 +3638,24 @@ function setBroadcastStage(roundIndex, stageIndex) {
       </div>`;
     }
 
+    function renderMatchModeButtonsV323() {
+      return `<div class="btnrow mode-row match-mode-grid-v124 match-mode-grid-v140"><button class="${normalizeMatchMode(state.settings.matchMode) === 'basic' ? "active" : ""}" onclick="setMatchMode('basic')">토너먼트</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points3' ? "active" : ""}" onclick="setMatchMode('points3')">포인트전 3회</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points5Tree' ? "active" : ""}" onclick="setMatchMode('points5Tree')">포인트전 5회</button><button class="${state.settings.matchMode === 'revival' ? "active" : ""}" onclick="setMatchMode('revival')">패자부활</button><button class="${state.settings.matchMode === 'crow' ? "active" : ""}" onclick="setMatchMode('crow')">토너먼트(9강)</button><button class="${isGgpMode() ? "active" : ""}" onclick="setMatchMode('ggp')">GGP 최종전</button></div>`;
+    }
+
     function renderOperatorSetupPanelV224(shouldOpenSetupPanel) {
       void shouldOpenSetupPanel;
+      // v323: while preparing, the quick start owns 대회명, 방식 and the start button,
+      // so this panel keeps only what is not asked there.
+      const isDraftV323 = String(state.tournament?.status || "draft") === "draft";
       return `<section class="operator-page ui-panel-v211 ui-panel-v224 operator-side-panel-v227 operator-setup-panel-v224 operator-setup-panel-v227 operator-static-panel-v236" id="operatorSetupAreaV214">
         ${renderUiPanelHeadV224({ title: "대회 준비" })}
         <div class="operator-page-body operator-page-body-v224 operator-page-body-v227">
           <section class="operator-form-panel-v224 operator-form-panel-v227 operator-unified-section-v230 prep-card-v115 prep-card-v116">
             ${renderOperatorSubheadV230({ title: "기본 정보" })}
-            ${renderTournamentStatusPanel()}
+            ${isDraftV323 ? "" : renderTournamentStatusPanel()}
             <div class="prep-form-v115">
               <div class="form-grid">
-                <div><label>대회명 <span class="prep-required-v115">필수</span></label><input class="mini-input" required placeholder="예: OPEN CLASS 1차전" value="${escapeHtml(state.tournament.name || "")}" oninput="setTournamentField('name', this.value)" onblur="renderOperator()" /></div>
+                ${isDraftV323 ? "" : `<div><label>대회명 <span class="prep-required-v115">필수</span></label><input class="mini-input" required placeholder="예: OPEN CLASS 1차전" value="${escapeHtml(state.tournament.name || "")}" oninput="setTournamentField('name', this.value)" onblur="renderOperator()" /></div>`}
                 <div><label>경기장 <span class="prep-required-v115">필수</span></label><input class="mini-input" required placeholder="예: ATHENS" list="knownVenuesV310" value="${escapeHtml(state.tournament.venue || currentVenueName() || "")}" ${isVenueUser() ? "disabled" : ""} oninput="setTournamentField('venue', this.value)" onblur="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />${isVenueUser() ? "" : renderVenueDatalistV310()}</div>
               </div>
               <div><label>클래스</label><select class="mini-input" value="${escapeHtml(state.tournament.raceClass || "오픈")}" onchange="setTournamentField('raceClass', this.value)">${CLASS_OPTIONS.map(item => `<option value="${item}" ${normalizeRaceClassName(state.tournament.raceClass) === item ? "selected" : ""}>${item}</option>`).join("")}</select></div>
@@ -3639,11 +3676,11 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <label class="settings-checkline-v182"><input type="checkbox" ${state.settings.excludeFinalists || isGgpMode() ? "checked" : ""} ${isGgpMode() ? "disabled" : ""} onchange="setSetting('excludeFinalists', this.checked)" /><span>결승 진출자는 다음 라운드 제외</span></label>
           </section>
 
-          <section class="operator-mode-group-v224 operator-mode-group-v227 operator-unified-section-v230">
+          ${isDraftV323 ? "" : `<section class="operator-mode-group-v224 operator-mode-group-v227 operator-unified-section-v230">
             ${renderOperatorSubheadV230({ title: "방식" })}
-            <div class="btnrow mode-row match-mode-grid-v124 match-mode-grid-v140"><button class="${normalizeMatchMode(state.settings.matchMode) === 'basic' ? "active" : ""}" onclick="setMatchMode('basic')">토너먼트</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points3' ? "active" : ""}" onclick="setMatchMode('points3')">포인트전 3회</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points5Tree' ? "active" : ""}" onclick="setMatchMode('points5Tree')">포인트전 5회</button><button class="${state.settings.matchMode === 'revival' ? "active" : ""}" onclick="setMatchMode('revival')">패자부활</button><button class="${state.settings.matchMode === 'crow' ? "active" : ""}" onclick="setMatchMode('crow')">토너먼트(9강)</button><button class="${isGgpMode() ? "active" : ""}" onclick="setMatchMode('ggp')">GGP 최종전</button></div>
-          </section>
-          ${renderGgpSeeds()}
+            ${renderMatchModeButtonsV323()}
+          </section>`}
+          ${isDraftV323 ? "" : renderGgpSeeds()}
         </div>
       </section>`;
     }
@@ -3656,11 +3693,6 @@ function setBroadcastStage(roundIndex, stageIndex) {
             ${renderOperatorSubheadV230({ title: "안내와 기록" })}
             <div class="operator-tool-primary-row-v230"><button class="primary manual-open-button" onclick="openUsageManual()">안내 열기</button></div>
             <div class="finalist-grid operator-tool-grid-v224 operator-tool-grid-v227">
-              <div class="finalist-item"><b>경기 방식</b><br>${matchModeLabel()}</div>
-              <div class="finalist-item"><b>대회명</b><br>${escapeHtml(state.tournament.name || "미입력")}</div>
-              <div class="finalist-item"><b>경기장</b><br>${escapeHtml(state.tournament.venue || "미입력")}</div>
-              <div class="finalist-item"><b>레인 중복 회피</b><br>${state.settings.sameLanePrevention ? "적용" : "없음"}</div>
-              <div class="finalist-item"><b>재대결 회피</b><br>${avoidanceLabel(getRematchAvoidanceLevelV300())}</div>
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
               <div class="finalist-item"><b>기본 모양 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=basic")}" onclick="this.select()" title="화면 아래 한 줄 막대 모양의 OBS 브라우저 소스 주소" /></div>
               <div class="finalist-item"><b>핸드폰 방송 도우미</b><br><a class="mini-input" style="display:block;text-decoration:none" href="${escapeAttr(`${location.origin}${location.pathname.replace(/[^/]*$/, "")}stream.html?venue=${encodeURIComponent(currentVenueName() || state.tournament.venue || "")}`)}" target="_blank" rel="noopener" title="고프로와 핸드폰(PRISM)만으로 유튜브 방송하는 방법과 주소 만들기">고프로+핸드폰 방송 열기</a></div>
@@ -3754,9 +3786,9 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const primary = getOperatorPrimaryActionV224(round, roundIndex);
       return `<nav class="mobile-operator-dock-v147 operator-mobile-dock-v224 operator-mobile-dock-v226 operator-mobile-dock-v233" aria-label="모바일 운영 빠른 이동">
         <button type="button" class="${escapeAttr(primary.className)}" onclick="${escapeAttr(primary.onClick)}">${escapeHtml(primary.label)}</button>
-        <button type="button" class="operator-mobile-section-button-v233" onclick="scrollOperatorSectionV147('operatorCurrentRoundV147')">경기</button>
-        <button type="button" class="operator-mobile-section-button-v233" onclick="scrollOperatorSectionV147('operatorSetupAreaV214')">설정</button>
-        <button type="button" class="operator-mobile-section-button-v233" onclick="scrollOperatorSectionV147('operatorOpsAreaV183')">기타</button>
+        <button type="button" class="operator-mobile-section-button-v233" data-op-section-v323="match" aria-pressed="${operatorMobileSectionV323 === "match" ? "true" : "false"}" onclick="scrollOperatorSectionV147('operatorCurrentRoundV147')">경기</button>
+        <button type="button" class="operator-mobile-section-button-v233" data-op-section-v323="setup" aria-pressed="${operatorMobileSectionV323 === "setup" ? "true" : "false"}" onclick="scrollOperatorSectionV147('operatorSetupAreaV214')">설정</button>
+        <button type="button" class="operator-mobile-section-button-v233" data-op-section-v323="tools" aria-pressed="${operatorMobileSectionV323 === "tools" ? "true" : "false"}" onclick="scrollOperatorSectionV147('operatorOpsAreaV183')">기타</button>
       </nav>`;
     }
 
@@ -4084,19 +4116,6 @@ function setBroadcastStage(roundIndex, stageIndex) {
       `;
     }
 
-    function renderOperatorRoundRailV226() {
-      if (isRevivalMode()) return "";
-      return `<nav class="operator-round-rail-v226" aria-label="라운드 선택">
-        ${state.qualifierRounds.map((round, index) => {
-          const status = getRoundStatus(round);
-          return `<button type="button" class="operator-round-tab-v226 ${activeRoundIndex === index ? "is-active" : ""}" onclick="setActiveRound(${index})" aria-label="${escapeAttr(`${round.title} ${status}`)}">
-            <span>${escapeHtml(round.title)}</span>
-            <small>${escapeHtml(status)}</small>
-          </button>`;
-        }).join("")}
-      </nav>`;
-    }
-
     function getRoundStatus(round) {
       if (round.ggpFinalists?.length) return `${round.ggpFinalists.length}명 진출 확정`;
       if (round.finalist) return round.finalist.name || "확정";
@@ -4144,7 +4163,37 @@ function setBroadcastStage(roundIndex, stageIndex) {
       </section>`;
     }
 
+    // v323: on phones the dock's 경기/설정/기타 show one section at a time instead of
+    // stacking everything on one long page. Wider screens keep scrolling to the section.
+    const OPERATOR_SECTION_BY_TARGET_V323 = {
+      operatorCurrentRoundV147: "match",
+      operatorSetupAreaV214: "setup",
+      operatorOpsAreaV183: "tools"
+    };
+
+    function isOperatorSectionTabsV323() {
+      try {
+        if (window.matchMedia) return window.matchMedia("(max-width: 760px)").matches;
+        return window.innerWidth <= 760;
+      } catch (error) { return false; }
+    }
+
+    function setOperatorMobileSectionV323(section) {
+      operatorMobileSectionV323 = ["match", "setup", "tools"].includes(section) ? section : "match";
+      const shell = document.querySelector(".operator-shell-v211");
+      if (shell) shell.setAttribute("data-op-section-v323", operatorMobileSectionV323);
+      document.querySelectorAll(".operator-mobile-dock-v233 [data-op-section-v323]").forEach(button => {
+        button.setAttribute("aria-pressed", button.getAttribute("data-op-section-v323") === operatorMobileSectionV323 ? "true" : "false");
+      });
+    }
+
     function scrollOperatorSectionV147(targetId) {
+      const section = OPERATOR_SECTION_BY_TARGET_V323[targetId];
+      if (section && isOperatorSectionTabsV323()) {
+        setOperatorMobileSectionV323(section);
+        window.scrollTo({ top: 0, behavior: "auto" });
+        return;
+      }
       const target = document.getElementById(targetId);
       if (!target) return;
       target.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -6956,6 +7005,25 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .op-quick-actions-v314{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
 #app .op-quick-actions-v314 button{min-height:40px!important;height:auto!important;font-size:13px!important;padding:6px!important}
 #app .op-step-v313.is-current{background:#be185d;color:#fff;border-color:#be185d;font-weight:700}
+#app button.op-step-pick-v323{display:block!important;height:auto!important;min-height:0!important;margin:0!important;font:inherit!important;font-size:12px!important;line-height:1.2!important;padding:7px 2px!important;border-radius:10px!important;cursor:pointer;box-shadow:none!important}
+#app button.op-step-pick-v323.is-todo{background:#fff!important;color:#6b7280!important;border:1px solid #e5e7eb!important}
+#app button.op-step-pick-v323.is-done{background:#dcfce7!important;color:#166534!important;border:1px solid #86efac!important}
+#app button.op-step-pick-v323.is-current{background:#be185d!important;color:#fff!important;border:1px solid #be185d!important;font-weight:700!important}
+#app button.op-step-pick-v323.is-viewing{outline:2px solid #111827;outline-offset:1px;font-weight:800!important}
+#app .op-quick-step-v314 .match-mode-grid-v140{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;margin:0!important}
+#app .op-quick-step-v314 .match-mode-grid-v140 button{min-height:40px!important;height:auto!important;font-size:13px!important;padding:6px 4px!important;margin:0!important}
+@media (max-width:760px){
+  html body #app .operator-shell-v211[data-op-section-v323="match"] #operatorControlAreaV147,
+  html body #app .operator-shell-v211[data-op-status-v323="draft"][data-op-section-v323="match"] #operatorMatchAreaV147,
+  html body #app .operator-shell-v211[data-op-section-v323="setup"] .operator-overview-v226,
+  html body #app .operator-shell-v211[data-op-section-v323="setup"] #operatorMatchAreaV147,
+  html body #app .operator-shell-v211[data-op-section-v323="setup"] #operatorOpsAreaV183,
+  html body #app .operator-shell-v211[data-op-section-v323="tools"] .operator-overview-v226,
+  html body #app .operator-shell-v211[data-op-section-v323="tools"] #operatorMatchAreaV147,
+  html body #app .operator-shell-v211[data-op-section-v323="tools"] #operatorSetupAreaV214,
+  html body #app .operator-shell-v211 .op-next-v314{display:none!important}
+  html body #app .operator-mobile-dock-v233 > button.operator-mobile-section-button-v233[aria-pressed="true"]{color:#be185d!important;box-shadow:inset 0 -3px 0 #be185d!important}
+}
 `;
       document.head.appendChild(style);
     }
