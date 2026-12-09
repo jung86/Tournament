@@ -3135,7 +3135,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
         <div class="wrap app-shell-v211 app-shell-v224 operator-shell-v211 operator-shell-v224 operator-shell-v226 operator-shell-v227" data-op-section-v323="${escapeAttr(operatorMobileSectionV323)}" data-op-status-v323="${escapeAttr(operatorStatusV323)}">
           ${renderUnifiedPageHeaderV173({
             className: "operator-titlebar-v132 operator-titlebar-v224 operator-titlebar-v226 operator-titlebar-v249",
-            kicker: "운영",
+            kicker: "☰ 메뉴",
+            kickerOnClick: "openHomeMenuV326()",
             title: `${matchModeLabel()} · ${state.settings.laneCount}레인`,
             description: operatorHeaderDescription,
             stats: []
@@ -6772,6 +6773,77 @@ function parseBooleanCell(value, defaultValue = false) {
       return normalizeKey(dbVenueIdDraft || rawPinnedVenueId || state?.tournament?.venue || "GEEKS");
     }
 
+    /* v326: after login the first screen is a menu (big 대회 열기 / 이어서 하기 + tiles). Picking anything marks
+       the menu as seen for this browser tab, so reloads go straight back to the operator screen. The operator
+       header's ☰ 메뉴 button returns here. */
+    const HOME_MENU_SEEN_KEY_V326 = "mini4wdHomeSeenV326";
+
+    function homeMenuSeenV326() {
+      try { return sessionStorage.getItem(HOME_MENU_SEEN_KEY_V326) === "1"; } catch (error) { return true; }
+    }
+
+    function markHomeMenuSeenV326() {
+      try { sessionStorage.setItem(HOME_MENU_SEEN_KEY_V326, "1"); } catch (error) {}
+    }
+
+    function openHomeMenuV326() {
+      if (location.hash === "#view=home") { renderHomeMenuV326(); return; }
+      location.hash = "view=home";
+    }
+
+    function homeMenuGoV326(where) {
+      markHomeMenuSeenV326();
+      if (where === "db") return openDbPage();
+      if (where === "dashboard") return openDashboardPage();
+      if (where === "live") return openLiveLobbyPage();
+      if (where === "admin") return openAdminPage();
+      const target = { setup: "operatorSetupAreaV214", sensor: "operatorOpsAreaV183" }[where] || "operatorCurrentRoundV147";
+      operatorMobileSectionV323 = OPERATOR_SECTION_BY_TARGET_V323[target] || "match";
+      operatorLastStatusV323 = String(state.tournament?.status || "draft");
+      const show = () => {
+        renderOperator();
+        requestAnimationFrame(() => {
+          if (where === "sensor") { document.querySelector(".timing-settings-v312")?.scrollIntoView({ block: "start" }); return; }
+          if (where === "setup" && !isOperatorSectionTabsV323()) { document.getElementById(target)?.scrollIntoView({ block: "start" }); return; }
+          window.scrollTo({ top: 0, behavior: "auto" });
+        });
+      };
+      // Clear #view=home without a hashchange, so the route refresh does not render a second time.
+      if (location.hash && location.hash !== "#") {
+        try { history.replaceState(null, "", location.pathname + location.search); } catch (error) { location.hash = ""; return; }
+      }
+      show();
+    }
+
+    function renderHomeMenuV326() {
+      setUiSurfaceV149("home");
+      document.body.classList.remove("tv-mode");
+      ensureStateDefaults();
+      const status = String(state.tournament?.status || "draft");
+      const running = status === "running";
+      const players = (() => { try { return parseParticipants().length; } catch (error) { return 0; } })();
+      const round = state.qualifierRounds?.[activeRoundIndex];
+      const venue = currentVenueName();
+      const big = running
+        ? `<button type="button" class="home-big-v326 is-running" onclick="homeMenuGoV326('operator')"><span class="home-ic-v326">▶</span><span class="home-big-text-v326"><b>이어서 하기</b><small>${escapeHtml([state.tournament?.name || "진행 중 대회", round?.title ? `${round.title} 진행 중` : "진행 중", `${players}명`].join(" · "))}</small></span><span class="home-arrow-v326">›</span></button>`
+        : `<button type="button" class="home-big-v326" onclick="homeMenuGoV326('operator')"><span class="home-ic-v326">🏁</span><span class="home-big-text-v326"><b>대회 열기</b><small>대회명 · 참가자 · 방식 → 시작</small></span><span class="home-arrow-v326">›</span></button>`;
+      const tiles = [
+        { where: "db", ic: "👥", title: "선수 명단", sub: "선수 등록 · 고르기" },
+        canViewDashboard() ? { where: "dashboard", ic: "📋", title: "기록", sub: "지난 대회 결과" } : null,
+        { where: "live", ic: "📺", title: "라이브", sub: "TV · 방송 화면" },
+        { where: "sensor", ic: "⏱️", title: "랩 센서", sub: "센서 연결 · 설정" },
+        { where: "setup", ic: "⚙️", title: "설정", sub: "레인 수 · 경기장" },
+        isAdminUser() ? { where: "admin", ic: "🛠️", title: "관리", sub: "계정 · 권한" } : null
+      ].filter(Boolean).map(tile => `<button type="button" class="home-tile-v326" onclick="homeMenuGoV326('${tile.where}')"><span class="home-ic-v326">${tile.ic}</span><b>${escapeHtml(tile.title)}</b><small>${escapeHtml(tile.sub)}</small></button>`).join("");
+      app.innerHTML = `<div class="wrap home-shell-v326">
+        <header class="home-head-v326"><b>MINI4WD TOURNAMENT MAKER</b>${venue ? `<span>${escapeHtml(venue)}</span>` : ""}</header>
+        <h1 class="home-title-v326">무엇을 할까요?<small>눌러서 들어가세요</small></h1>
+        ${big}
+        <div class="home-grid-v326">${tiles}</div>
+        <div class="home-foot-v326"><span>${escapeHtml(currentAuthUser?.email || "")}</span><button type="button" class="ghost" onclick="logoutUser()">로그아웃</button></div>
+      </div>`;
+    }
+
     function goHome() {
       location.hash = "";
       bootV33();
@@ -6870,7 +6942,11 @@ function parseBooleanCell(value, defaultValue = false) {
 
     function renderUnifiedPageHeaderV173(options = {}) {
       const className = ["header", "app-titlebar-v132", "unified-titlebar-v173", options.className || ""].filter(Boolean).join(" ");
-      const kicker = options.kicker ? `<div class="maker unified-header-kicker-v173">${escapeHtml(options.kicker)}</div>` : "";
+      const kicker = options.kicker
+        ? (options.kickerOnClick
+          ? `<button type="button" class="maker unified-header-kicker-v173 header-menu-btn-v326" onclick="${escapeAttr(options.kickerOnClick)}">${escapeHtml(options.kicker)}</button>`
+          : `<div class="maker unified-header-kicker-v173">${escapeHtml(options.kicker)}</div>`)
+        : "";
       const description = options.description ? `<p class="desc">${escapeHtml(options.description)}</p>` : "";
       return `<header class="${escapeAttr(className)}">
         <div class="header-copy">
@@ -9609,6 +9685,7 @@ function flattenPrivateResultLogs(raw = {}) {
         if (view === "print") { renderPrintView(); return; }
         const pending = localStorage.getItem(PENDING_PARTICIPANTS_KEY);
         if (pending) { state.inputText = pending; localStorage.removeItem(PENDING_PARTICIPANTS_KEY); }
+        if (view === "home" || !homeMenuSeenV326()) { renderHomeMenuV326(); return; }
         renderOperator();
       } catch (error) {
         console.error(error);
@@ -14279,6 +14356,7 @@ function stopLiveLobbyRealtimeV50() {
       function isOperatorRouteV178() {
         try {
           const view = getHashParams().get("view") || "";
+          if (view === "home" || (!view && typeof homeMenuSeenV326 === "function" && !homeMenuSeenV326())) return false;
           return !["db", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
         } catch (error) {
           return true;

@@ -243,6 +243,8 @@ const firebaseStub = `
 `;
 
 async function installLocalRouteStubs(page) {
+  // v326: skip the once-per-tab home menu so the operator screen loads first, as these checks expect.
+  await page.addInitScript(() => { try { sessionStorage.setItem("mini4wdHomeSeenV326", "1"); } catch (error) {} });
   await page.route("**/*", route => {
     const url = route.request().url();
     if (/cdn\.jsdelivr\.net\/npm\/xlsx/.test(url)) {
