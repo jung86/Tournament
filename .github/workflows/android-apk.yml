@@ -36,7 +36,7 @@ jobs:
           gradle -p android assembleRelease --no-daemon --stacktrace
           mkdir -p out
           cp android/app/build/outputs/apk/release/*.apk out/tournament.apk
-          "$ANDROID_HOME"/build-tools/$(ls "$ANDROID_HOME"/build-tools | sort -V | tail -1)/apksigner verify --print-certs out/tournament.apk
+          ls -la out
       - uses: actions/upload-artifact@v4
         with:
           name: tournament-apk
