@@ -56,6 +56,7 @@
 
 ## Recent durable changes
 
+- 2026-12-10 v336: 참석 화면에서 사람마다 "오늘 닉네임"을 쓸 수 있다(checkins/.../{no}.nickname, 비우면 원래 닉네임). 운영 화면의 자동 추가, 참석 칩, "#1024"만 쓴 줄은 오늘 닉네임을 쓰고, 시즌 랭킹은 회원번호로 합쳐진다.
 - 2026-12-10 v335: 참석한 회원은 준비 중인 대회의 참가자 목록에 자동으로 들어간다(autoAddCheckedInMembersV335, 경기장·날짜별로 한 번만 localStorage mini4wdAutoCheckinV335_*, 운영자가 뺀 회원은 다시 안 넣고 참석 패널의 + 칩으로 다시 넣는다). ② 참가자의 이름 입력은 아래쪽 "손님 추가"로 줄였다. 선수 명단 화면은 그대로다.
 - 2026-12-10 v334: 가입 비밀번호는 0000 같은 쉬운 4자리도 허용한다. 가입·자녀 추가에 팀명(선택, members/{no}.team, 20자)을 받고 가족 화면에서 바꿀 수 있다. "#1024"로 넣으면 회원 팀명이 붙어 같은 팀 분리에 쓰인다. 가족(보호자와 자녀, parentNo 기준)은 팀 설정과 상관없이 같은 조에 안 붙게 familyScoreV334가 조 점수에 벌점을 주고, 가족이 있으면 편성 시도를 300번 이상 한다. 규칙 변경 없음(members .validate는 추가 필드를 막지 않는다).
 - 2026-12-09 v333: 선수 회원가입 사이트 join/ (별도 주소, 이름 붙은 Firebase 앱 "members"라 운영 사이트 로그인과 안 섞임). 본명·닉네임·숫자 4자리로 가입하면 공통 회원번호(1001부터, memberSeq는 +1씩만)가 나온다. 로그인은 회원번호+PIN, 내부 이메일은 무작위 p…@members.mtm-join.invalid, 비밀번호는 `mtm-{PIN}-pin`. 자녀는 같은 계정에서 추가하고 번호는 따로(members/{no}.parentNo, 부모 children). 본명은 memberPrivate(관리자와 본인만). 참석은 경기장 QR(join/#v=venueId&k=key&n=이름, 키는 venueCheckin/{venueId}, 운영 화면 "참석 QR")로만 checkins/{venueId}/{KST 날짜}/{no}에 쓴다. 운영 화면은 members와 오늘 checkins를 구독(ensureMemberSyncV331)하고, "#1024"는 회원으로 연결(id m1024)되며 오늘 참석 안 한 회원이 있으면 대회 시작과 진행 중 추가를 막는다. 회원은 venue players에 복사하지 않는다. 시즌 랭킹은 회원번호로 경기장 상관없이 합산(공개 행 회원:true). 비번 분실은 관리자 "비번 초기화"가 8자리 코드(memberResets, 하루)를 만들고 가입 사이트에서 새 계정으로 번호와 자녀를 옮긴다. 규칙 변경 있음(rulesChanged).

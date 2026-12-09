@@ -8402,8 +8402,9 @@ function parseBooleanCell(value, defaultValue = false) {
       const n = Number(no);
       const member = isMemberNoV331(n) ? memberCacheV331[n] : null;
       if (!member) return null;
+      const todayNick = String(memberCheckinsV331[n]?.nickname || member.nickname || "");
       return {
-        id: `m${n}`, no: n, memberNo: n, nickname: String(member.nickname || ""), name: String(member.nickname || ""),
+        id: `m${n}`, no: n, memberNo: n, nickname: todayNick, name: todayNick,
         realName: String(memberRealNamesV331[n]?.realName || ""), team: String(member.team || ""), contact: "", contactStatus: "missing", active: true,
         venueId: currentVenueId(), venueName: currentVenueName(), absentV331: !memberCheckinsV331[n]
       };
@@ -8445,7 +8446,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function renderMemberCheckinPanelV331() {
       ensureMemberSyncV331();
       const today = Object.entries(memberCheckinsV331 || {})
-        .map(([no, item]) => ({ no: Number(no), at: Number(item?.at) || 0, nickname: String(memberCacheV331[no]?.nickname || item?.nickname || "") }))
+        .map(([no, item]) => ({ no: Number(no), at: Number(item?.at) || 0, nickname: String(item?.nickname || memberCacheV331[no]?.nickname || "") }))
         .filter(item => isMemberNoV331(item.no))
         .sort((a, b) => a.at - b.at);
       const inList = new Set(parseQuickListV315(state.inputText).entries.filter(entry => entry.no).map(entry => Number(entry.no)));
@@ -8472,6 +8473,14 @@ function parseBooleanCell(value, defaultValue = false) {
 
     /* v335: a member who checks in goes into the draft participant list by themselves, once per venue and day.
        A member the operator removes is not added back (the "+" chip in the check-in panel re-adds them). */
+    // v336: a member may pick a nickname for the day when checking in; the line uses it, the member number keeps the ranking together.
+    function memberLineV336(no) {
+      const member = memberCacheV331[no] || {};
+      const nickname = String(memberCheckinsV331[no]?.nickname || member.nickname || "");
+      const line = `#${no} ${nickname}`.trim();
+      return member.team ? `${line}/${member.team}` : line;
+    }
+
     function autoAddedKeyV335() {
       return `mini4wdAutoCheckinV335_${currentVenueId()}_${memberTodayKeyV331()}`;
     }
@@ -8488,11 +8497,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const inList = new Set(current.filter(entry => entry.no).map(entry => Number(entry.no)));
       const lines = fresh.filter(no => !inList.has(no))
         .sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0))
-        .map(no => {
-          const member = memberCacheV331[no];
-          const line = `#${no} ${member.nickname || ""}`.trim();
-          return member.team ? `${line}/${member.team}` : line;
-        });
+        .map(memberLineV336);
       if (!lines.length) return;
       state.inputText = current.map(entry => entry.line).concat(lines).join("\n");
       saveLiveState();
@@ -8503,11 +8508,7 @@ function parseBooleanCell(value, defaultValue = false) {
         .filter(no => memberCheckinsV331[no] && memberCacheV331[no]);
       if (!list.length) return;
       const lines = list.sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0))
-        .map(no => {
-          const member = memberCacheV331[no];
-          const line = `#${no} ${member.nickname || ""}`.trim();
-          return member.team ? `${line}/${member.team}` : line;
-        });
+        .map(memberLineV336);
       addQuickPlayersFromTextV325(lines.join("\n"));
     }
 

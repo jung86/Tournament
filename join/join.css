@@ -39,3 +39,5 @@ label{display:block;font-size:14px;color:#cfc8bb;margin:16px 0 6px;font-weight:7
 .loading{padding:60px 0;text-align:center;color:#9e968a}
 .foot{margin-top:26px;text-align:center;font-size:12px;color:#6b6459}
 .mem .small-btn{flex:none}
+.today-nick{margin:0 0 10px;padding:10px 12px;font-size:15px}
+.nm span b.today{display:inline;font-size:12px;color:#f8d56b}

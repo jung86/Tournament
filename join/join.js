@@ -164,7 +164,7 @@
     ui.checkedIn = {};
     const date = todayKST();
     await Promise.all(ui.family.map(member => db.ref(`checkins/${ui.checkin.venueId}/${date}/${member.no}`).get()
-      .then(s => { if (s.exists()) ui.checkedIn[member.no] = true; })
+      .then(s => { if (s.exists()) ui.checkedIn[member.no] = { nickname: String(s.val()?.nickname || member.nickname) }; })
       .catch(() => null)));
   }
 
@@ -290,9 +290,11 @@
       const done = [];
       for (const no of picked) {
         const member = ui.family.find(item => item.no === no);
+        const todayNick = cleanName(form.querySelector(`[name="nick-${no}"]`)?.value, 20);
+        const nickname = todayNick || member?.nickname || "";
         try {
-          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname: member?.nickname || "", k: ui.checkin.key, at: TS });
-          ui.checkedIn[no] = true;
+          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname, k: ui.checkin.key, at: TS });
+          ui.checkedIn[no] = { nickname };
           done.push(no);
         } catch (error) {
           return fail("참석이 안 됐어요. QR이 바뀌었을 수 있어요. 경기장에 붙은 QR을 다시 찍어 주세요.");
@@ -443,7 +445,10 @@
       const tag = withCheck && !checked ? "label" : "div";
       const teamText = member.team ? ` · ${esc(member.team)}팀` : "";
       const edit = withCheck ? "" : `<button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>`;
-      return `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}</span></div>${right}${edit}</${tag}>`;
+      const todayName = checked && checked.nickname && checked.nickname !== member.nickname ? ` → 오늘 <b class="today">${esc(checked.nickname)}</b>` : "";
+      const row = `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}${todayName}</span></div>${right}${edit}</${tag}>`;
+      const nick = withCheck && !checked ? `<input class="in today-nick" name="nick-${member.no}" maxlength="20" autocomplete="off" placeholder="오늘 닉네임 (그대로면 비워 두세요)" aria-label="${esc(member.nickname)} 오늘 닉네임" />` : "";
+      return row + nick;
     }).join("");
   }
 
@@ -472,7 +477,7 @@
         <label>오늘 경기 나갈 사람</label>
         <div class="card">${familyRows(true)}</div>
         ${notes()}
-        ${open ? `<button class="btn gold" type="submit" ${dis()}>${ui.busy ? "참석 중…" : "고른 사람 참석하기"}</button>` : `<div class="ok-msg">모두 참석했어요. 운영자가 대회 참가자로 넣어 줄 거예요.</div>`}
+        ${open ? `<button class="btn gold" type="submit" ${dis()}>${ui.busy ? "참석 중…" : "고른 사람 참석하기"}</button>` : `<div class="ok-msg">모두 참석했어요. 오늘 대회 참가자에 자동으로 들어가요.</div>`}
       </form>
       <div class="hint c" style="margin-top:12px">참석한 사람만 오늘 대회 참가자로 넣을 수 있어요.</div>`;
   }

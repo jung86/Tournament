@@ -599,7 +599,7 @@ async function inspectMembersV331(page, failures, viewport) {
       1003: { nickname: "코너킹", ownerUid: "u2", team: "A팀" }
     };
     store.memberPrivate = { 1001: { realName: "김보호" }, 1002: { realName: "김꼬마" }, 1003: { realName: "박코너" } };
-    store.checkins = { [venueId]: { [day]: { 1001: { ownerUid: "u1", nickname: "번개", at: 1 }, 1003: { ownerUid: "u2", nickname: "코너킹", at: 2 } } } };
+    store.checkins = { [venueId]: { [day]: { 1001: { ownerUid: "u1", nickname: "번개", at: 1 }, 1003: { ownerUid: "u2", nickname: "오늘코너", at: 2 } } } };
     Object.keys(localStorage).filter(key => key.startsWith("mini4wdAutoCheckinV335_")).forEach(key => localStorage.removeItem(key));
     state.tournament.status = "draft";
     stopMemberSyncV331();
@@ -614,7 +614,7 @@ async function inspectMembersV331(page, failures, viewport) {
     autoAddCheckedInMembersV335();
     return { first, again: state.inputText };
   });
-  if (!/#1001 번개/.test(auto.first) || !/#1003 코너킹\/A팀/.test(auto.first) || /#1002/.test(auto.first)) failures.push(`v335 auto check-in add: ${auto.first}`);
+  if (!/#1001 번개/.test(auto.first) || !/#1003 오늘코너\/A팀/.test(auto.first) || /#1002/.test(auto.first)) failures.push(`v335 auto check-in add: ${auto.first}`);
   if (/#1003/.test(auto.again)) failures.push(`v335 removed member came back: ${auto.again}`);
   const logic = await page.evaluate(() => {
     const keep = state.inputText;
@@ -661,7 +661,7 @@ async function inspectMembersV331(page, failures, viewport) {
   if (!/#1002/.test(logic.absentError) || /#1001/.test(logic.absentError)) failures.push(`v331 absent start error: ${logic.absentError}`);
   if (logic.okError) failures.push(`v331 checked-in member blocked: ${logic.okError}`);
   if (!/#1009/.test(logic.unknownError)) failures.push(`v331 unknown member: ${logic.unknownError}`);
-  if (logic.team !== "#1003 코너킹/A팀" || logic.teamParsed !== "m1003|A팀") failures.push(`v334 member team ${logic.team} ${logic.teamParsed}`);
+  if (logic.team !== "#1003 오늘코너/A팀" || logic.teamParsed !== "m1003|A팀") failures.push(`v334 member team ${logic.team} ${logic.teamParsed}`);
   if (logic.family !== "250,0" || logic.familySplit !== 0) failures.push(`v334 family apart ${logic.family} together ${logic.familySplit}/20`);
   if (logic.found !== "m1001" || logic.ident !== 1001) failures.push(`v331 member link ${logic.found} ${logic.ident}`);
   if (logic.season !== "member#1001" || logic.venueSeason !== "no:a#3") failures.push(`v331 season keys ${logic.season} ${logic.venueSeason}`);
