@@ -620,6 +620,22 @@ async function inspectMembersV331(page, failures, viewport) {
       absent: [parseQuickLineV315("#1001").absent, parseQuickLineV315("#1002").absent].join(","),
       absentError, okError, unknownError,
       found: findRosterByNoV329(1001)?.id || "",
+      family: [familyScoreV334([[{ id: "m1001" }, { id: "m1002" }]]), familyScoreV334([[{ id: "m1001" }, { id: "m1003" }], [{ id: "m1002" }]])].join(","),
+      familySplit: (() => {
+        const keepLanes = state.settings.laneCount;
+        const keepAvoid = state.settings.avoidance;
+        state.settings.laneCount = 3;
+        state.settings.avoidance = "none";
+        let together = 0;
+        for (let run = 0; run < 20; run += 1) {
+          const players = [{ id: "m1001", name: "번개" }, { id: "m1002", name: "꼬마" }, { id: "x1", name: "가" }, { id: "x2", name: "나" }, { id: "x3", name: "다" }, { id: "x4", name: "라" }];
+          const stage = generateStage(players, 0, 0, "예선");
+          if (stage.groups.some(group => { const ids = group.slots.map(slot => slot && slot.id); return ids.includes("m1001") && ids.includes("m1002"); })) together += 1;
+        }
+        state.settings.laneCount = keepLanes;
+        state.settings.avoidance = keepAvoid;
+        return together;
+      })(),
       team: parseQuickLineV315("#1003").line,
       teamParsed: (() => { const keep2 = state.inputText; state.inputText = "#1003"; const p = parseParticipants()[0]; state.inputText = keep2; return `${p.id}|${p.team}`; })(),
       ident: resolvePlayerIdentity({ id: "m1001", name: "번개" }).no,
@@ -635,6 +651,7 @@ async function inspectMembersV331(page, failures, viewport) {
   if (logic.okError) failures.push(`v331 checked-in member blocked: ${logic.okError}`);
   if (!/#1009/.test(logic.unknownError)) failures.push(`v331 unknown member: ${logic.unknownError}`);
   if (logic.team !== "#1003 코너킹/A팀" || logic.teamParsed !== "m1003|A팀") failures.push(`v334 member team ${logic.team} ${logic.teamParsed}`);
+  if (logic.family !== "250,0" || logic.familySplit !== 0) failures.push(`v334 family apart ${logic.family} together ${logic.familySplit}/20`);
   if (logic.found !== "m1001" || logic.ident !== 1001) failures.push(`v331 member link ${logic.found} ${logic.ident}`);
   if (logic.season !== "member#1001" || logic.venueSeason !== "no:a#3") failures.push(`v331 season keys ${logic.season} ${logic.venueSeason}`);
   if (!logic.panelCount || !logic.panelIn || !logic.panelAdd) failures.push(`v331 check-in panel ${JSON.stringify(logic)}`);

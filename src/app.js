@@ -303,7 +303,21 @@ function shuffle(array) {
       const attemptsByLevel = { none: 1, low: 120, medium: 500, high: 1500 };
       const teamAttempts = attemptsByLevel[state.settings.avoidance] ?? 1500;
       const rematchAttempts = rematchOpponentHistoryV300 && rematchOpponentHistoryV300.size ? (attemptsByLevel[getRematchAvoidanceLevelV300()] ?? 1) : 1;
-      return Math.max(teamAttempts, rematchAttempts);
+      return Math.max(teamAttempts, rematchAttempts, familyInStageV334 ? 300 : 1);
+    }
+
+    // v334: set by generateStage when two members of one family are in the players being grouped.
+    let familyInStageV334 = false;
+
+    function hasFamilyPairV334(players) {
+      const seen = new Set();
+      return (players || []).some(p => {
+        const key = p && !p.isEmptyLane ? memberFamilyKeyV334(p.sourcePlayerId || p.id) : "";
+        if (!key) return false;
+        if (seen.has(key)) return true;
+        seen.add(key);
+        return false;
+      });
     }
 
     // Opponents already met earlier in this tournament, keyed by a sorted player-id pair.
@@ -377,8 +391,23 @@ function shuffle(array) {
       return count;
     }
 
+    // v334: members of one family (a parent account and its children) are kept apart like a team, whatever the team setting.
+    function familyScoreV334(groups) {
+      let score = 0;
+      groups.forEach(group => {
+        const families = new Map();
+        group.forEach(p => {
+          if (!p || p.isEmptyLane) return;
+          const key = memberFamilyKeyV334(p.sourcePlayerId || p.id);
+          if (key) families.set(key, (families.get(key) || 0) + 1);
+        });
+        families.forEach(count => { if (count >= 2) score += (count * (count - 1) / 2) * 250; });
+      });
+      return score;
+    }
+
     function scoreGroups(groups) {
-      const rematchScore = rematchScoreV300(groups);
+      const rematchScore = rematchScoreV300(groups) + familyScoreV334(groups);
       if (state.settings.avoidance === "none") return rematchScore;
 
       let score = rematchScore;
@@ -581,6 +610,7 @@ function shuffle(array) {
     function generateStage(players, qualifierIndex, stageIndex, stageName, fixedGroupCount = null) {
       const laneCount = state.settings.laneCount;
       rematchOpponentHistoryV300 = getRematchAvoidanceLevelV300() === "none" ? null : collectOpponentHistoryV300();
+      familyInStageV334 = hasFamilyPairV334(players);
       let best = null;
       let bestScore = Infinity;
       let tries = 1;
@@ -8377,6 +8407,13 @@ function parseBooleanCell(value, defaultValue = false) {
         realName: String(memberRealNamesV331[n]?.realName || ""), team: String(member.team || ""), contact: "", contactStatus: "missing", active: true,
         venueId: currentVenueId(), venueName: currentVenueName(), absentV331: !memberCheckinsV331[n]
       };
+    }
+
+    function memberFamilyKeyV334(id) {
+      const no = memberNoFromIdV331(id);
+      const member = no ? memberCacheV331[no] : null;
+      if (!member) return "";
+      return `fam${member.parentNo || no}`;
     }
 
     function memberNoFromIdV331(id) {
