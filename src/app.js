@@ -7116,8 +7116,8 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .home-v313{max-width:560px;margin:0 auto}
 #app .home-brand-v313{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:14px 16px;margin-top:12px}
 #app .home-brand-v313 b{font-size:16px;color:#111827}
-#app .home-pill-v313{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:#fde7f0;color:#be185d}
-#app .home-hero-v313{background:linear-gradient(135deg,#be185d,#7c3aed);color:#fff;border-radius:20px;padding:18px;margin-top:12px}
+#app .home-pill-v313{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:#e7effd;color:#1853be}
+#app .home-hero-v313{background:linear-gradient(135deg,#1853be,#7c3aed);color:#fff;border-radius:20px;padding:18px;margin-top:12px}
 #app .home-v313 .home-hero-v313 h1{margin:0!important;font-size:24px!important;color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important}
 #app .home-v313 .home-hero-v313 p{margin:6px 0 0!important;font-size:14px!important;color:#fff!important;opacity:.92}
 #app .home-v313 button.home-live-v313{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;height:auto!important;min-height:44px!important;margin-top:12px!important;background:rgba(255,255,255,.2)!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:14px!important;padding:11px 12px!important;font-size:14px!important;font-weight:700!important;color:#fff!important;box-shadow:none!important;text-align:left!important}
@@ -7144,7 +7144,7 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .op-step-v313{flex:1;text-align:center;font-size:12px;padding:7px 2px;border-radius:10px;background:#fff;border:1px solid #e5e7eb;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #app .op-step-v313.is-done{background:#dcfce7;color:#166534;border-color:#86efac}
 #app .op-next-wrap-v314{display:flex;flex-direction:column;gap:10px;margin-top:4px}
-#app button.op-next-v314{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;width:100%!important;height:auto!important;min-height:64px!important;background:#be185d!important;border:0!important;color:#fff!important;border-radius:16px!important;padding:12px 16px!important;text-align:left!important;box-shadow:0 6px 16px rgba(190,24,93,.25)!important}
+#app button.op-next-v314{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;width:100%!important;height:auto!important;min-height:64px!important;background:#1853be!important;border:0!important;color:#fff!important;border-radius:16px!important;padding:12px 16px!important;text-align:left!important;box-shadow:0 6px 16px rgba(24,83,190,.25)!important}
 #app .op-next-v314 span{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
 #app .op-next-v314 small{font-size:12px;opacity:.9;color:#fff}#app .op-next-v314 b{font-size:19px;color:#fff}
 #app .op-next-v314 em{font-style:normal;font-size:13px;opacity:.95;text-align:right;color:#fff;white-space:normal}
@@ -7154,10 +7154,10 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .op-quick-step-v314 label{font-size:14px;color:#111827}
 #app .op-quick-step-v314 textarea.mini-input{height:auto!important;min-height:110px!important;resize:vertical;font-size:14px!important;line-height:1.5!important;padding:8px 10px!important;white-space:pre-wrap!important}
 #app .qp-add-v325{display:flex;gap:8px;align-items:stretch}
-#app .qp-add-v325 input.mini-input{flex:1;min-width:0;height:42px!important;font-size:17px!important;border:2px solid #be185d!important;border-radius:12px!important;padding:0 12px!important}
+#app .qp-add-v325 input.mini-input{flex:1;min-width:0;height:42px!important;font-size:17px!important;border:2px solid #1853be!important;border-radius:12px!important;padding:0 12px!important}
 #app .qp-add-v325 button.qp-go-v325{flex:0 0 72px;height:42px!important;min-height:42px!important;margin:0!important;padding:0!important;border-radius:12px!important;font-size:17px!important;font-weight:800!important}
 #app .qp-hint-v325{font-size:12px!important;line-height:1.5!important;color:#6b7280!important;margin:0 2px!important}
-#app .qp-count-v325{color:#be185d;font-weight:800}
+#app .qp-count-v325{color:#1853be;font-weight:800}
 #app .qp-list-v325{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 #app .qp-row-v325{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:42px;padding:0 4px 0 10px;background:#fff;border:1px solid #e5e7eb;border-radius:10px}
 #app .qp-name-v325{display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:15px}
@@ -7169,11 +7169,11 @@ function parseBooleanCell(value, defaultValue = false) {
 #app button.qp-clear-v325{color:#b91c1c!important}
 #app .op-quick-actions-v314{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}
 #app .op-quick-actions-v314 button{min-height:40px!important;height:auto!important;font-size:13px!important;padding:6px!important}
-#app .op-step-v313.is-current{background:#be185d;color:#fff;border-color:#be185d;font-weight:700}
+#app .op-step-v313.is-current{background:#1853be;color:#fff;border-color:#1853be;font-weight:700}
 #app button.op-step-pick-v323{display:block!important;height:auto!important;min-height:0!important;margin:0!important;font:inherit!important;font-size:12px!important;line-height:1.2!important;padding:7px 2px!important;border-radius:10px!important;cursor:pointer;box-shadow:none!important}
 #app button.op-step-pick-v323.is-todo{background:#fff!important;color:#6b7280!important;border:1px solid #e5e7eb!important}
 #app button.op-step-pick-v323.is-done{background:#dcfce7!important;color:#166534!important;border:1px solid #86efac!important}
-#app button.op-step-pick-v323.is-current{background:#be185d!important;color:#fff!important;border:1px solid #be185d!important;font-weight:700!important}
+#app button.op-step-pick-v323.is-current{background:#1853be!important;color:#fff!important;border:1px solid #1853be!important;font-weight:700!important}
 #app button.op-step-pick-v323.is-viewing{outline:2px solid #111827;outline-offset:1px;font-weight:800!important}
 #app .op-quick-step-v314 .match-mode-grid-v140{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;margin:0!important}
 #app .op-quick-step-v314 .match-mode-grid-v140 button{min-height:40px!important;height:auto!important;font-size:13px!important;padding:6px 4px!important;margin:0!important}
@@ -7187,7 +7187,7 @@ function parseBooleanCell(value, defaultValue = false) {
   html body #app .operator-shell-v211[data-op-section-v323="tools"] #operatorMatchAreaV147,
   html body #app .operator-shell-v211[data-op-section-v323="tools"] #operatorSetupAreaV214,
   html body #app .operator-shell-v211 .op-next-v314{display:none!important}
-  html body #app .operator-mobile-dock-v233 > button.operator-mobile-section-button-v233[aria-pressed="true"]{color:#be185d!important;box-shadow:inset 0 -3px 0 #be185d!important}
+  html body #app .operator-mobile-dock-v233 > button.operator-mobile-section-button-v233[aria-pressed="true"]{color:#1853be!important;box-shadow:inset 0 -3px 0 #1853be!important}
 }
 `;
       document.head.appendChild(style);
@@ -10956,7 +10956,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-v301.pos-top { top: 28px; }
       .ovl-v301-card { display: flex; align-items: stretch; flex: none; width: max-content; border-radius: 14px; overflow: hidden; background: rgba(14, 16, 22, .88); box-shadow: 0 8px 28px rgba(0,0,0,.45); color: #fff; transform: scale(var(--ovl-scale, 1)); transform-origin: center bottom; }
       .ovl-v301.pos-top .ovl-v301-card { transform-origin: center top; }
-      .ovl-v301-head { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 20px; background: #d84d89; min-width: 150px; }
+      .ovl-v301-head { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 14px 20px; background: #4d7fd8; min-width: 150px; }
       .ovl-v301-head small { font-size: 15px; font-weight: 700; opacity: .9; white-space: nowrap; }
       .ovl-v301-head strong { font-size: 30px; font-weight: 900; line-height: 1.05; white-space: nowrap; }
       .ovl-v301-lanes { display: flex; }

@@ -8,7 +8,7 @@
     --op-mobile-line-v255: #dbe3ee;
     --op-mobile-text-v255: #0f172a;
     --op-mobile-muted-v255: #64748b;
-    --op-mobile-accent-v255: #c02665;
+    --op-mobile-accent-v255: #265dc0;
     --op-mobile-danger-v255: #b91c1c;
     --op-mobile-danger-bg-v255: #fff1f2;
     --op-mobile-radius-v255: 8px;
@@ -89,7 +89,7 @@
     border: 1px solid var(--op-mobile-line-v255) !important;
     border-radius: var(--op-mobile-radius-v255) !important;
     background:
-      linear-gradient(135deg, rgba(255, 255, 255, .99), rgba(255, 247, 251, .96) 55%, rgba(248, 250, 252, .99)),
+      linear-gradient(135deg, rgba(255, 255, 255, .99), rgba(247, 250, 255, .96) 55%, rgba(248, 250, 252, .99)),
       var(--op-mobile-surface-v255) !important;
   }
 
@@ -143,9 +143,9 @@
     place-items: center !important;
     min-height: 28px !important;
     padding: 0 12px !important;
-    border: 1px solid #f3c9da !important;
+    border: 1px solid #c9d8f3 !important;
     border-radius: 999px !important;
-    background: #fff7fb !important;
+    background: #f7faff !important;
     color: var(--op-mobile-accent-v255) !important;
     font-size: 12px !important;
     font-weight: 900 !important;
@@ -234,7 +234,7 @@
     min-height: 36px !important;
     padding: 0 8px !important;
     border-radius: var(--op-mobile-radius-v255) !important;
-    background: #fff1f7 !important;
+    background: #f1f6ff !important;
     color: var(--op-mobile-accent-v255) !important;
     font-size: 12px !important;
     font-weight: 950 !important;
@@ -476,8 +476,8 @@
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-stage-v227 button.operator-slot-v227.selected {
     border-color: var(--op-mobile-accent-v255) !important;
-    background: #fff1f7 !important;
-    box-shadow: inset 4px 0 0 var(--op-mobile-accent-v255), 0 0 0 1px rgba(192, 38, 101, .18) !important;
+    background: #f1f6ff !important;
+    box-shadow: inset 4px 0 0 var(--op-mobile-accent-v255), 0 0 0 1px rgba(38, 93, 192, .18) !important;
   }
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-stage-v227 button.operator-slot-v227.selected::after {
@@ -787,8 +787,8 @@
   }
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-stage-v227 .operator-group-current-v285 {
-    border-color: #e9a9c4 !important;
-    background: #fffafd !important;
+    border-color: #a9c0e9 !important;
+    background: #fafcff !important;
     box-shadow: inset 4px 0 0 var(--op-mobile-accent-v255) !important;
   }
 
