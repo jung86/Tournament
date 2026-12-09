@@ -646,6 +646,8 @@ function shuffle(array) {
       }
       if (players.length < (isGgpMode() ? 1 : 2)) return isGgpMode() ? "예선 참가자는 최소 1명 이상 필요합니다." : "참가자는 최소 2명 이상 필요합니다.";
       if (players.length > 150) return "현재 버전은 150명 이하를 권장합니다.";
+      const memberError = memberStartErrorV331();
+      if (memberError) return memberError;
 
       const names = parseParticipants().map(p => p.name);
       const duplicated = [...new Set(names.filter((name, index) => names.indexOf(name) !== index))];
@@ -2906,7 +2908,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const numbered = splitPlayerNoV329(cleanName);
       const byNo = numbered ? findRosterByNoV329(numbered.no) : null;
       if (byNo) {
-        return { id: byNo.id, name: numbered.rest || byNo.nickname || byNo.name || cleanName, team: cleanTeam || byNo.team || "", realName: byNo.realName || "", contact: byNo.contact || "", contactStatus: byNo.contactStatus || contactStatusOf(byNo), venueId: byNo.venueId || currentVenueId(), venueName: byNo.venueName || currentVenueName() };
+        return { id: byNo.id, name: numbered.rest || byNo.nickname || byNo.name || cleanName, team: cleanTeam || byNo.team || "", realName: byNo.realName || "", contact: byNo.contact || "", contactStatus: byNo.contactStatus || contactStatusOf(byNo), venueId: byNo.venueId || currentVenueId(), venueName: byNo.venueName || currentVenueName(), ...(byNo.absentV331 ? { absentV331: true } : {}) };
       }
       const roster = findRosterMatch(cleanName, cleanTeam);
       if (roster) {
@@ -3011,9 +3013,10 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const team = document.getElementById("emergencyAddTeam")?.value.trim();
       const player = normalizeEmergencyParticipant(name, team);
       if (!player) return showError("추가할 선수명을 입력하세요.");
+      if (player.absentV331) return showError(`#${memberNoFromIdV331(player.id)} 회원은 오늘 참석을 안 눌렀어요. 참석을 눌러야 경기에 나갈 수 있어요.`);
       const existing = getAllStagePlayers().find(item => String(item.id) === String(player.id) || (item.name === player.name && item.team === player.team));
       if (existing && !isPlayerWithdrawn(existing.id)) return showError("이미 대회 명단 또는 현재 경기 안에 있는 선수입니다.");
-      const rosterNo = playerNoOfV329(loadRoster().find(item => String(item.id) === String(player.id)));
+      const rosterNo = memberNoFromIdV331(player.id) || playerNoOfV329(loadRoster().find(item => String(item.id) === String(player.id)));
       const line = `${rosterNo ? `#${rosterNo} ` : ""}${player.name}${player.team ? "/" + player.team : ""}`;
       const lines = String(state.inputText || "").split(/\r?\n/).map(v => v.trim()).filter(Boolean);
       if (!lines.some(v => { const e = parseQuickLineV315(v); return e && e.name === player.name && e.team === (player.team || ""); })) state.inputText = [...lines, line].join("\n");
@@ -3333,11 +3336,13 @@ function setBroadcastStage(roundIndex, stageIndex) {
         const to = item.team ? `${item.suggest}/${item.team}` : item.suggest;
         return `<div class="quick-similar-v315">⚠ <b>${escapeHtml(item.entry.line)}</b> → 선수 명단의 <b>${escapeHtml(to)}</b>와 같은 사람인가요? <button type="button" class="ghost" onclick="fixQuickNameV315(${escapeAttr(JSON.stringify(item.entry.line))}, ${escapeAttr(JSON.stringify(to))})">명단 이름으로 바꾸기</button></div>`;
       }).join("");
-      const missingNo = (report.missingNo || []).map(entry => `<div class="quick-similar-v315">⚠ <b>#${escapeHtml(entry.no)}</b> 번호가 선수 명단에 없어요. 번호를 확인하거나 명단에 먼저 등록하세요.</div>`).join("");
+      const missingNo = (report.missingNo || []).map(entry => `<div class="quick-similar-v315">⚠ <b>#${escapeHtml(entry.no)}</b> 번호가 선수 명단에 없어요. 번호를 확인하거나 명단에 먼저 등록하세요.</div>`).join("")
+        + entries.filter(entry => entry.absent).map(entry => `<div class="quick-similar-v315">⚠ <b>#${escapeHtml(entry.no)} ${escapeHtml(entry.name)}</b> 오늘 참석을 안 눌렀어요. 참석을 눌러야 경기에 나갈 수 있어요.</div>`).join("");
       const rows = entries.map((entry, index) => `<div class="qp-row-v325"><span class="qp-name-v325"><i>${index + 1}</i>${entry.no && !entry.unknownNo ? `<span class="player-no-v329">#${escapeHtml(entry.no)}</span>` : ""}<span class="qp-txt-v325"><b>${escapeHtml(entry.name)}</b>${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span></span><button type="button" class="qp-x-v325" aria-label="${escapeAttr(`${entry.name} 빼기`)}" onclick="removeQuickPlayerV325(${index})">×</button></div>`).join("");
       return `<div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickAddV325"><b>② 참가자</b> <span id="quickCountV314" class="qp-count-v325">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
             <div class="qp-add-v325"><input id="quickAddV325" class="mini-input" placeholder="이름 쓰고 추가" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">추가</button></div>
-            <div class="hint qp-hint-v325">이름만 쓰면 돼요. 팀명은 안 써도 돼요.<br>선수 번호로 넣으려면 <b>#12</b> 또는 <b>#12 오늘닉네임</b>처럼 쓰세요.<br>카톡 명단을 붙여넣으면 한 번에 들어가요.</div>
+            <div class="hint qp-hint-v325">이름만 쓰면 돼요. 팀명은 안 써도 돼요.<br>선수 번호나 회원번호로 넣으려면 <b>#12</b>, <b>#1024</b>처럼 쓰세요.<br>카톡 명단을 붙여넣으면 한 번에 들어가요.</div>
+            ${renderMemberCheckinPanelV331()}
             ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${missingNo}${similar}
             <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="openDbPage()">명단에서 고르기</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : (entries.length ? `<button type="button" class="ghost qp-clear-v325" onclick="clearQuickPlayersV325()">전체 지우기</button>` : "")}</div></div>`;
     }
@@ -3416,7 +3421,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
           const name = restEntry?.name || (hit ? String(hit.nickname || hit.name || hit.realName || "") : "") || `#${numbered.no}`;
           const team = restEntry?.team || (hit ? String(hit.team || "") : "");
           const label = name === `#${numbered.no}` ? name : `#${numbered.no} ${name}`;
-          return { name, team, no: numbered.no, unknownNo: !hit, line: team ? `${label}/${team}` : label };
+          return { name, team, no: numbered.no, unknownNo: !hit, absent: Boolean(hit?.absentV331), line: team ? `${label}/${team}` : label };
         }
       }
       let name = text;
@@ -7862,6 +7867,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     async function logoutUser() {
+      stopMemberSyncV331();
       if (firebaseAuth) await firebaseAuth.signOut().catch(() => {});
       currentAuthUser = null;
       currentUserProfile = null;
@@ -8289,6 +8295,8 @@ function parseBooleanCell(value, defaultValue = false) {
     function findRosterByNoV329(no, roster = loadRoster()) {
       const n = Number(no);
       if (!Number.isInteger(n) || n <= 0) return null;
+      const member = memberAsRosterV331(n);
+      if (member) return member;
       const venueId = currentVenueId();
       return roster.find(player => player.active && playerNoOfV329(player) === n && (!isAdminUser() || String(player.venueId || "") === venueId))
         || roster.find(player => player.active && playerNoOfV329(player) === n)
@@ -8308,6 +8316,254 @@ function parseBooleanCell(value, defaultValue = false) {
     function playerNoBadgeV329(player) {
       const n = playerNoOfV329(player);
       return n ? `<span class="player-no-v329">#${n}</span>` : "";
+    }
+
+    /* v331: player members from the sign-up site (join/). Member numbers are shared by every venue (1001+),
+       members are not copied into venue rosters: they are read from members/ and linked by "#1024".
+       A member can only be put in a tournament after checking in today (checkins/{venueId}/{YYYY-MM-DD KST})
+       from the venue QR. Real names (memberPrivate) are readable by admins only. */
+    const MEMBER_FIRST_NO_V331 = 1001;
+    var memberCacheV331 = {};
+    var memberRealNamesV331 = {};
+    var memberCheckinsV331 = {};
+    var memberLoadedV331 = false;
+    var memberSyncKeyV331 = "";
+    var memberSyncOffV331 = [];
+
+    function memberTodayKeyV331() {
+      return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+
+    function stopMemberSyncV331() {
+      memberSyncOffV331.forEach(off => { try { off(); } catch (error) { /* ignore */ } });
+      memberSyncOffV331 = [];
+      memberSyncKeyV331 = "";
+      memberLoadedV331 = false;
+      memberCacheV331 = {};
+      memberRealNamesV331 = {};
+      memberCheckinsV331 = {};
+    }
+
+    function ensureMemberSyncV331() {
+      const db = initFirebase();
+      if (!db || !currentAuthUser || !canOperate()) return;
+      const venueId = currentVenueId();
+      const key = `${currentAuthUser.uid}|${venueId}|${memberTodayKeyV331()}|${isAdminUser() ? "a" : "v"}`;
+      if (memberSyncKeyV331 === key) return;
+      stopMemberSyncV331();
+      memberSyncKeyV331 = key;
+      const watch = (path, apply) => {
+        const ref = db.ref(path);
+        const handler = snapshot => { if (memberSyncKeyV331 === key) { apply(snapshot.val() || {}); refreshMemberViewsV331(); } };
+        ref.on("value", handler, error => console.warn(`${path} read failed`, error));
+        memberSyncOffV331.push(() => ref.off("value", handler));
+      };
+      watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; });
+      if (isAdminUser()) watch("memberPrivate", value => { memberRealNamesV331 = value; });
+      if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; });
+    }
+
+    function isMemberNoV331(no) {
+      const n = Number(no);
+      return Number.isInteger(n) && n >= MEMBER_FIRST_NO_V331;
+    }
+
+    function memberAsRosterV331(no) {
+      const n = Number(no);
+      const member = isMemberNoV331(n) ? memberCacheV331[n] : null;
+      if (!member) return null;
+      return {
+        id: `m${n}`, no: n, memberNo: n, nickname: String(member.nickname || ""), name: String(member.nickname || ""),
+        realName: String(memberRealNamesV331[n]?.realName || ""), team: "", contact: "", contactStatus: "missing", active: true,
+        venueId: currentVenueId(), venueName: currentVenueName(), absentV331: !memberCheckinsV331[n]
+      };
+    }
+
+    function memberNoFromIdV331(id) {
+      const m = String(id || "").match(/^m(\d{4,7})$/);
+      return m && isMemberNoV331(m[1]) ? Number(m[1]) : 0;
+    }
+
+    // "#1031" lines for members who have not checked in today (or member data that has not loaded yet).
+    function memberEntryProblemsV331(text = state.inputText) {
+      const absent = [];
+      const unknown = [];
+      parseQuickListV315(text).entries.forEach(entry => {
+        if (!entry.no || !isMemberNoV331(entry.no)) return;
+        if (!memberLoadedV331 || entry.unknownNo) unknown.push(entry);
+        else if (entry.absent) absent.push(entry);
+      });
+      return { absent, unknown };
+    }
+
+    function memberStartErrorV331() {
+      const { absent, unknown } = memberEntryProblemsV331();
+      if (absent.length) return `오늘 참석을 안 누른 회원이 있어요: ${absent.map(entry => `#${entry.no} ${entry.name}`).join(", ")}. 회원은 경기장 QR로 참석을 눌러야 경기에 나갈 수 있어요.`;
+      if (unknown.length) return memberLoadedV331
+        ? `없는 회원번호예요: ${unknown.map(entry => `#${entry.no}`).join(", ")}`
+        : "회원 정보를 아직 못 불러왔어요. 잠시 뒤 다시 시작하세요.";
+      return "";
+    }
+
+    function renderMemberCheckinPanelV331() {
+      ensureMemberSyncV331();
+      const today = Object.entries(memberCheckinsV331 || {})
+        .map(([no, item]) => ({ no: Number(no), at: Number(item?.at) || 0, nickname: String(memberCacheV331[no]?.nickname || item?.nickname || "") }))
+        .filter(item => isMemberNoV331(item.no))
+        .sort((a, b) => a.at - b.at);
+      const inList = new Set(parseQuickListV315(state.inputText).entries.filter(entry => entry.no).map(entry => Number(entry.no)));
+      const waiting = today.filter(item => !inList.has(item.no));
+      const chips = today.map(item => inList.has(item.no)
+        ? `<span class="chip-v315 member-chip-v331 is-in">#${item.no} ${escapeHtml(item.nickname)} ✓</span>`
+        : `<button type="button" class="chip-v315 member-chip-v331" onclick="addCheckedInMembersV331([${item.no}])">+ #${item.no} ${escapeHtml(item.nickname)}</button>`).join("");
+      return `<div class="member-checkin-v331" id="memberCheckinV331">
+        <div class="member-checkin-head-v331"><b>오늘 참석 회원 ${today.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="addCheckedInMembersV331()">${waiting.length}명 모두 넣기</button>` : ""}<button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
+        ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 경기장 QR을 찍고 참석을 누르면 여기에 떠요.</div>`}
+      </div>`;
+    }
+
+    function refreshMemberViewsV331() {
+      const panel = document.getElementById("memberCheckinV331");
+      if (panel) {
+        const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+        if (!typing && String(state.tournament?.status || "draft") === "draft" && typeof renderOperator === "function") renderOperator();
+        else panel.outerHTML = renderMemberCheckinPanelV331();
+      }
+      const card = document.getElementById("memberCardV331");
+      if (card) card.outerHTML = renderMemberCardV331();
+    }
+
+    function addCheckedInMembersV331(nos) {
+      const list = (Array.isArray(nos) ? nos : Object.keys(memberCheckinsV331 || {}).map(Number))
+        .filter(no => memberCheckinsV331[no] && memberCacheV331[no]);
+      if (!list.length) return;
+      const lines = list.sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0))
+        .map(no => `#${no} ${memberCacheV331[no].nickname || ""}`.trim());
+      addQuickPlayersFromTextV325(lines.join("\n"));
+    }
+
+    function memberCheckinUrlV331(venueId, key, venueName) {
+      const base = location.origin + location.pathname.replace(/[^/]*$/, "");
+      const params = new URLSearchParams({ v: venueId, k: key, n: venueName || venueId });
+      return `${base}join/#${params.toString()}`;
+    }
+
+    function randomCheckinKeyV331() {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";
+      const bytes = new Uint8Array(12);
+      crypto.getRandomValues(bytes);
+      return Array.from(bytes, b => chars[b % chars.length]).join("");
+    }
+
+    function loadQrLibV331() {
+      if (window.qrcode) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";
+        script.crossOrigin = "anonymous";
+        script.onload = () => (window.qrcode ? resolve() : reject(new Error("qrcode missing")));
+        script.onerror = () => reject(new Error("qrcode load failed"));
+        document.head.appendChild(script);
+      });
+    }
+
+    async function openCheckinQrV331(renew = false) {
+      const db = initFirebase();
+      const venueId = currentVenueId();
+      const venueName = currentVenueName();
+      if (!db || !currentAuthUser || !venueId) return showError("경기장 계정으로 로그인해야 참석 QR을 만들 수 있어요.");
+      if (renew && !confirm("QR을 새로 만들면 예전에 붙인 QR로는 참석할 수 없어요. 새로 만들까요?")) return;
+      const win = window.open("", "_blank");
+      try {
+        const ref = db.ref(`venueCheckin/${venueId}`);
+        let key = renew ? "" : String((await ref.get()).val()?.key || "");
+        if (!key) {
+          key = randomCheckinKeyV331();
+          await ref.set({ key, updatedAt: firebase.database.ServerValue.TIMESTAMP });
+        }
+        const url = memberCheckinUrlV331(venueId, key, venueName);
+        if (!win) return prompt("팝업이 막혔어요. 이 주소로 QR을 만들어 주세요.", url);
+        let svg = "";
+        try {
+          await loadQrLibV331();
+          const qr = window.qrcode(0, "M");
+          qr.addData(url);
+          qr.make();
+          svg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+        } catch (error) {
+          console.warn("QR library failed", error);
+        }
+        win.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(venueName)} 참석 QR</title>
+          <style>body{font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:32px;color:#111}h1{font-size:34px;margin:0 0 6px}p{font-size:20px;margin:6px 0}#qr svg{width:min(78vw,420px);height:auto}small{color:#666;word-break:break-all}.no-print{margin-top:20px}@media print{.no-print{display:none}}</style></head>
+          <body><h1>${escapeHtml(venueName)}</h1><p><b>선수 참석</b> · 휴대폰 카메라로 찍으세요</p><div id="qr">${svg || "QR을 못 만들었어요. 아래 주소로 들어오세요."}</div>
+          <p>회원이 아니면 찍은 뒤 가입하고 참석을 눌러요.</p><small>${escapeHtml(url)}</small>
+          <div class="no-print"><button onclick="print()" style="font-size:18px;padding:10px 22px">인쇄</button></div></body></html>`);
+        win.document.close();
+      } catch (error) {
+        if (win) win.close();
+        console.warn("check-in QR failed", error);
+        showError("참석 QR을 만들지 못했어요. Firebase 규칙이 올라가 있는지 확인하세요.");
+      }
+    }
+
+    function renderMemberCardV331() {
+      ensureMemberSyncV331();
+      const admin = isAdminUser();
+      const members = Object.entries(memberCacheV331 || {})
+        .map(([no, item]) => ({ no: Number(no), ...item }))
+        .filter(item => isMemberNoV331(item.no))
+        .sort((a, b) => b.no - a.no);
+      const rows = members.slice(0, 300).map(item => {
+        const children = Object.keys(item.children || {}).map(no => `#${no}`).join(" ");
+        const family = item.parentNo ? `#${escapeHtml(item.parentNo)}의 자녀` : (children ? `자녀 ${escapeHtml(children)}` : "-");
+        const checked = memberCheckinsV331[item.no] ? `<span class="pill">오늘 참석</span>` : "";
+        const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
+        return `<tr><td data-label="회원번호"><span class="player-no-v329">#${item.no}</span></td><td data-label="닉네임"><b>${escapeHtml(item.nickname || "")}</b> ${checked}</td>${admin ? `<td data-label="본명">${escapeHtml(memberRealNamesV331[item.no]?.realName || "")}</td>` : ""}<td data-label="가족">${family}</td>${admin ? `<td data-label="관리"><div class="member-actions-v331">${actions}</div></td>` : ""}</tr>`;
+      }).join("");
+      const joinUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "join/";
+      return `<section class="card ui-panel-v212 member-card-v331" id="memberCardV331">
+        <div class="db-panel-title"><div><h2>가입 회원</h2><div class="meta">${memberLoadedV331 ? `${members.length}명` : "불러오는 중"} · 공통 회원번호 · 가입 주소 ${escapeHtml(joinUrl)}</div></div><div class="db-actions"><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button>${admin ? "" : ""}</div></div>
+        <div class="hint">회원은 대회 참가자에 <b>#회원번호</b>로 넣어요. 오늘 참석을 누른 회원만 대회를 시작할 수 있어요.${admin ? "" : " 본명은 관리자만 봐요."}</div>
+        ${rows ? `<div class="member-table-wrap-v331"><table class="member-table-v331"><thead><tr><th>회원번호</th><th>닉네임</th>${admin ? "<th>본명</th>" : ""}<th>가족</th>${admin ? "<th>관리</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="hint">아직 가입한 회원이 없어요.</div>`}
+      </section>`;
+    }
+
+    async function resetMemberPinV331(no) {
+      const db = initFirebase();
+      const member = memberCacheV331[no];
+      if (!db || !member || !isAdminUser()) return;
+      if (!confirm(`#${no} ${member.nickname || ""} 비밀번호 초기화 코드를 만들까요? 자녀 번호도 같이 옮겨집니다.`)) return;
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const bytes = new Uint8Array(8);
+      crypto.getRandomValues(bytes);
+      const code = Array.from(bytes, b => chars[b % chars.length]).join("");
+      const at = firebase.database.ServerValue.TIMESTAMP;
+      const updates = { [`memberResets/${no}`]: { code, at } };
+      Object.keys(member.children || {}).forEach(childNo => { updates[`memberResets/${childNo}`] = { code, at }; });
+      try {
+        await db.ref().update(updates);
+        alert(`초기화 코드: ${code}\n\n회원에게 이 코드를 알려 주세요. 가입 사이트에서 "비밀번호를 잊었어요"를 눌러 새 비밀번호를 만들 수 있어요. 하루 동안만 쓸 수 있어요.`);
+      } catch (error) {
+        console.warn("member reset failed", error);
+        showError("초기화 코드를 만들지 못했어요.");
+      }
+    }
+
+    async function deleteMemberV331(no) {
+      const db = initFirebase();
+      const member = memberCacheV331[no];
+      if (!db || !member || !isAdminUser()) return;
+      const children = Object.keys(member.children || {});
+      if (children.length) return alert(`자녀 회원(${children.map(c => `#${c}`).join(", ")})을 먼저 삭제하세요.`);
+      if (!confirm(`#${no} ${member.nickname || ""} 회원을 삭제할까요? 지난 경기 기록은 남아요.`)) return;
+      const updates = { [`members/${no}`]: null, [`memberPrivate/${no}`]: null, [`memberLogin/${no}`]: null };
+      if (member.parentNo) updates[`members/${member.parentNo}/children/${no}`] = null;
+      try {
+        await db.ref().update(updates);
+      } catch (error) {
+        console.warn("member delete failed", error);
+        showError("회원을 삭제하지 못했어요.");
+      }
     }
 
     function persistAdminRosterPlayer(player) {
@@ -8682,7 +8938,7 @@ function parseBooleanCell(value, defaultValue = false) {
             </section>
 
             <section class="card ui-panel-v212 selected-box db-selected-card-v121"><div class="db-panel-title"><h2>참가자 선택</h2><span class="pill"><span id="selectedCount">0</span>명 선택</span></div><div class="db-actions db-selected-actions-v121" style="margin-bottom:10px;"><button class="ghost" onclick="selectRecentPlayers()">최근 참가자</button><button class="ghost" onclick="selectFavoritePlayers()">즐겨찾기</button><button class="ghost" onclick="clearSelectedPlayers()">선택 해제</button></div><div id="selectedPreview" class="finalist-grid selected-preview-v145"></div><button class="primary db-primary-action-v120 db-primary-action-v121" onclick="applySelectedPlayersToTournament()">선택 선수로 대진 생성 준비</button></section>
-          </aside><main class="db-player-main-v98 db-player-main-v99"><section class="card ui-panel-v212 db-roster-list-card-v98 db-roster-list-card-v99"><div class="db-panel-title"><div><h2>선수 명부</h2><div class="meta">총 ${roster.length}명 · 표시 ${filtered.length}명</div></div><div class="db-actions db-filter-actions"><input class="mini-input" aria-label="선수 명단 검색" placeholder="검색(이름/팀/경기장)" value="${escapeHtml(dbSearchText)}" oninput="setDbSearch(this.value)"  /><select aria-label="팀 필터" onchange="setDbTeamFilter(this.value)" ><option value="전체">전체 팀</option>${teams.map(team => `<option value="${escapeHtml(team)}" ${team === dbTeamFilter ? "selected" : ""}>${escapeHtml(team)}</option>`).join("")}</select><select aria-label="선수 상태 필터" onchange="setDbStatusFilter(this.value)" >${["전체", "활성", "비활성", "즐겨찾기", "연락처 있음", "연락처 없음"].map(value => `<option value="${value}" ${value === dbStatusFilter ? "selected" : ""}>${value}</option>`).join("")}</select></div></div><div class="db-stat-grid"><div class="db-stat"><small>전체 선수</small><strong>${roster.length}</strong></div><div class="db-stat"><small>활성 선수</small><strong>${activeCount}</strong></div><div class="db-stat"><small>즐겨찾기</small><strong>${favoriteCount}</strong></div><div class="db-stat"><small>연락처 미등록</small><strong>${missingContactCount}</strong></div></div><div class="db-bulk-toolbar"><div><label class="db-checkline"><input type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /> 일괄 선택</label><span class="hint db-bulk-count-v130">${filtered.length}명 · 선택 ${visibleSelectedCount}명</span></div><div class="db-bulk-buttons"><button class="ghost" onclick="selectVisiblePlayers()">전체 선택</button><button class="ghost" onclick="deselectVisiblePlayers()">선택 해제</button><button class="ghost" onclick="selectAllActivePlayers()">활성 선수만 선택</button><button class="ghost roster-bulk-delete-v329" onclick="deleteSelectedRosterPlayersV329()" ${visibleSelectedCount ? "" : "disabled"}>선택 ${visibleSelectedCount}명 삭제</button>${dbSortButton("no", "번호")}${dbSortButton("realName", "실명")}${dbSortButton("nickname", "닉네임")}${dbSortButton("team", "팀명")}${isAdminUser() ? dbSortButton("venue", "경기장") : ""}${dbSortButton("createdAt", "등록일")}</div></div><div class="roster-table-wrap db-roster-scroll-v98 db-roster-scroll-v99"><table class="roster-table roster-table-v121 ${isAdminUser() ? "roster-table-admin-v203" : "roster-table-venue-v203"}"><thead><tr><th><input aria-label="표시된 활성 선수 일괄 선택" type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /></th><th>★</th>${isAdminUser() ? `<th><button class="ghost table-sort-btn" onclick="setDbSort('venue')">경기장${dbSortField === "venue" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th>` : ""}<th><button class="ghost table-sort-btn" onclick="setDbSort('realName')">실명${dbSortField === "realName" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('nickname')">닉네임${dbSortField === "nickname" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('team')">팀명${dbSortField === "team" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th>연락처</th><th>메모</th><th>상태&관리</th></tr></thead><tbody>${filtered.map(player => renderRosterRow(player)).join("") || `<tr><td colspan="${rosterColspan}"><div class="db-empty">${roster.length ? "조건에 맞는 선수가 없습니다." : "등록된 선수가 없습니다."}</div></td></tr>`}</tbody></table></div></section></main></div></div>`;
+          </aside><main class="db-player-main-v98 db-player-main-v99"><section class="card ui-panel-v212 db-roster-list-card-v98 db-roster-list-card-v99"><div class="db-panel-title"><div><h2>선수 명부</h2><div class="meta">총 ${roster.length}명 · 표시 ${filtered.length}명</div></div><div class="db-actions db-filter-actions"><input class="mini-input" aria-label="선수 명단 검색" placeholder="검색(이름/팀/경기장)" value="${escapeHtml(dbSearchText)}" oninput="setDbSearch(this.value)"  /><select aria-label="팀 필터" onchange="setDbTeamFilter(this.value)" ><option value="전체">전체 팀</option>${teams.map(team => `<option value="${escapeHtml(team)}" ${team === dbTeamFilter ? "selected" : ""}>${escapeHtml(team)}</option>`).join("")}</select><select aria-label="선수 상태 필터" onchange="setDbStatusFilter(this.value)" >${["전체", "활성", "비활성", "즐겨찾기", "연락처 있음", "연락처 없음"].map(value => `<option value="${value}" ${value === dbStatusFilter ? "selected" : ""}>${value}</option>`).join("")}</select></div></div><div class="db-stat-grid"><div class="db-stat"><small>전체 선수</small><strong>${roster.length}</strong></div><div class="db-stat"><small>활성 선수</small><strong>${activeCount}</strong></div><div class="db-stat"><small>즐겨찾기</small><strong>${favoriteCount}</strong></div><div class="db-stat"><small>연락처 미등록</small><strong>${missingContactCount}</strong></div></div><div class="db-bulk-toolbar"><div><label class="db-checkline"><input type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /> 일괄 선택</label><span class="hint db-bulk-count-v130">${filtered.length}명 · 선택 ${visibleSelectedCount}명</span></div><div class="db-bulk-buttons"><button class="ghost" onclick="selectVisiblePlayers()">전체 선택</button><button class="ghost" onclick="deselectVisiblePlayers()">선택 해제</button><button class="ghost" onclick="selectAllActivePlayers()">활성 선수만 선택</button><button class="ghost roster-bulk-delete-v329" onclick="deleteSelectedRosterPlayersV329()" ${visibleSelectedCount ? "" : "disabled"}>선택 ${visibleSelectedCount}명 삭제</button>${dbSortButton("no", "번호")}${dbSortButton("realName", "실명")}${dbSortButton("nickname", "닉네임")}${dbSortButton("team", "팀명")}${isAdminUser() ? dbSortButton("venue", "경기장") : ""}${dbSortButton("createdAt", "등록일")}</div></div><div class="roster-table-wrap db-roster-scroll-v98 db-roster-scroll-v99"><table class="roster-table roster-table-v121 ${isAdminUser() ? "roster-table-admin-v203" : "roster-table-venue-v203"}"><thead><tr><th><input aria-label="표시된 활성 선수 일괄 선택" type="checkbox" ${allVisibleSelected ? "checked" : ""} onchange="toggleVisibleSelectAll(this.checked)" /></th><th>★</th>${isAdminUser() ? `<th><button class="ghost table-sort-btn" onclick="setDbSort('venue')">경기장${dbSortField === "venue" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th>` : ""}<th><button class="ghost table-sort-btn" onclick="setDbSort('realName')">실명${dbSortField === "realName" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('nickname')">닉네임${dbSortField === "nickname" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th><button class="ghost table-sort-btn" onclick="setDbSort('team')">팀명${dbSortField === "team" ? (dbSortDir === "asc" ? " ▲" : " ▼") : ""}</button></th><th>연락처</th><th>메모</th><th>상태&관리</th></tr></thead><tbody>${filtered.map(player => renderRosterRow(player)).join("") || `<tr><td colspan="${rosterColspan}"><div class="db-empty">${roster.length ? "조건에 맞는 선수가 없습니다." : "등록된 선수가 없습니다."}</div></td></tr>`}</tbody></table></div></section>${renderMemberCardV331()}</main></div></div>`;
       if (update !== "page" && app.querySelector(".db-roster-list-card-v99")) {
         const template = document.createElement("template");
         template.innerHTML = markup;
@@ -8831,6 +9087,8 @@ function parseBooleanCell(value, defaultValue = false) {
     function resolvePlayerIdentity(player) {
       if (!player || player.isEmptyLane) return { playerId: "", realName: "", contact: "", no: "" };
       const sourcePlayerId = player.sourcePlayerId || player.originalPlayerId || player.basePlayerId || player.id;
+      const memberNo = memberNoFromIdV331(sourcePlayerId) || memberNoFromIdV331(player.id);
+      if (memberNo) return { playerId: `m${memberNo}`, realName: memberRealNamesV331[memberNo]?.realName || player.realName || "", contact: "", no: memberNo };
       const match = loadRoster().find(item => item.id === sourcePlayerId || item.id === player.id) || findRosterMatch(player.name, player.team);
       return { playerId: match?.id || sourcePlayerId || player.id || "", realName: match?.realName || player.realName || "", contact: match?.contact || player.contact || "", no: playerNoOfV329(match) || "" };
     }
@@ -8850,6 +9108,7 @@ function exportTournamentCsv() {
         레인: row.레인 || "",
         선수명: row.선수명 || row.닉네임 || "",
         ...(Number(row.선수번호) > 0 ? { 선수번호: Number(row.선수번호) } : {}),
+        ...(Number(row.선수번호) > 0 && String(row.선수ID || "") === `m${Number(row.선수번호)}` ? { 회원: true } : {}),
         팀명: row.팀명 || "",
         점수: row.점수 ?? "",
         결과: row.결과 || "",
@@ -11688,6 +11947,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!name) return "";
       // v329: a roster number (per venue) keeps one player together even when the nickname changes.
       const no = Number(row?.선수번호);
+      // v331: a member number is shared by every venue, so members add up across venues.
+      if (Number.isInteger(no) && no > 0 && (row?.회원 === true || String(row?.선수ID || "") === `m${no}`)) return `member#${no}`;
       const venueId = String(record?.venueId || normalizeKey(record?.venueName || "") || "");
       if (Number.isInteger(no) && no > 0 && venueId) return `no:${venueId}#${no}`;
       return `${normalizeKey(name)}|${normalizeKey(row?.팀명 || "")}`;

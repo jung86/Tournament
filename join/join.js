@@ -1,0 +1,511 @@
+/* MINI4WD player sign-up site (v331).
+   Players sign up with real name, nickname and a 4-digit PIN and get a member number (1001+).
+   A parent adds children under the same account; each child gets its own member number.
+   Check-in ("참석") only opens from a venue QR (#v=venueId&k=key&n=venueName).
+   Uses a named Firebase app so this login never mixes with the operator site's login. */
+(function () {
+  "use strict";
+
+  const FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBaogvDzhOG20urIVwtmYeW38URk9C9Vxw",
+    authDomain: "jung86-tournament.firebaseapp.com",
+    databaseURL: "https://jung86-tournament-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "jung86-tournament",
+    storageBucket: "jung86-tournament.firebasestorage.app",
+    messagingSenderId: "681869949450",
+    appId: "1:681869949450:web:25382fa00c864842ba7df3"
+  };
+  const FIRST_MEMBER_NO = 1001;
+  const LOCK_KEY = "mtmJoinPinLock";
+  const CHECKIN_KEY = "mtmJoinCheckin";
+  const MAX_FAILS = 5;
+  const LOCK_MS = 5 * 60 * 1000;
+
+  const root = document.getElementById("join");
+  const fbApp = firebase.initializeApp(FIREBASE_CONFIG, "members");
+  const auth = fbApp.auth();
+  const db = fbApp.database();
+  const TS = firebase.database.ServerValue.TIMESTAMP;
+  // Local QA only: http://127.0.0.1:.../join/?emulator talks to the Firebase emulators.
+  if (/^(127\.0\.0\.1|localhost)$/.test(location.hostname) && new URLSearchParams(location.search).has("emulator")) {
+    auth.useEmulator("http://127.0.0.1:9099");
+    db.useEmulator("127.0.0.1", 9000);
+  }
+
+  const ui = {
+    view: "loading",      // loading | signup | login | reset | done | family | checkin
+    tab: "signup",
+    error: "",
+    message: "",
+    busy: false,
+    family: [],           // [{ no, nickname, realName, parentNo }]
+    primaryNo: 0,
+    newNo: 0,
+    checkin: readCheckinParams(),
+    checkedIn: {}         // no -> true for today at the QR venue
+  };
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  function todayKST() {
+    return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+
+  function todayLabel() {
+    const d = new Date(Date.now() + 9 * 3600 * 1000);
+    return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 (${"일월화수목금토"[d.getUTCDay()]})`;
+  }
+
+  function readCheckinParams() {
+    const params = new URLSearchParams(String(location.hash || "").replace(/^#/, ""));
+    let v = params.get("v"), k = params.get("k"), n = params.get("n");
+    if (v && k) {
+      try { sessionStorage.setItem(CHECKIN_KEY, JSON.stringify({ v, k, n, at: Date.now() })); } catch (e) { /* private mode */ }
+      history.replaceState(null, "", location.pathname + location.search);
+    } else {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(CHECKIN_KEY) || "null");
+        if (saved && Date.now() - saved.at < 6 * 3600 * 1000) ({ v, k, n } = saved);
+      } catch (e) { /* ignore */ }
+    }
+    if (!v || !k || !/^[A-Za-z0-9_-]{1,80}$/.test(v) || !/^[A-Za-z0-9]{6,40}$/.test(k)) return null;
+    return { venueId: v, key: k, venueName: String(n || v).slice(0, 40) };
+  }
+
+  function pinPassword(pin) {
+    // Firebase needs 6+ characters; the person only ever types the 4 digits.
+    return `mtm-${pin}-pin`;
+  }
+
+  function randomToken(length) {
+    const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+    const bytes = new Uint8Array(length);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => chars[b % chars.length]).join("");
+  }
+
+  function syntheticEmail() {
+    return `p${randomToken(16)}@members.mtm-join.invalid`;
+  }
+
+  /* ---------- PIN lock (on top of Firebase's own sign-in throttling) ---------- */
+  function lockState() {
+    try { return JSON.parse(localStorage.getItem(LOCK_KEY) || "{}"); } catch (e) { return {}; }
+  }
+  function lockedFor() {
+    const s = lockState();
+    return s.until && s.until > Date.now() ? Math.ceil((s.until - Date.now()) / 60000) : 0;
+  }
+  function noteFail() {
+    const s = lockState();
+    const fails = (s.until && s.until < Date.now() ? 0 : (s.fails || 0)) + 1;
+    const next = fails >= MAX_FAILS ? { fails: 0, until: Date.now() + LOCK_MS } : { fails, until: 0 };
+    try { localStorage.setItem(LOCK_KEY, JSON.stringify(next)); } catch (e) { /* ignore */ }
+    return fails >= MAX_FAILS;
+  }
+  function clearFails() {
+    try { localStorage.removeItem(LOCK_KEY); } catch (e) { /* ignore */ }
+  }
+
+  /* ---------- validation ---------- */
+  function cleanName(value, max) {
+    return String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
+  }
+  function checkPin(pin, pin2) {
+    if (!/^\d{4}$/.test(pin)) return "비밀번호는 숫자 4자리로 써 주세요.";
+    if (pin2 !== undefined && pin !== pin2) return "비밀번호 확인이 달라요.";
+    if (/^(\d)\1{3}$/.test(pin) || ["1234", "4321", "0123", "9876"].includes(pin)) return "너무 쉬운 비밀번호예요. 다른 4자리로 해 주세요.";
+    return "";
+  }
+  function friendlyError(error) {
+    const code = String(error?.code || "");
+    if (code.includes("too-many-requests")) return "여러 번 틀려서 잠시 막혔어요. 몇 분 뒤에 다시 해 주세요.";
+    if (code.includes("network")) return "인터넷 연결을 확인해 주세요.";
+    if (code.includes("PERMISSION_DENIED") || code.includes("permission")) return "저장 권한이 없어요. 경기장 운영자에게 알려 주세요.";
+    return "잠시 문제가 생겼어요. 다시 해 주세요.";
+  }
+
+  /* ---------- data ---------- */
+  async function claimMemberNo(record) {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const result = await db.ref("memberSeq").transaction(current => (Number(current) >= FIRST_MEMBER_NO ? Number(current) : FIRST_MEMBER_NO - 1) + 1);
+      const no = Number(result.snapshot.val());
+      try {
+        await db.ref(`members/${no}`).set({ ...record, createdAt: TS });
+        return no;
+      } catch (error) {
+        // someone else took this number between the counter and the write: take the next one
+        if (!String(error?.code || error?.message || "").toUpperCase().includes("PERMISSION")) throw error;
+      }
+    }
+    throw new Error("member number busy");
+  }
+
+  async function loadFamily() {
+    const uid = auth.currentUser?.uid;
+    if (!uid) return;
+    const account = (await db.ref(`memberAccounts/${uid}`).get()).val() || {};
+    ui.primaryNo = Number(account.primaryNo) || 0;
+    const nos = Object.keys(account.nos || {}).map(Number).filter(Boolean).sort((a, b) => a - b);
+    const rows = await Promise.all(nos.map(async no => {
+      const [m, p] = await Promise.all([
+        db.ref(`members/${no}`).get().then(s => s.val()).catch(() => null),
+        db.ref(`memberPrivate/${no}`).get().then(s => s.val()).catch(() => null)
+      ]);
+      if (!m || m.ownerUid !== uid) return null;
+      return { no, nickname: m.nickname || "", realName: p?.realName || "", parentNo: m.parentNo || "" };
+    }));
+    ui.family = rows.filter(Boolean).sort((a, b) => (a.no === ui.primaryNo ? -1 : b.no === ui.primaryNo ? 1 : a.no - b.no));
+    if (ui.checkin) await loadCheckedIn();
+  }
+
+  async function loadCheckedIn() {
+    ui.checkedIn = {};
+    const date = todayKST();
+    await Promise.all(ui.family.map(member => db.ref(`checkins/${ui.checkin.venueId}/${date}/${member.no}`).get()
+      .then(s => { if (s.exists()) ui.checkedIn[member.no] = true; })
+      .catch(() => null)));
+  }
+
+  /* ---------- actions ---------- */
+  async function signup(form) {
+    const realName = cleanName(form.realName.value, 30);
+    const nickname = cleanName(form.nickname.value, 20);
+    const pin = String(form.pin.value || "").trim();
+    const pin2 = String(form.pin2.value || "").trim();
+    if (!realName) return fail("본명을 써 주세요.");
+    if (!nickname) return fail("닉네임을 써 주세요.");
+    const pinError = checkPin(pin, pin2);
+    if (pinError) return fail(pinError);
+    await busy(async () => {
+      const email = syntheticEmail();
+      const cred = await auth.createUserWithEmailAndPassword(email, pinPassword(pin));
+      const uid = cred.user.uid;
+      const no = await claimMemberNo({ nickname, ownerUid: uid });
+      await db.ref(`memberPrivate/${no}`).set({ realName });
+      await db.ref(`memberLogin/${no}`).set({ email });
+      await db.ref(`memberAccounts/${uid}`).set({ primaryNo: no, nos: { [no]: true } });
+      ui.newNo = no;
+      await loadFamily();
+      go("done");
+    });
+  }
+
+  async function login(form) {
+    const no = Number(String(form.no.value || "").replace(/\D/g, ""));
+    const pin = String(form.pin.value || "").trim();
+    const wait = lockedFor();
+    if (wait) return fail(`여러 번 틀려서 ${wait}분 동안 막혔어요.`);
+    if (!no) return fail("회원번호를 써 주세요.");
+    if (!/^\d{4}$/.test(pin)) return fail("비밀번호 숫자 4자리를 써 주세요.");
+    await busy(async () => {
+      const login = (await db.ref(`memberLogin/${no}`).get()).val();
+      if (!login?.email) {
+        noteFail();
+        return fail("회원번호나 비밀번호가 맞지 않아요.");
+      }
+      try {
+        await auth.signInWithEmailAndPassword(login.email, pinPassword(pin));
+      } catch (error) {
+        const code = String(error?.code || "");
+        if (code.includes("too-many-requests")) return fail(friendlyError(error));
+        if (code.includes("network")) return fail(friendlyError(error));
+        const locked = noteFail();
+        return fail(locked ? "5번 틀려서 5분 동안 막혔어요. 자녀 번호가 아니라 보호자 번호로 로그인하세요." : "회원번호나 비밀번호가 맞지 않아요. 자녀는 보호자 번호로 로그인해요.");
+      }
+      clearFails();
+      await loadFamily();
+      go(ui.checkin ? "checkin" : "family");
+    });
+  }
+
+  async function resetPin(form) {
+    const no = Number(String(form.no.value || "").replace(/\D/g, ""));
+    const code = String(form.code.value || "").trim().toUpperCase();
+    const pin = String(form.pin.value || "").trim();
+    const pin2 = String(form.pin2.value || "").trim();
+    if (!no) return fail("회원번호를 써 주세요.");
+    if (!/^[A-Z0-9]{8}$/.test(code)) return fail("관리자에게 받은 8자리 코드를 써 주세요.");
+    const pinError = checkPin(pin, pin2);
+    if (pinError) return fail(pinError);
+    await busy(async () => {
+      const email = syntheticEmail();
+      const cred = await auth.createUserWithEmailAndPassword(email, pinPassword(pin));
+      const uid = cred.user.uid;
+      try {
+        await db.ref(`members/${no}`).update({ ownerUid: uid, resetCode: code });
+      } catch (error) {
+        await cred.user.delete().catch(() => null);
+        return fail("코드가 맞지 않거나 시간이 지났어요. 관리자에게 새 코드를 받아 주세요.");
+      }
+      const primary = (await db.ref(`members/${no}`).get()).val() || {};
+      const nos = { [no]: true };
+      await db.ref(`members/${no}/resetCode`).remove();
+      await db.ref(`memberResets/${no}`).remove().catch(() => null);
+      for (const childNo of Object.keys(primary.children || {})) {
+        try {
+          await db.ref(`members/${childNo}`).update({ ownerUid: uid, resetCode: code });
+          await db.ref(`members/${childNo}/resetCode`).remove();
+          await db.ref(`memberResets/${childNo}`).remove().catch(() => null);
+          nos[childNo] = true;
+        } catch (error) { /* child not part of this reset */ }
+      }
+      await db.ref(`memberLogin/${no}`).set({ email });
+      await db.ref(`memberAccounts/${uid}`).set({ primaryNo: no, nos });
+      clearFails();
+      await loadFamily();
+      ui.message = "새 비밀번호로 바꿨어요.";
+      go(ui.checkin ? "checkin" : "family");
+    });
+  }
+
+  async function addChild(form) {
+    const realName = cleanName(form.realName.value, 30);
+    const nickname = cleanName(form.nickname.value, 20);
+    if (!realName) return fail("자녀 본명을 써 주세요.");
+    if (!nickname) return fail("자녀 닉네임을 써 주세요.");
+    if (!ui.primaryNo) return fail("보호자 정보를 못 찾았어요. 다시 로그인해 주세요.");
+    if (ui.family.length >= 10) return fail("한 계정에 10명까지 넣을 수 있어요.");
+    await busy(async () => {
+      const uid = auth.currentUser.uid;
+      const no = await claimMemberNo({ nickname, ownerUid: uid, parentNo: String(ui.primaryNo) });
+      await db.ref(`memberPrivate/${no}`).set({ realName });
+      await db.ref(`members/${ui.primaryNo}/children/${no}`).set(true);
+      await db.ref(`memberAccounts/${uid}/nos/${no}`).set(true);
+      await loadFamily();
+      ui.message = `${nickname} 추가 완료 · 회원번호 ${no}`;
+      go(ui.checkin ? "checkin" : "family");
+    });
+  }
+
+  async function doCheckin(form) {
+    const picked = Array.from(form.querySelectorAll("input[name=who]:checked")).map(input => Number(input.value));
+    if (!picked.length) return fail("오늘 경기 나갈 사람을 골라 주세요.");
+    await busy(async () => {
+      const uid = auth.currentUser.uid;
+      const date = todayKST();
+      const done = [];
+      for (const no of picked) {
+        const member = ui.family.find(item => item.no === no);
+        try {
+          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname: member?.nickname || "", k: ui.checkin.key, at: TS });
+          ui.checkedIn[no] = true;
+          done.push(no);
+        } catch (error) {
+          return fail("참석이 안 됐어요. QR이 바뀌었을 수 있어요. 경기장에 붙은 QR을 다시 찍어 주세요.");
+        }
+      }
+      ui.message = `${done.length}명 참석 완료! 이제 오늘 경기에 나갈 수 있어요.`;
+      render();
+    });
+  }
+
+  async function cancelCheckin(no) {
+    await busy(async () => {
+      await db.ref(`checkins/${ui.checkin.venueId}/${todayKST()}/${no}`).remove();
+      delete ui.checkedIn[no];
+      ui.message = "참석을 취소했어요.";
+      render();
+    });
+  }
+
+  async function logout() {
+    await auth.signOut();
+    ui.family = [];
+    ui.primaryNo = 0;
+    go("login");
+  }
+
+  /* ---------- helpers ---------- */
+  function fail(message) {
+    ui.error = message;
+    ui.message = "";
+    ui.busy = false;
+    render();
+  }
+  async function busy(task) {
+    if (ui.busy) return;
+    ui.busy = true;
+    ui.error = "";
+    render();
+    try {
+      await task();
+    } catch (error) {
+      console.warn("join action failed", error);
+      ui.error = friendlyError(error);
+    }
+    ui.busy = false;
+    render();
+  }
+  function go(view) {
+    ui.view = view;
+    ui.error = "";
+    if (view !== "family" && view !== "checkin") ui.message = "";
+    render();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- views ---------- */
+  function header(title, right = "") {
+    return `<div class="top"><div class="brand"><small>MINI4WD</small>${esc(title)}</div>${right}</div>`;
+  }
+  function notes() {
+    return `${ui.error ? `<div class="err" role="alert">${esc(ui.error)}</div>` : ""}${ui.message ? `<div class="ok-msg">${esc(ui.message)}</div>` : ""}`;
+  }
+  function venueBox() {
+    if (!ui.checkin) return "";
+    return `<div class="venue"><span>경기장 QR로 들어왔어요</span><b>${esc(ui.checkin.venueName)}</b><span>${esc(todayLabel())}</span></div>`;
+  }
+  function pinInput(name, label, auto) {
+    return `<label for="${name}">${label}</label><input class="in pin" id="${name}" name="${name}" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="${auto}" required />`;
+  }
+  function tabs() {
+    return `<div class="tabs" role="tablist"><button type="button" role="tab" class="${ui.view === "signup" ? "on" : ""}" data-go="signup">가입하기</button><button type="button" role="tab" class="${ui.view === "login" ? "on" : ""}" data-go="login">로그인</button></div>`;
+  }
+  const dis = () => (ui.busy ? "disabled" : "");
+
+  function viewSignup() {
+    return `${header("선수 회원가입")}${venueBox()}${tabs()}
+      <form data-form="signup" novalidate>
+        <label for="realName">본명</label><input class="in" id="realName" name="realName" maxlength="30" autocomplete="name" required />
+        <div class="hint">🔒 본명은 관리자만 봐요. 대진표와 방송에는 닉네임만 나와요.</div>
+        <label for="nickname">닉네임</label><input class="in" id="nickname" name="nickname" maxlength="20" autocomplete="nickname" required />
+        ${pinInput("pin", "비밀번호 (숫자 4자리)", "new-password")}
+        ${pinInput("pin2", "비밀번호 확인", "new-password")}
+        ${notes()}
+        <button class="btn" type="submit" ${dis()}>${ui.busy ? "가입하는 중…" : "가입하고 회원번호 받기"}</button>
+        <div class="hint c" style="margin-top:12px">자녀는 보호자가 가입한 뒤 "자녀 추가"로 넣어요.</div>
+      </form>`;
+  }
+
+  function viewLogin() {
+    return `${header("선수 로그인")}${venueBox()}${tabs()}
+      <form data-form="login" novalidate>
+        <label for="no">회원번호</label><input class="in" id="no" name="no" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="username" placeholder="예: 1024" required />
+        <div class="hint">자녀는 보호자 회원번호로 로그인해요.</div>
+        ${pinInput("pin", "비밀번호 (숫자 4자리)", "current-password")}
+        ${notes()}
+        <button class="btn" type="submit" ${dis()}>${ui.busy ? "확인하는 중…" : "로그인"}</button>
+      </form>
+      <div class="c"><button type="button" class="link" data-go="reset">비밀번호를 잊었어요</button></div>`;
+  }
+
+  function viewReset() {
+    return `${header("비밀번호 새로 만들기")}
+      <div class="card muted">경기장 관리자에게 회원번호를 말하면 <b>8자리 코드</b>를 줘요. 코드는 하루 동안 쓸 수 있어요. 자녀 번호도 같이 옮겨져요.</div>
+      <form data-form="reset" novalidate>
+        <label for="no">보호자 회원번호</label><input class="in" id="no" name="no" inputmode="numeric" pattern="[0-9]*" maxlength="7" required />
+        <label for="code">관리자에게 받은 코드</label><input class="in" id="code" name="code" maxlength="8" autocapitalize="characters" autocomplete="one-time-code" required />
+        ${pinInput("pin", "새 비밀번호 (숫자 4자리)", "new-password")}
+        ${pinInput("pin2", "새 비밀번호 확인", "new-password")}
+        ${notes()}
+        <button class="btn" type="submit" ${dis()}>${ui.busy ? "바꾸는 중…" : "비밀번호 바꾸기"}</button>
+      </form>
+      <button type="button" class="btn g" data-go="login">로그인으로 돌아가기</button>`;
+  }
+
+  function viewDone() {
+    const me = ui.family.find(item => item.no === ui.newNo) || { nickname: "" };
+    return `${header("가입 완료")}
+      <div class="card c" style="padding:26px 14px"><div class="muted">내 회원번호</div><div class="num">${esc(ui.newNo)}</div><div style="font-size:18px;font-weight:800">${esc(me.nickname)}</div>
+      <div class="muted" style="margin-top:14px">로그인할 때 <b style="color:#eee9df">회원번호 + 비밀번호 4자리</b>를 써요.<br>대회 때 <b style="color:#eee9df">#${esc(ui.newNo)}</b>로 불러요. 꼭 기억해 두세요.</div></div>
+      <div class="card"><b>관리자 사이트에 자동 등록됨 ✓</b><div class="muted" style="margin-top:6px">운영자 명부에 바로 보여요. 따로 말할 필요 없어요.</div></div>
+      <button type="button" class="btn" data-go="family">${ui.checkin ? "오늘 참석하러 가기" : "내 가족 화면으로"}</button>`;
+  }
+
+  function familyRows(withCheck) {
+    return ui.family.map(member => {
+      const role = member.no === ui.primaryNo ? "보호자" : "자녀";
+      const checked = ui.checkedIn[member.no];
+      const right = withCheck
+        ? (checked ? `<span class="tag ok">참석 ✓</span><button type="button" class="small-btn" data-cancel="${member.no}" ${dis()}>취소</button>` : "")
+        : "";
+      const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
+      const tag = withCheck && !checked ? "label" : "div";
+      return `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}</span></div>${right}</${tag}>`;
+    }).join("");
+  }
+
+  function addChildCard() {
+    return `<form class="card dash" data-form="child" novalidate><b>+ 자녀 추가</b>
+      <label for="childReal">자녀 본명</label><input class="in" id="childReal" name="realName" maxlength="30" placeholder="예: 김하준" />
+      <label for="childNick">자녀 닉네임</label><input class="in" id="childNick" name="nickname" maxlength="20" placeholder="예: 하준" />
+      <button class="btn" type="submit" style="margin-top:14px;padding:12px" ${dis()}>추가하고 회원번호 받기</button>
+      <div class="hint">자녀는 보호자 비밀번호로 같이 관리해요. 회원번호는 따로 나와요.</div></form>`;
+  }
+
+  function viewFamily() {
+    return `${header("내 가족", `<button type="button" class="small-btn" data-act="logout">로그아웃</button>`)}
+      ${ui.checkin ? `<button type="button" class="btn gold" data-go="checkin" style="margin:0 0 6px">${esc(ui.checkin.venueName)} 오늘 참석하기</button>` : ""}
+      ${notes()}
+      <div class="card">${familyRows(false) || `<div class="muted">회원 정보를 못 불러왔어요. 다시 로그인해 주세요.</div>`}</div>
+      ${addChildCard()}
+      ${ui.checkin ? "" : `<div class="card muted">경기장에 가면 붙어 있는 <b>참석 QR</b>을 찍어서 참석을 눌러요. 참석한 사람만 그날 경기에 나갈 수 있어요.</div>`}`;
+  }
+
+  function viewCheckin() {
+    const open = ui.family.filter(member => !ui.checkedIn[member.no]).length;
+    return `${header("오늘 참석", `<button type="button" class="small-btn" data-go="family">내 가족</button>`)}${venueBox()}
+      <form data-form="checkin" novalidate>
+        <label>오늘 경기 나갈 사람</label>
+        <div class="card">${familyRows(true)}</div>
+        ${notes()}
+        ${open ? `<button class="btn gold" type="submit" ${dis()}>${ui.busy ? "참석 중…" : "고른 사람 참석하기"}</button>` : `<div class="ok-msg">모두 참석했어요. 운영자가 대회 참가자로 넣어 줄 거예요.</div>`}
+      </form>
+      <div class="hint c" style="margin-top:12px">참석한 사람만 오늘 대회 참가자로 넣을 수 있어요.</div>`;
+  }
+
+  function render() {
+    const views = { signup: viewSignup, login: viewLogin, reset: viewReset, done: viewDone, family: viewFamily, checkin: viewCheckin };
+    const view = views[ui.view];
+    root.innerHTML = (view ? view() : `<div class="loading">불러오는 중…</div>`) + `<div class="foot">MINI4WD TOURNAMENT · 선수 회원</div>`;
+  }
+
+  root.addEventListener("click", event => {
+    const target = event.target.closest("[data-go],[data-act],[data-cancel]");
+    if (!target || ui.busy) return;
+    if (target.dataset.go) {
+      const view = target.dataset.go;
+      if ((view === "family" || view === "checkin") && !auth.currentUser) return go("login");
+      return go(view === "family" && ui.checkin && ui.view === "done" ? "checkin" : view);
+    }
+    if (target.dataset.act === "logout") return logout();
+    if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
+  });
+
+  root.addEventListener("submit", event => {
+    event.preventDefault();
+    const form = event.target;
+    const handlers = { signup, login, reset: resetPin, child: addChild, checkin: doCheckin };
+    const handler = handlers[form.dataset.form];
+    if (handler) handler(form);
+  });
+
+  root.addEventListener("input", event => {
+    if (event.target.classList.contains("pin") || event.target.name === "no") {
+      event.target.value = event.target.value.replace(/\D/g, "").slice(0, event.target.classList.contains("pin") ? 4 : 7);
+    }
+  });
+
+  window.addEventListener("hashchange", () => {
+    const next = readCheckinParams();
+    if (!next) return;
+    ui.checkin = next;
+    if (!auth.currentUser) return go("login");
+    loadCheckedIn().catch(() => null).then(() => go("checkin"));
+  });
+
+  render();
+  let first = true;
+  auth.onAuthStateChanged(async user => {
+    if (!first) return;
+    first = false;
+    if (user) {
+      try { await loadFamily(); } catch (error) { console.warn("family load failed", error); }
+      if (ui.family.length) return go(ui.checkin ? "checkin" : "family");
+    }
+    go(ui.checkin ? "login" : "signup");
+  });
+})();

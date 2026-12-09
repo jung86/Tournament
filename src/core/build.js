@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 330,
-    label: "BUILD v330 ADMIN PLAYER REGISTER",
-    title: "MINI4WD TOURNAMENT MAKER - v330 ADMIN PLAYER REGISTER",
-    rulesChanged: false,
+    version: 331,
+    label: "BUILD v331 PLAYER SIGN-UP",
+    title: "MINI4WD TOURNAMENT MAKER - v331 PLAYER SIGN-UP",
+    rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 330,
-      app: 330,
-      css: 330,
+      build: 331,
+      app: 331,
+      css: 331,
       operatorMobileCss: 330,
       og: 51
     }),

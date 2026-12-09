@@ -587,6 +587,76 @@ async function inspectPlayerNumbersV329(page, failures, viewport) {
   return { info, ui, bulkLabel, remaining, afterSingle, adminAdded };
 }
 
+// v331: sign-up members (shared numbers 1001+), today's check-in gate, admin-only real names, PIN reset codes.
+async function inspectMembersV331(page, failures, viewport) {
+  const info = await page.evaluate(() => {
+    const store = window.__qaFirebaseStore;
+    const venueId = currentVenueId();
+    const day = memberTodayKeyV331();
+    store.members = {
+      1001: { nickname: "번개", ownerUid: "u1", children: { 1002: true } },
+      1002: { nickname: "꼬마", ownerUid: "u1", parentNo: "1001" },
+      1003: { nickname: "코너킹", ownerUid: "u2" }
+    };
+    store.memberPrivate = { 1001: { realName: "김보호" }, 1002: { realName: "김꼬마" }, 1003: { realName: "박코너" } };
+    store.checkins = { [venueId]: { [day]: { 1001: { ownerUid: "u1", nickname: "번개", at: 1 }, 1003: { ownerUid: "u2", nickname: "코너킹", at: 2 } } } };
+    stopMemberSyncV331();
+    ensureMemberSyncV331();
+    return venueId;
+  });
+  await page.waitForFunction(() => memberLoadedV331 && Object.keys(memberCheckinsV331).length === 2, null, { timeout: 5000 });
+  const logic = await page.evaluate(() => {
+    const keep = state.inputText;
+    state.inputText = "#1001\n#1002 오늘닉";
+    const absentError = memberStartErrorV331();
+    state.inputText = "#1001\n홍길동";
+    const okError = memberStartErrorV331();
+    state.inputText = "#1009";
+    const unknownError = memberStartErrorV331();
+    state.inputText = "#1001";
+    const panel = renderMemberCheckinPanelV331();
+    state.inputText = keep;
+    return {
+      absent: [parseQuickLineV315("#1001").absent, parseQuickLineV315("#1002").absent].join(","),
+      absentError, okError, unknownError,
+      found: findRosterByNoV329(1001)?.id || "",
+      ident: resolvePlayerIdentity({ id: "m1001", name: "번개" }).no,
+      season: seasonPlayerKeyV306({ 선수명: "번개", 선수번호: 1001, 회원: true }, { venueId: "a" }),
+      venueSeason: seasonPlayerKeyV306({ 선수명: "번개", 선수번호: 3 }, { venueId: "a" }),
+      panelCount: /오늘 참석 회원 2명/.test(panel),
+      panelIn: /#1001 번개 ✓/.test(panel),
+      panelAdd: /addCheckedInMembersV331\(\[1003\]\)/.test(panel)
+    };
+  });
+  if (logic.absent !== "false,true") failures.push(`v331 absent flags ${logic.absent}`);
+  if (!/#1002/.test(logic.absentError) || /#1001/.test(logic.absentError)) failures.push(`v331 absent start error: ${logic.absentError}`);
+  if (logic.okError) failures.push(`v331 checked-in member blocked: ${logic.okError}`);
+  if (!/#1009/.test(logic.unknownError)) failures.push(`v331 unknown member: ${logic.unknownError}`);
+  if (logic.found !== "m1001" || logic.ident !== 1001) failures.push(`v331 member link ${logic.found} ${logic.ident}`);
+  if (logic.season !== "member#1001" || logic.venueSeason !== "no:a#3") failures.push(`v331 season keys ${logic.season} ${logic.venueSeason}`);
+  if (!logic.panelCount || !logic.panelIn || !logic.panelAdd) failures.push(`v331 check-in panel ${JSON.stringify(logic)}`);
+  await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });
+  const card = await page.evaluate(() => ({
+    rows: document.querySelectorAll("#memberCardV331 tbody tr").length,
+    realName: /김보호/.test(document.getElementById("memberCardV331")?.innerText || ""),
+    resets: document.querySelectorAll("#memberCardV331 button[onclick^='resetMemberPinV331']").length,
+    overflow: document.documentElement.scrollWidth > window.innerWidth + 1
+  }));
+  if (card.rows !== 3 || !card.realName || card.resets !== 2) failures.push(`v331 member card ${JSON.stringify(card)}`);
+  if (card.overflow) failures.push(`v331 member card overflows at ${viewport.width}`);
+  if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v331-members-${viewport.width}.png`), fullPage: false }); }
+  await page.evaluate(() => resetMemberPinV331(1001));
+  await page.waitForTimeout(100);
+  const resets = await page.evaluate(() => Object.keys(window.__qaFirebaseStore.memberResets || {}).sort().join(","));
+  if (resets !== "1001,1002") failures.push(`v331 reset codes for ${resets}`);
+  await page.evaluate(() => deleteMemberV331(1001));
+  await page.evaluate(() => deleteMemberV331(1002));
+  await page.waitForTimeout(100);
+  const left = await page.evaluate(() => [Object.keys(window.__qaFirebaseStore.members).sort().join(","), Object.keys(window.__qaFirebaseStore.members[1001].children || {}).length].join("|"));
+  if (left !== "1001,1003|0") failures.push(`v331 member delete left ${left}`);
+  return { logic, card, resets, left };
+}
+
 async function runViewport(browser, meta, viewport) {
   const failures = [];
   const logs = [];
@@ -606,6 +676,7 @@ async function runViewport(browser, meta, viewport) {
   await rosterSearch.pressSequentially("race");
   if (await rosterSearch.inputValue() !== "race" || await draft.inputValue() !== "작성 중") failures.push("roster filtering lost input focus or registration draft");
   logs.push({ step: "player-numbers-v329", info: await inspectPlayerNumbersV329(page, failures, viewport) });
+  logs.push({ step: "members-v331", info: await inspectMembersV331(page, failures, viewport) });
   await page.evaluate(() => {
     window.__dashboardRecords = [{ id: "qa-search", tournamentName: "race", venueName: "QA", raceClass: "오픈", rows: [] }];
     renderDashboardWithRecords(window.__dashboardRecords);
