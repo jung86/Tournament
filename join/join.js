@@ -116,7 +116,6 @@
   function checkPin(pin, pin2) {
     if (!/^\d{4}$/.test(pin)) return "비밀번호는 숫자 4자리로 써 주세요.";
     if (pin2 !== undefined && pin !== pin2) return "비밀번호 확인이 달라요.";
-    if (/^(\d)\1{3}$/.test(pin) || ["1234", "4321", "0123", "9876"].includes(pin)) return "너무 쉬운 비밀번호예요. 다른 4자리로 해 주세요.";
     return "";
   }
   function friendlyError(error) {
