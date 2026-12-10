@@ -402,6 +402,15 @@ async function runViewport(browser, viewport) {
           confirmRoundFinalist(roundIndex);
           await wait(180);
           assert(state.qualifierRounds[roundIndex].finalist, `round ${roundIndex} finalist missing`);
+          // v347: moving on to the next round must also keep the last heat's racers out of its 1조.
+          const nextRound = state.qualifierRounds[roundIndex + 1];
+          if (nextRound && !nextRound.finalist && activateNextRoundAfterFinalist(roundIndex, true)) {
+            const restIds = new Set(actualSlots(stage.groups.filter(g => actualSlots(g).length).at(-1)).map(p => String(p.id)));
+            const nextGroups = nextRound.stages[0]?.groups || [];
+            const rests = group => actualSlots(group).some(p => restIds.has(String(p.id)));
+            assert(nextGroups.length < 2 || nextGroups.every(rests) || !rests(nextGroups[0]), `round ${roundIndex + 1} 1조 has racers from round ${roundIndex}'s last heat`);
+            assert(nextGroups.every((g, i) => g.name === `${i + 1}조`), "next round heats were not renumbered");
+          }
           return;
         }
         const order = await selectFirstInEachGroup(roundIndex);

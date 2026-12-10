@@ -10923,6 +10923,12 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!hasPlayableStage || (state.settings.excludeFinalists && !hasResult)) {
         rebuildUnplayedNormalRound(nextIndex);
       }
+      // v347: 다음 라운드로 넘어갈 때도 직전 라운드 마지막 조 선수는 새 라운드 1조에 넣지 않는다(v308 휴식 규칙).
+      const nextFirstStage = nextRound.stages?.[0];
+      if (!isGgpMode() && !hasResult && nextRound.stages?.length === 1 && nextFirstStage?.type !== "pointTieBreak"
+        && avoidBackToBackFirstHeatV308(nextFirstStage, currentRound.stages?.at(-1))) {
+        nextFirstStage.groups.forEach((group, i) => { group.name = `${i + 1}조`; });
+      }
 
       if (isGgpMode() && isRoundCompleteV275(nextRound)) {
         activeRoundIndex = nextIndex;
