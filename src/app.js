@@ -8596,6 +8596,15 @@ function parseBooleanCell(value, defaultValue = false) {
        Uses BarcodeDetector where the browser has it, otherwise jsQR. Operators already may write checkins/{venueId}. */
     var memberScanV338 = null;
 
+    // v339: "#m=1024&n=오늘닉" carries a nickname for the day.
+    function memberQrNickV339(text) {
+      const m = String(text || "").match(/[#&?]n=([^&#\s]+)/);
+      if (!m) return "";
+      let nick = "";
+      try { nick = decodeURIComponent(m[1]); } catch (error) { nick = ""; }
+      return nick.replace(/\s+/g, " ").trim().slice(0, 20);
+    }
+
     function memberNoFromQrTextV338(text) {
       const value = String(text || "");
       const m = value.match(/[#&?]m=(\d{4,7})\b/) || value.match(/^MTM-MEMBER:(\d{4,7})$/);
@@ -8614,15 +8623,38 @@ function parseBooleanCell(value, defaultValue = false) {
       });
     }
 
-    async function checkInMemberByOperatorV338(no) {
+    async function checkInMemberByOperatorV338(no, todayNick = "") {
       const db = initFirebase();
       const venueId = currentVenueId();
       const member = memberCacheV331[no];
       if (!member) return { ok: false, message: `#${no} 회원을 찾지 못했어요.` };
-      if (memberCheckinsV331[no]) return { ok: true, message: `#${no} ${member.nickname || ""} 이미 참석했어요.` };
+      const nickname = String(todayNick || member.nickname || "");
+      const existing = memberCheckinsV331[no];
+      if (existing && (!todayNick || existing.nickname === todayNick)) return { ok: true, message: `#${no} ${existing.nickname || member.nickname || ""} 이미 참석했어요.` };
       if (!db || !venueId) return { ok: false, message: "경기장 계정으로 로그인해야 해요." };
-      await db.ref(`checkins/${venueId}/${memberTodayKeyV331()}/${no}`).set({ ownerUid: String(member.ownerUid || ""), nickname: String(member.nickname || ""), by: "operator", at: firebase.database.ServerValue.TIMESTAMP });
-      return { ok: true, message: `✓ #${no} ${member.nickname || ""} 참석` };
+      const path = `checkins/${venueId}/${memberTodayKeyV331()}/${no}`;
+      if (existing) {
+        await db.ref(`${path}/nickname`).set(nickname);
+        renameDraftMemberLineV339(no, nickname);
+        return { ok: true, message: `✓ #${no} 오늘 닉네임 ${nickname}` };
+      }
+      await db.ref(path).set({ ownerUid: String(member.ownerUid || ""), nickname, by: "operator", at: firebase.database.ServerValue.TIMESTAMP });
+      return { ok: true, message: `✓ #${no} ${nickname} 참석` };
+    }
+
+    // An already-listed member who shows a QR with a new nickname for the day gets the new name in the draft list.
+    function renameDraftMemberLineV339(no, nickname) {
+      if (String(state.tournament?.status || "draft") !== "draft") return;
+      const entries = parseQuickListV315(state.inputText).entries;
+      let changed = false;
+      const lines = entries.map(entry => {
+        if (Number(entry.no) !== Number(no)) return entry.line;
+        changed = true;
+        return entry.team ? `#${no} ${nickname}/${entry.team}` : `#${no} ${nickname}`;
+      });
+      if (!changed) return;
+      state.inputText = lines.join("\n");
+      saveLiveState();
     }
 
     function closeMemberScanV338() {
@@ -8690,7 +8722,7 @@ function parseBooleanCell(value, defaultValue = false) {
         if (no && now - (scan.last[no] || 0) > 4000) {
           scan.last[no] = now;
           try {
-            const result = await checkInMemberByOperatorV338(no);
+            const result = await checkInMemberByOperatorV338(no, memberQrNickV339(text));
             msg.textContent = result.message;
             msg.classList.toggle("is-ok", result.ok);
             if (result.ok && navigator.vibrate) navigator.vibrate(80);

@@ -673,8 +673,12 @@ async function inspectMembersV331(page, failures, viewport) {
     const again = await checkInMemberByOperatorV338(1002);
     const missing = await checkInMemberByOperatorV338(1099);
     const saved = window.__qaFirebaseStore.checkins[currentVenueId()][memberTodayKeyV331()][1002];
-    return { parsed, ok: result.ok, again: again.message, missing: missing.ok, by: saved?.by, owner: saved?.ownerUid, button: /openMemberScanV338/.test(renderMemberCheckinPanelV331()) };
+    const nickParsed = [memberQrNickV339("https://x/join/#m=1003&n=" + encodeURIComponent("오늘 코너")), memberQrNickV339("https://x/join/#m=1003")].join("|");
+    const withNick = await checkInMemberByOperatorV338(1003, "오늘코너");
+    const nickSaved = window.__qaFirebaseStore.checkins[currentVenueId()][memberTodayKeyV331()][1003]?.nickname;
+    return { parsed, nickParsed, nickSaved, nickOk: withNick.ok, ok: result.ok, again: again.message, missing: missing.ok, by: saved?.by, owner: saved?.ownerUid, button: /openMemberScanV338/.test(renderMemberCheckinPanelV331()) };
   });
+  if (scan.nickParsed !== "오늘 코너|" || !scan.nickOk || scan.nickSaved !== "오늘코너") failures.push(`v339 QR nickname ${JSON.stringify(scan)}`);
   if (scan.parsed !== "1002,1003,0,0" || !scan.ok || scan.missing || scan.by !== "operator" || scan.owner !== "u1" || !scan.button) failures.push(`v338 member scan ${JSON.stringify(scan)}`);
   await page.evaluate(() => { delete window.__qaFirebaseStore.checkins[currentVenueId()][memberTodayKeyV331()][1002]; });
   await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });

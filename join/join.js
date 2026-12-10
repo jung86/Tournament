@@ -44,7 +44,8 @@
     checkin: readCheckinParams(),
     checkedIn: {},        // no -> { nickname } for today at the QR venue
     qrNo: 0,
-    qrSvg: ""
+    qrSvg: "",
+    qrNick: ""
   };
 
   function esc(value) {
@@ -332,8 +333,9 @@
 
   /* v338: a personal QR (member card). The operator scans it to check the member in; a phone camera that
      scans it just opens this site. Only the member number is inside: the operator sees the person in front of them. */
-  function memberQrUrl(no) {
-    return `${location.origin}${location.pathname.replace(/[^/]*$/, "")}#m=${no}`;
+  function memberQrUrl(no, todayNick = "") {
+    const nick = cleanName(todayNick, 20);
+    return `${location.origin}${location.pathname.replace(/[^/]*$/, "")}#m=${no}${nick ? `&n=${encodeURIComponent(nick)}` : ""}`;
   }
 
   function loadQrLib() {
@@ -348,14 +350,16 @@
     });
   }
 
-  async function showMemberQr(no) {
+  // v339: the QR can carry a nickname for the day; a printed card without one keeps the usual nickname.
+  async function showMemberQr(no, todayNick = "") {
     ui.qrNo = no;
+    ui.qrNick = cleanName(todayNick, 20);
     ui.qrSvg = "";
     render();
     try {
       await loadQrLib();
       const qr = window.qrcode(0, "M");
-      qr.addData(memberQrUrl(no));
+      qr.addData(memberQrUrl(no, ui.qrNick));
       qr.make();
       ui.qrSvg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
     } catch (error) {
@@ -370,8 +374,10 @@
     if (!member) return "";
     return `<div class="qr-card" role="dialog" aria-label="${esc(member.nickname)} QR">
       <div class="qr-inner"><div class="qr-name">${esc(member.nickname)}</div><div class="qr-no">#${member.no}</div>
+      ${ui.qrNick ? `<div class="qr-today">오늘 닉네임: <b>${esc(ui.qrNick)}</b></div>` : ""}
       <div class="qr-img">${ui.qrSvg || "QR 만드는 중…"}</div>
-      <div class="qr-hint">경기장 운영자에게 이 QR을 보여 주면 참석이 돼요.<br>인쇄해서 카드로 들고 다녀도 돼요.</div>
+      <form class="qr-nick no-print" data-form="qrnick" novalidate><input class="in" name="nick" maxlength="20" autocomplete="off" value="${esc(ui.qrNick)}" placeholder="오늘 쓸 닉네임 (그대로면 비워 두세요)" aria-label="오늘 닉네임" /><button type="submit" class="small-btn">QR에 넣기</button></form>
+      <div class="qr-hint">경기장 운영자에게 이 QR을 보여 주면 참석이 돼요.<br>인쇄한 카드는 원래 닉네임으로 참석돼요.</div>
       <div class="qr-actions no-print"><button type="button" class="btn" onclick="window.print()">인쇄</button><button type="button" class="btn g" data-close-qr>닫기</button></div></div></div>`;
   }
 
@@ -546,14 +552,14 @@
     if (target.dataset.act === "logout") return logout();
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));
-    if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr));
+    if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr), "");
     if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }
   });
 
   root.addEventListener("submit", event => {
     event.preventDefault();
     const form = event.target;
-    const handlers = { signup, login, reset: resetPin, child: addChild, checkin: doCheckin };
+    const handlers = { signup, login, reset: resetPin, child: addChild, checkin: doCheckin, qrnick: form => showMemberQr(ui.qrNo, form.nick.value) };
     const handler = handlers[form.dataset.form];
     if (handler) handler(form);
   });

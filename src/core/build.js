@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 338,
-    label: "BUILD v338 MEMBER QR SCAN",
-    title: "MINI4WD TOURNAMENT MAKER - v338 MEMBER QR SCAN",
+    version: 339,
+    label: "BUILD v339 QR TODAY NICKNAME",
+    title: "MINI4WD TOURNAMENT MAKER - v339 QR TODAY NICKNAME",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 338,
-      app: 338,
+      build: 339,
+      app: 339,
       css: 338,
       operatorMobileCss: 330,
       og: 51
