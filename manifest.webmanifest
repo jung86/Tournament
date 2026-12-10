@@ -1,9 +1,10 @@
 {
   "name": "MINI4WD TOURNAMENT MAKER",
   "short_name": "MINI4WD TOURNAMENT",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
-  "display": "browser",
+  "display": "standalone",
   "background_color": "#f6f6f6",
   "theme_color": "#f6f6f6",
   "icons": [

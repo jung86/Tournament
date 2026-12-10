@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MINI4WD TOURNAMENT MAKER - v341 HOME ICON</title>
+  <title>MINI4WD TOURNAMENT MAKER - v342 WEB INSTALL</title>
+  <!-- BUILD v342 WEB INSTALL - both manifests use display standalone so Chrome offers 앱 설치 (no APK, no service worker); install.js adds an 앱 설치 button -->
   <!-- BUILD v341 HOME ICON - sign-up site uses the venue logo icon and the operator site uses the same logo with a 관리자 band (manifest + apple-touch-icon) -->
   <!-- BUILD v340 FAMILY TODAY NICKNAME - the sign-up site family screen has a today nickname button used by the QR and check-in -->
   <!-- BUILD v339 QR TODAY NICKNAME - a member QR can carry a nickname for the day; the operator scan uses it -->
@@ -18,7 +19,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/admin-favicon-32.png?v=341" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/admin-icon-192.png?v=341" />
   <link rel="apple-touch-icon" href="icons/admin-apple-touch-icon.png?v=341" />
-  <link rel="manifest" href="manifest.webmanifest?v=341" />
+  <link rel="manifest" href="manifest.webmanifest?v=342" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://jung86.github.io/Tournament/" />
   <meta property="og:title" content="MINI4WD TOURNAMENT MAKER" />
@@ -43,7 +44,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js" crossorigin="anonymous"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js" crossorigin="anonymous"></script>
   <script src="src/core/config.js?v=157"></script>
-  <script src="src/core/build.js?v=341"></script>
+  <script src="src/core/build.js?v=342"></script>
   <script src="src/app.js?v=339"></script>
+  <script src="install.js?v=342"></script>
 </body>
 </html>
