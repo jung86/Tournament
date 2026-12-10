@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 352,
-    label: "BUILD v352 HEAT RERUN",
-    title: "MINI4WD TOURNAMENT MAKER - v352 HEAT RERUN",
+    version: 353,
+    label: "BUILD v353 SIMPLE RECORD MENU",
+    title: "MINI4WD TOURNAMENT MAKER - v353 SIMPLE RECORD MENU",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 352,
-      app: 352,
-      css: 339,
+      build: 353,
+      app: 353,
+      css: 353,
       operatorMobileCss: 331,
       og: 51
     }),

@@ -749,10 +749,14 @@ async function runViewport(browser, meta, viewport) {
   await recordSearch.pressSequentially("rae");
   await recordSearch.press("ArrowLeft");
   await recordSearch.press("c");
-  const stats = page.locator(".dashboard-page-v132 .db-stat-grid strong").first();
-  if (await recordSearch.inputValue() !== "race" || await stats.textContent() !== "1") failures.push("dashboard search lost the caret or the matching record");
+  const stats = page.locator(".dashboard-page-v132 .dashboard-titlebar-v132 .unified-header-stat-v173 strong").first();
+  if (await recordSearch.inputValue() !== "race" || await stats.textContent() !== "1건") failures.push("dashboard search lost the caret or the matching record");
   await recordSearch.fill("검색 결과 없음");
-  if (await stats.textContent() !== "0" || await page.locator(".dashboard-class-summary-v146").count() !== 1) failures.push("dashboard retained stale search results");
+  if (await stats.textContent() !== "0건" || await page.locator(".dashboard-class-summary-v146").count() !== 1) failures.push("dashboard retained stale search results");
+  if (await page.locator(".dashboard-empty-v353").count() !== 1 || !(await page.locator(".dashboard-empty-v353").textContent()).includes("고른 조건에 맞는 기록이 없어요")) failures.push("v353 dashboard filtered-empty notice missing");
+  if (await page.locator(".dashboard-account-strip-v207 button").count() !== 4 || await page.getByRole("button", { name: "새로고침" }).count() || await page.getByRole("button", { name: "전체 경기장" }).count()) failures.push("v353 dashboard menu must be one row of 뒤로/홈/시즌 랭킹/관리자");
+  await page.evaluate(() => { window.__dashboardRecords = []; renderDashboardWithRecords([]); });
+  if (!(await page.locator(".dashboard-empty-v353").textContent()).includes("아직 저장된 대회 기록이 없어요") || await page.locator(".dashboard-results-v345").count()) failures.push("v353 dashboard no-records notice missing");
   await page.evaluate(() => {
     renderLoginPage();
     window.__qaLoginSubmits = 0;

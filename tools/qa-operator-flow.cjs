@@ -1000,7 +1000,7 @@ async function assertNoUiBreakage(page, label, failures) {
       dbEmailPillDisplay: dbEmailPill ? getComputedStyle(dbEmailPill).display : "",
       dashboardAccountStripWidth: dashboardAccountStripRect ? Math.round(dashboardAccountStripRect.width) : 0,
       dashboardAccountButtonsWidth: dashboardAccountButtonsRect ? Math.round(dashboardAccountButtonsRect.width) : 0,
-      dashboardAccountPillCount: document.querySelectorAll(".dashboard-account-strip-v207 .pill").length,
+      dashboardAccountPillCount: document.querySelectorAll(".dashboard-account-strip-v207 .pill, .dashboard-account-foot-v353 .pill").length,
       dbToolbarGroups,
       dbMobileListRhythmV261,
       operatorMobileSlots,

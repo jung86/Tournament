@@ -15271,21 +15271,10 @@ body.surface-dashboard .dashboard-account-buttons-v207 {
   width: 100% !important;
   min-width: 0 !important;
 }
-body.surface-dashboard .dashboard-account-row-v207 {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  gap: 8px !important;
-  width: 100% !important;
-  min-width: 0 !important;
-}
-body.surface-dashboard .dashboard-account-row-single-v207 {
-  grid-template-columns: minmax(0, 1fr) !important;
-}
 body.surface-dashboard .dashboard-account-strip-v207 button {
   width: 100% !important;
   min-width: 0 !important;
 }
-body.surface-dashboard .dashboard-account-wide-v207,
 body.surface-dashboard .dashboard-account-pill-v207 {
   grid-column: 1 / -1 !important;
 }
@@ -17408,15 +17397,6 @@ html body.live-lobby-page-v89:not(.tv-mode) .live-summary-compact-v173 {
     min-width: 0 !important;
   }
 
-  html body.surface-dashboard.ui-mode-mobile.ui-page-dashboard:not(.tv-mode) .dashboard-account-row-v207 {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-  }
-
-  html body.surface-dashboard.ui-mode-mobile.ui-page-dashboard:not(.tv-mode) .dashboard-account-row-single-v207 {
-    grid-template-columns: minmax(0, 1fr) !important;
-  }
 
   html body.surface-dashboard.ui-mode-mobile.ui-page-dashboard:not(.tv-mode) .dashboard-account-strip-v207 button,
   html body.surface-dashboard.ui-mode-mobile.ui-page-dashboard:not(.tv-mode) .dashboard-account-pill-v207 {
@@ -19829,25 +19809,12 @@ html body.surface-login:not(.tv-mode) .auth-secondary-actions-v212 {
   margin-top: 12px !important;
 }
 
-html body.surface-dashboard:not(.tv-mode) .dashboard-commandbar-v212 {
-  grid-template-columns: minmax(0, 1fr) minmax(240px, max-content) !important;
-}
-
 html body.surface-dashboard:not(.tv-mode) .dashboard-account-buttons-v207 {
   display: flex !important;
   flex-wrap: wrap !important;
   gap: 7px !important;
   width: 100% !important;
   min-width: 0 !important;
-}
-
-html body.surface-dashboard:not(.tv-mode) .dashboard-nav-group-v212,
-html body.surface-dashboard:not(.tv-mode) .dashboard-tool-group-v212 {
-  flex-wrap: wrap !important;
-}
-
-html body.surface-dashboard:not(.tv-mode) .dashboard-account-group-v212 {
-  justify-content: flex-end !important;
 }
 
 html body.surface-dashboard:not(.tv-mode) .dashboard-account-pill-v207 {
@@ -19979,25 +19946,11 @@ html body.surface-live-lobby:not(.tv-mode) .live-history-panel-v212 {
     padding-block: 8px 18px !important;
   }
 
-  html body.surface-dashboard:not(.tv-mode) .dashboard-account-buttons-v207,
-  html body.surface-dashboard:not(.tv-mode) .dashboard-account-group-v212 {
+  html body.surface-dashboard:not(.tv-mode) .dashboard-account-buttons-v207 {
     grid-column: 1 / -1 !important;
     width: 100% !important;
   }
 
-  html body.surface-dashboard:not(.tv-mode) .dashboard-nav-group-v212,
-  html body.surface-dashboard:not(.tv-mode) .dashboard-tool-group-v212 {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 6px !important;
-    width: 100% !important;
-  }
-
-  html body.surface-dashboard:not(.tv-mode) .dashboard-account-group-v212 {
-    display: grid !important;
-    grid-template-columns: 1fr !important;
-    gap: 6px !important;
-  }
 
   html body.surface-dashboard:not(.tv-mode) .dashboard-account-pill-v207 {
     max-width: none !important;
@@ -20709,8 +20662,7 @@ html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .mobile
 /* v220: DB and admin surfaces share the same operational density. */
 html body.surface-player-management:not(.tv-mode) .db-commandbar-v212,
 html body.surface-admin-accounts:not(.tv-mode) .admin-commandbar-v212,
-html body.surface-admin-matches:not(.tv-mode) .admin-commandbar-v212,
-html body.surface-dashboard:not(.tv-mode) .dashboard-commandbar-v212 {
+html body.surface-admin-matches:not(.tv-mode) .admin-commandbar-v212 {
   padding: 8px !important;
   border-radius: var(--v218-radius-card) !important;
 }
