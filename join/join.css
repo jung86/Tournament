@@ -41,3 +41,12 @@ label{display:block;font-size:14px;color:#cfc8bb;margin:16px 0 6px;font-weight:7
 .mem .small-btn{flex:none}
 .today-nick{margin:0 0 10px;padding:10px 12px;font-size:15px}
 .nm span b.today{display:inline;font-size:12px;color:#f8d56b}
+.mem-btns{display:flex;flex-direction:column;gap:6px;flex:none}
+.qr-card{position:fixed;inset:0;background:rgba(0,0,0,.72);display:flex;align-items:center;justify-content:center;padding:18px;z-index:10}
+.qr-inner{background:#fff;color:#111;border-radius:20px;padding:22px 20px;width:min(360px,100%);text-align:center}
+.qr-name{font-size:24px;font-weight:900}
+.qr-no{font-size:40px;font-weight:900;letter-spacing:2px;margin:2px 0 8px}
+.qr-img svg{width:100%;height:auto;display:block}
+.qr-hint{font-size:13px;color:#555;margin-top:8px;line-height:1.5}
+.qr-actions .btn{margin-top:10px}
+@media print{body{background:#fff}.join>*:not(.qr-card){display:none!important}.qr-card{position:static;background:none;padding:0}.qr-inner{border:2px solid #111}.no-print{display:none}}

@@ -8471,7 +8471,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ? `<span class="chip-v315 member-chip-v331 is-in">#${item.no} ${escapeHtml(item.nickname)} ✓</span>`
         : `<button type="button" class="chip-v315 member-chip-v331" onclick="addCheckedInMembersV331([${item.no}])">+ #${item.no} ${escapeHtml(item.nickname)}</button>`).join("");
       return `<div class="member-checkin-v331" id="memberCheckinV331">
-        <div class="member-checkin-head-v331"><b>오늘 참석 회원 ${today.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="addCheckedInMembersV331()">${waiting.length}명 다시 넣기</button>` : ""}<button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
+        <div class="member-checkin-head-v331"><b>오늘 참석 회원 ${today.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="addCheckedInMembersV331()">${waiting.length}명 다시 넣기</button>` : ""}<button type="button" class="ghost" onclick="openMemberScanV338()">QR 찍어 참석</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
         ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 경기장 QR을 찍고 참석을 누르면 자동으로 참가자에 들어가요.</div>`}
       </div>`;
     }
@@ -8590,6 +8590,119 @@ function parseBooleanCell(value, defaultValue = false) {
         console.warn("check-in QR failed", error);
         showError("참석 QR을 만들지 못했어요. Firebase 규칙이 올라가 있는지 확인하세요.");
       }
+    }
+
+    /* v338: the operator scans a member's personal QR (join/#m=1024) with the camera to check them in.
+       Uses BarcodeDetector where the browser has it, otherwise jsQR. Operators already may write checkins/{venueId}. */
+    var memberScanV338 = null;
+
+    function memberNoFromQrTextV338(text) {
+      const value = String(text || "");
+      const m = value.match(/[#&?]m=(\d{4,7})\b/) || value.match(/^MTM-MEMBER:(\d{4,7})$/);
+      return m && isMemberNoV331(m[1]) ? Number(m[1]) : 0;
+    }
+
+    function loadJsQrV338() {
+      if (window.jsQR) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js";
+        script.crossOrigin = "anonymous";
+        script.onload = () => (window.jsQR ? resolve() : reject(new Error("jsQR missing")));
+        script.onerror = () => reject(new Error("jsQR load failed"));
+        document.head.appendChild(script);
+      });
+    }
+
+    async function checkInMemberByOperatorV338(no) {
+      const db = initFirebase();
+      const venueId = currentVenueId();
+      const member = memberCacheV331[no];
+      if (!member) return { ok: false, message: `#${no} 회원을 찾지 못했어요.` };
+      if (memberCheckinsV331[no]) return { ok: true, message: `#${no} ${member.nickname || ""} 이미 참석했어요.` };
+      if (!db || !venueId) return { ok: false, message: "경기장 계정으로 로그인해야 해요." };
+      await db.ref(`checkins/${venueId}/${memberTodayKeyV331()}/${no}`).set({ ownerUid: String(member.ownerUid || ""), nickname: String(member.nickname || ""), by: "operator", at: firebase.database.ServerValue.TIMESTAMP });
+      return { ok: true, message: `✓ #${no} ${member.nickname || ""} 참석` };
+    }
+
+    function closeMemberScanV338() {
+      const scan = memberScanV338;
+      memberScanV338 = null;
+      if (!scan) return;
+      scan.stopped = true;
+      try { scan.stream?.getTracks().forEach(track => track.stop()); } catch (error) { /* ignore */ }
+      scan.overlay?.remove();
+    }
+
+    async function openMemberScanV338() {
+      if (memberScanV338) return;
+      ensureMemberSyncV331();
+      if (!navigator.mediaDevices?.getUserMedia) return showError("이 브라우저에서는 카메라를 쓸 수 없어요. 회원번호를 #1024처럼 넣어 주세요.");
+      const overlay = document.createElement("div");
+      overlay.className = "member-scan-v338";
+      overlay.innerHTML = `<div class="member-scan-box-v338"><div class="member-scan-head-v338"><b>선수 QR 찍기</b><button type="button" class="ghost" data-scan-close>닫기</button></div>
+        <video playsinline muted></video><div class="member-scan-msg-v338" aria-live="polite">카메라를 켜는 중…</div>
+        <div class="hint">선수 회원증 QR을 화면 가운데에 비춰 주세요. 여러 명을 이어서 찍을 수 있어요.</div></div>`;
+      document.body.appendChild(overlay);
+      overlay.querySelector("[data-scan-close]").addEventListener("click", closeMemberScanV338);
+      const scan = { overlay, stream: null, stopped: false, last: {} };
+      memberScanV338 = scan;
+      const msg = overlay.querySelector(".member-scan-msg-v338");
+      const video = overlay.querySelector("video");
+      try {
+        scan.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+        if (scan.stopped) return closeMemberScanV338();
+        video.srcObject = scan.stream;
+        await video.play();
+      } catch (error) {
+        msg.textContent = "카메라를 못 켰어요. 브라우저에서 카메라를 허용해 주세요.";
+        return;
+      }
+      let detector = null;
+      try { if ("BarcodeDetector" in window) detector = new window.BarcodeDetector({ formats: ["qr_code"] }); } catch (error) { detector = null; }
+      if (!detector) {
+        try { await loadJsQrV338(); } catch (error) { msg.textContent = "QR 읽기 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요."; return; }
+      }
+      msg.textContent = "QR을 비춰 주세요.";
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      const tick = async () => {
+        if (scan.stopped) return;
+        let text = "";
+        try {
+          if (video.readyState >= 2) {
+            if (detector) {
+              const codes = await detector.detect(video);
+              text = codes[0]?.rawValue || "";
+            } else {
+              const w = video.videoWidth, h = video.videoHeight;
+              const scale = Math.min(1, 640 / Math.max(w, h));
+              canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              text = window.jsQR(image.data, image.width, image.height, { inversionAttempts: "dontInvert" })?.data || "";
+            }
+          }
+        } catch (error) { text = ""; }
+        const no = memberNoFromQrTextV338(text);
+        const now = Date.now();
+        if (text && !no && now - (scan.last.bad || 0) > 2500) { scan.last.bad = now; msg.textContent = "선수 회원 QR이 아니에요."; }
+        if (no && now - (scan.last[no] || 0) > 4000) {
+          scan.last[no] = now;
+          try {
+            const result = await checkInMemberByOperatorV338(no);
+            msg.textContent = result.message;
+            msg.classList.toggle("is-ok", result.ok);
+            if (result.ok && navigator.vibrate) navigator.vibrate(80);
+          } catch (error) {
+            console.warn("operator check-in failed", error);
+            msg.textContent = "참석 저장에 실패했어요. 다시 찍어 주세요.";
+            msg.classList.remove("is-ok");
+          }
+        }
+        setTimeout(tick, 250);
+      };
+      tick();
     }
 
     function renderMemberCardV331() {

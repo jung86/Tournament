@@ -666,6 +666,17 @@ async function inspectMembersV331(page, failures, viewport) {
   if (logic.found !== "m1001" || logic.ident !== 1001) failures.push(`v331 member link ${logic.found} ${logic.ident}`);
   if (logic.season !== "member#1001" || logic.venueSeason !== "no:a#3") failures.push(`v331 season keys ${logic.season} ${logic.venueSeason}`);
   if (!logic.panelCount || !logic.panelIn || !logic.panelAdd) failures.push(`v331 check-in panel ${JSON.stringify(logic)}`);
+  // v338: operator scans a member card QR.
+  const scan = await page.evaluate(async () => {
+    const parsed = [memberNoFromQrTextV338("https://jung86.github.io/Tournament/join/#m=1002"), memberNoFromQrTextV338("MTM-MEMBER:1003"), memberNoFromQrTextV338("https://example.com/#m=12"), memberNoFromQrTextV338("hello")].join(",");
+    const result = await checkInMemberByOperatorV338(1002);
+    const again = await checkInMemberByOperatorV338(1002);
+    const missing = await checkInMemberByOperatorV338(1099);
+    const saved = window.__qaFirebaseStore.checkins[currentVenueId()][memberTodayKeyV331()][1002];
+    return { parsed, ok: result.ok, again: again.message, missing: missing.ok, by: saved?.by, owner: saved?.ownerUid, button: /openMemberScanV338/.test(renderMemberCheckinPanelV331()) };
+  });
+  if (scan.parsed !== "1002,1003,0,0" || !scan.ok || scan.missing || scan.by !== "operator" || scan.owner !== "u1" || !scan.button) failures.push(`v338 member scan ${JSON.stringify(scan)}`);
+  await page.evaluate(() => { delete window.__qaFirebaseStore.checkins[currentVenueId()][memberTodayKeyV331()][1002]; });
   await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });
   const card = await page.evaluate(() => ({
     rows: document.querySelectorAll("#memberCardV331 tbody tr").length,

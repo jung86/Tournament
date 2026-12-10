@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 337,
-    label: "BUILD v337 TREE SINGLE ROUND",
-    title: "MINI4WD TOURNAMENT MAKER - v337 TREE SINGLE ROUND",
+    version: 338,
+    label: "BUILD v338 MEMBER QR SCAN",
+    title: "MINI4WD TOURNAMENT MAKER - v338 MEMBER QR SCAN",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 337,
-      app: 337,
-      css: 333,
+      build: 338,
+      app: 338,
+      css: 338,
       operatorMobileCss: 330,
       og: 51
     }),

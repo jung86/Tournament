@@ -42,7 +42,9 @@
     primaryNo: 0,
     newNo: 0,
     checkin: readCheckinParams(),
-    checkedIn: {}         // no -> true for today at the QR venue
+    checkedIn: {},        // no -> { nickname } for today at the QR venue
+    qrNo: 0,
+    qrSvg: ""
   };
 
   function esc(value) {
@@ -328,6 +330,51 @@
     });
   }
 
+  /* v338: a personal QR (member card). The operator scans it to check the member in; a phone camera that
+     scans it just opens this site. Only the member number is inside: the operator sees the person in front of them. */
+  function memberQrUrl(no) {
+    return `${location.origin}${location.pathname.replace(/[^/]*$/, "")}#m=${no}`;
+  }
+
+  function loadQrLib() {
+    if (window.qrcode) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js";
+      script.crossOrigin = "anonymous";
+      script.onload = () => (window.qrcode ? resolve() : reject(new Error("qrcode missing")));
+      script.onerror = () => reject(new Error("qrcode load failed"));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function showMemberQr(no) {
+    ui.qrNo = no;
+    ui.qrSvg = "";
+    render();
+    try {
+      await loadQrLib();
+      const qr = window.qrcode(0, "M");
+      qr.addData(memberQrUrl(no));
+      qr.make();
+      ui.qrSvg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+    } catch (error) {
+      ui.qrSvg = "";
+      ui.error = "QR을 못 만들었어요. 인터넷 연결을 확인해 주세요.";
+    }
+    if (ui.qrNo === no) render();
+  }
+
+  function qrOverlay() {
+    const member = ui.family.find(item => item.no === ui.qrNo);
+    if (!member) return "";
+    return `<div class="qr-card" role="dialog" aria-label="${esc(member.nickname)} QR">
+      <div class="qr-inner"><div class="qr-name">${esc(member.nickname)}</div><div class="qr-no">#${member.no}</div>
+      <div class="qr-img">${ui.qrSvg || "QR 만드는 중…"}</div>
+      <div class="qr-hint">경기장 운영자에게 이 QR을 보여 주면 참석이 돼요.<br>인쇄해서 카드로 들고 다녀도 돼요.</div>
+      <div class="qr-actions no-print"><button type="button" class="btn" onclick="window.print()">인쇄</button><button type="button" class="btn g" data-close-qr>닫기</button></div></div></div>`;
+  }
+
   async function logout() {
     await auth.signOut();
     ui.family = [];
@@ -444,7 +491,7 @@
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
       const teamText = member.team ? ` · ${esc(member.team)}팀` : "";
-      const edit = withCheck ? "" : `<button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>`;
+      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button></div>`;
       const todayName = checked && checked.nickname && checked.nickname !== member.nickname ? ` → 오늘 <b class="today">${esc(checked.nickname)}</b>` : "";
       const row = `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}${todayName}</span></div>${right}${edit}</${tag}>`;
       const nick = withCheck && !checked ? `<input class="in today-nick" name="nick-${member.no}" maxlength="20" autocomplete="off" placeholder="오늘 닉네임 (그대로면 비워 두세요)" aria-label="${esc(member.nickname)} 오늘 닉네임" />` : "";
@@ -485,11 +532,11 @@
   function render() {
     const views = { signup: viewSignup, login: viewLogin, reset: viewReset, done: viewDone, family: viewFamily, checkin: viewCheckin };
     const view = views[ui.view];
-    root.innerHTML = (view ? view() : `<div class="loading">불러오는 중…</div>`) + `<div class="foot">MINI4WD TOURNAMENT · 선수 회원</div>`;
+    root.innerHTML = (view ? view() : `<div class="loading">불러오는 중…</div>`) + `<div class="foot">MINI4WD TOURNAMENT · 선수 회원</div>` + (ui.qrNo && ui.view === "family" ? qrOverlay() : "");
   }
 
   root.addEventListener("click", event => {
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -499,6 +546,8 @@
     if (target.dataset.act === "logout") return logout();
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));
+    if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr));
+    if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }
   });
 
   root.addEventListener("submit", event => {
