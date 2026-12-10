@@ -65,6 +65,14 @@
         deleteAdminTournamentRecord(control.dataset.recordId || "", control.dataset.venueId || "");
         return;
       }
+      if (control.dataset.appAction === "delete-dashboard-record") {
+        deleteDashboardRecordV345(control.dataset.recordId || "", control.dataset.venueId || "");
+        return;
+      }
+      if (control.dataset.appAction === "toggle-dashboard-trophy") {
+        setRecordTrophyV345(control.dataset.recordId || "", control.dataset.venueId || "", control.dataset.on === "1");
+        return;
+      }
       if (control.dataset.appAction === "open-live-viewer") {
         openLiveViewerV89(control.dataset.liveView || "", control.dataset.liveId || "");
       }
@@ -3364,7 +3372,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         <div class="op-quick-v314">
           <div class="op-quick-step-v314 ${nameDone ? "is-done" : ""}"><label for="quickNameV314"><b>① 대회명</b>${nameDone ? " ✓" : ""}</label>
             <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" />${!isVenueUser() && !String(state.tournament?.venue || currentVenueName() || "").trim() ? `
-            <input id="quickVenueV323" class="mini-input" placeholder="경기장 (필수)" list="knownVenuesV310" value="" oninput="setTournamentField('venue', this.value)" onchange="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />` : ""}</div>
+            <input id="quickVenueV323" class="mini-input" placeholder="경기장 (필수)" list="knownVenuesV310" value="" oninput="setTournamentField('venue', this.value)" onchange="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />` : ""}${renderTrophyToggleV345()}</div>
           <div class="op-quick-step-v314 is-done"><label><b>② 방식</b></label>${renderMatchModeButtonsV323()}${renderGgpSeeds()}</div>
           ${renderQuickPlayersStepV325(participantCount, playersDone, text)}
           ${button}
@@ -3815,6 +3823,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
                 <div><label>경기장 <span class="prep-required-v115">필수</span></label><input class="mini-input" required placeholder="예: ATHENS" list="knownVenuesV310" value="${escapeHtml(state.tournament.venue || currentVenueName() || "")}" ${isVenueUser() ? "disabled" : ""} oninput="setTournamentField('venue', this.value)" onblur="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />${isVenueUser() ? "" : renderVenueDatalistV310()}</div>
               </div>
               <div><label>클래스</label><select class="mini-input" value="${escapeHtml(state.tournament.raceClass || "오픈")}" onchange="setTournamentField('raceClass', this.value)">${CLASS_OPTIONS.map(item => `<option value="${item}" ${normalizeRaceClassName(state.tournament.raceClass) === item ? "selected" : ""}>${item}</option>`).join("")}</select></div>
+              ${renderTrophyToggleV345()}
             </div>
           </section>
 
@@ -6691,7 +6700,8 @@ function parseBooleanCell(value, defaultValue = false) {
     let currentUserProfile = null;
     let dbVenueIdDraft = localStorage.getItem(DB_VENUE_KEY) || "";
     let dbCloudLoadedVenueId = "";
-    let dashboardFilter = { from: "", to: "", venue: "전체", raceClass: "전체", keyword: "" };
+    let dashboardFilter = { from: "", to: "", venue: "전체", raceClass: "전체", keyword: "", kind: "all" };
+    let dashboardResultsLimitV345 = 6;
     const actionLogPruneTimers = new Map();
     const CLASS_OPTIONS = ["오픈", "스톡", "어드&비맥스", "기타 클래스"];
 
@@ -8099,9 +8109,9 @@ function parseBooleanCell(value, defaultValue = false) {
       app.innerHTML = `<div class="db-page admin-light-page admin-list-page-v177 admin-command-page-v186 app-shell-v212 admin-shell-v212">${renderUnifiedPageHeaderV173({ className: "admin-titlebar-v177", kicker: "ADMIN", title: "대회 기록 관리", description: "전 경기장의 저장된 대회 기록을 조회하고 정리합니다.", stats: [{ label: "대회 기록", value: `${list.length}건` }, { label: "경기장", value: `${venueCount}곳` }, { label: "클래스", value: `${classCount}개` }, { label: "기록행", value: `${rowTotal}행` }] })}${renderAdminUnifiedToolbarV145("matches")}<main class="admin-workspace-v186 ui-workspace-v212 admin-workspace-v212">${overviewHtml}<section class="card ui-panel-v212 admin-list-card-v177 admin-list-card-v186"><div class="admin-list-head-v177 admin-list-head-v186"><div><h2>대회 기록 리스트</h2><p class="meta">기록행 수와 저장 시각을 기준으로 기록을 정리합니다.</p></div><span class="pill">${list.length}건</span></div><div class="roster-table-wrap admin-table-wrap-v177"><table class="admin-table admin-table-v177 admin-table-v186"><thead><tr><th>대회</th><th>경기장</th><th>클래스</th><th>저장 시각</th><th style="text-align:right;">기록행</th><th>관리</th></tr></thead><tbody>${rowsHtml}</tbody></table></div><p class="privacy-note admin-list-note-v177">삭제 시 관리자 보관 기록(privateResultLogs), 공개 기록(publicHistory), 로컬 기록에서 함께 제거됩니다. 되돌릴 수 없습니다.</p></section></main><div class="admin-build-mark">${escapeHtml(mini4wdBuildLabel())}</div></div>`;
     }
 
-    async function deleteAdminTournamentRecord(id, venueId) {
+    async function deleteAdminTournamentRecord(id, venueId, { confirmText = "", afterDelete = null } = {}) {
       if (!isAdminUser() || !id) return false;
-      if (!confirm("이 경기 기록을 삭제할까요?\n관리자 보관·공개·로컬 기록에서 모두 제거되며 되돌릴 수 없습니다.")) return false;
+      if (!confirm(confirmText || "이 경기 기록을 삭제할까요?\n관리자 보관·공개·로컬 기록에서 모두 제거되며 되돌릴 수 없습니다.")) return false;
       const db = initFirebase();
       if (!db || !currentAuthUser) {
         alert("서버 연결을 확인할 수 없어 기록을 삭제하지 않았습니다. 연결 후 다시 시도하세요.");
@@ -8114,7 +8124,7 @@ function parseBooleanCell(value, defaultValue = false) {
         await Promise.all(tasks);
         const local = (typeof loadLocalResultLogs === "function" ? loadLocalResultLogs() : []).filter(item => item && item.id !== id);
         if (!safeSetItem(LOCAL_RESULT_LOGS_KEY, JSON.stringify(local))) throw new Error("브라우저 로컬 기록을 갱신하지 못했습니다.");
-        renderAdminMatchDataPage();
+        if (typeof afterDelete === "function") afterDelete(); else renderAdminMatchDataPage();
         return true;
       } catch (error) {
         console.warn("admin tournament record delete failed", error);
@@ -9361,6 +9371,7 @@ function exportTournamentCsv() {
         createdAt: record.createdAt || new Date().toISOString(),
         mode: record.mode || "",
         laneCount: record.laneCount || 3,
+        ...(record.trophy === true ? { trophy: true } : {}),
         participantCount: new Set(publicRows.filter(row => row.결과 !== "빈 레인").map(row => `${row.선수명}|${row.팀명}`)).size,
         winners,
         rows: publicRows
@@ -9374,7 +9385,7 @@ function exportTournamentCsv() {
         || state.tournament.id
         || `record-${Date.now()}`;
       state.tournament.recordId = id;
-      return { protocolVersion: RTDB_WRITE_PROTOCOL_V279, id, sourceTournamentId: getWritableTournamentIdV278(state), registryGeneration: String(state.tournament.activeRegistryGeneration || ""), venueId: currentVenueId(), venueName: state.tournament.venue || currentVenueName(), raceClass: normalizeRaceClassName(state.tournament.raceClass), tournamentName: state.tournament.name || "", startedAtISO: state.tournament.startedAtISO || "", endedAtISO: state.tournament.endedAtISO || "", createdAt: state.tournament.endedAtISO || new Date(firebaseServerNowV279()).toISOString(), mode: state.settings.matchMode, laneCount: state.settings.laneCount, rows: getStageResultRows() };
+      return { protocolVersion: RTDB_WRITE_PROTOCOL_V279, id, sourceTournamentId: getWritableTournamentIdV278(state), registryGeneration: String(state.tournament.activeRegistryGeneration || ""), venueId: currentVenueId(), venueName: state.tournament.venue || currentVenueName(), raceClass: normalizeRaceClassName(state.tournament.raceClass), tournamentName: state.tournament.name || "", startedAtISO: state.tournament.startedAtISO || "", endedAtISO: state.tournament.endedAtISO || "", createdAt: state.tournament.endedAtISO || new Date(firebaseServerNowV279()).toISOString(), mode: state.settings.matchMode, laneCount: state.settings.laneCount, ...(state.tournament.trophy === true ? { trophy: true } : {}), rows: getStageResultRows() };
     }
 
     function makeTournamentRecordFromStateV278(sourceState, fallbackId = "") {
@@ -9412,6 +9423,7 @@ function exportTournamentCsv() {
         createdAt: tournament.endedAtISO || new Date().toISOString(),
         mode: settings.matchMode || "",
         laneCount: Number(settings.laneCount || 3),
+        ...(tournament.trophy === true ? { trophy: true } : {}),
         rows
       };
     }
@@ -10208,14 +10220,15 @@ function exportTournamentCsv() {
       setUiSurfaceV149("dashboard");
       const venueOptions = dashboardVenueOptions(records);
       if (dashboardFilter.venue !== "전체" && !venueOptions.some(v => v.id === dashboardFilter.venue || v.name === dashboardFilter.venue || (v.aliases || []).includes(dashboardFilter.venue) || normalizeKey(dashboardFilter.venue) === v.id)) dashboardFilter.venue = "전체";
-      const filtered = filterRecords(records);
+      const baseFiltered = filterRecords(records);
+      const filtered = filterRecordKindV345(baseFiltered);
       const classes = Array.from(new Set([...CLASS_OPTIONS, ...records.map(r => normalizeRaceClassName(r.raceClass || "미분류")).filter(Boolean)]));
       const classStats = summarizeClasses(filtered);
       const stats = analyzeRecords(filtered);
       const venueVisits = analyzePlayerVenueVisits(filtered);
       document.body.classList.remove("tv-mode");
       const template = document.createElement("template");
-      template.innerHTML = `<div class="db-page dashboard-page-v132 app-shell-v212 dashboard-shell-v212">${renderUnifiedPageHeaderV173({ className: "dashboard-titlebar-v132", kicker: "기록 분석", title: "대시보드", description: "기간, 경기장, 클래스 기준으로 대회 기록을 확인합니다.", stats: [{ label: "대회 기록", value: `${filtered.length}건` }, { label: "경기장", value: `${new Set(filtered.map(r=>r.venueName||r.venueId)).size}곳` }, { label: "선수", value: `${stats.players.length}명` }, { label: "클래스", value: `${classStats.length}개` }] })}${currentAuthUser ? accountBadge() : renderPageNav()}<section class="card ui-panel-v212 dashboard-filter-panel-v212"><div class="dashboard-filter"><div><label for="dashboardFrom">시작일</label><input id="dashboardFrom" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.from)}" onchange="dashboardFilter.from=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardTo">종료일</label><input id="dashboardTo" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.to)}" onchange="dashboardFilter.to=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardVenue">경기장</label><select id="dashboardVenue" class="mini-input" onchange="dashboardFilter.venue=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 경기장</option>${venueOptions.map(v => `<option value="${escapeHtml(v.id)}" ${dashboardFilter.venue===v.id || dashboardFilter.venue===v.name || (v.aliases || []).includes(dashboardFilter.venue) || normalizeKey(dashboardFilter.venue)===v.id ? "selected" : ""}>${escapeHtml(v.name)}</option>`).join("")}</select></div><div><label for="dashboardClass">클래스</label><select id="dashboardClass" class="mini-input" onchange="dashboardFilter.raceClass=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 클래스</option>${classes.map(c => `<option value="${escapeHtml(c)}" ${dashboardFilter.raceClass===c?"selected":""}>${escapeHtml(c)}</option>`).join("")}</select></div><div><label for="dashboardSearch">검색</label><input id="dashboardSearch" class="mini-input" placeholder="대회명/경기장/클래스" value="${escapeHtml(dashboardFilter.keyword)}" oninput="dashboardFilter.keyword=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div></div><div class="dashboard-period-row"><button class="ghost" onclick="setDashboardPeriod('all')">전체 기간</button><button class="ghost" onclick="setDashboardPeriod('month')">이번달</button><button class="ghost" onclick="setDashboardPeriod('30d')">최근 30일</button><button class="ghost" onclick="openSeasonPage()">시즌 랭킹</button></div><div class="db-stat-grid" style="margin-top:12px;"><div class="db-stat"><small>대회 기록</small><strong>${filtered.length}</strong></div><div class="db-stat"><small>경기장</small><strong>${new Set(filtered.map(r=>r.venueName||r.venueId)).size}</strong></div><div class="db-stat"><small>선수</small><strong>${stats.players.length}</strong></div></div></section><div class="dashboard-grid ui-workspace-v212 dashboard-workspace-v212"><section class="dashboard-card ui-panel-v212"><h3>클래스별 기록</h3><div class="class-chip-wrap">${classStats.map(item => `<div class="class-chip"><span>${escapeHtml(item.raceClass)}</span><b>${item.count}회</b></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>선수별 경기장 방문</h3>${renderVenueVisitList(venueVisits)}</section><section class="dashboard-card ui-panel-v212"><h3>최다승 유저</h3>${rankList(stats.mostWins, "wins", "승")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 우승하는 사람</h3>${rankList(stats.mostChampions, "championships", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 지는 사람</h3>${rankList(stats.mostLosses, "losses", "패")}</section><section class="dashboard-card ui-panel-v212"><h3>참가 횟수 랭킹</h3>${rankList(stats.mostParticipants, "matches", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>포인트전 누적</h3>${rankList(stats.mostPoints, "points", "P")}</section><section class="dashboard-card ui-panel-v212"><h3>한 레인 편중</h3><div class="rank-list">${stats.oneLane.slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)} · ${p.mainLane}LANE</span><strong>${Math.round(p.laneRate*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>레인별 승률</h3><div class="rank-list">${stats.laneStats.map(l=>`<div class="rank-row"><b>${l.lane}</b><span class="rank-name">${l.matches}경기</span><strong>${l.matches ? Math.round(l.wins/l.matches*100) : 0}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>결승 진출률</h3><div class="rank-list">${stats.players.filter(p=>p.matches).sort((a,b)=>(b.finals/b.matches)-(a.finals/a.matches)).slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)}</span><strong>${Math.round(p.finals/p.matches*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section></div></div>`;
+      template.innerHTML = `<div class="db-page dashboard-page-v132 app-shell-v212 dashboard-shell-v212">${renderUnifiedPageHeaderV173({ className: "dashboard-titlebar-v132", kicker: "기록 분석", title: "대시보드", description: "기간, 경기장, 클래스 기준으로 대회 기록을 확인합니다.", stats: [{ label: "대회 기록", value: `${filtered.length}건` }, { label: "경기장", value: `${new Set(filtered.map(r=>r.venueName||r.venueId)).size}곳` }, { label: "선수", value: `${stats.players.length}명` }, { label: "클래스", value: `${classStats.length}개` }] })}${currentAuthUser ? accountBadge() : renderPageNav()}<section class="card ui-panel-v212 dashboard-filter-panel-v212"><div class="dashboard-filter"><div><label for="dashboardFrom">시작일</label><input id="dashboardFrom" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.from)}" onchange="dashboardFilter.from=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardTo">종료일</label><input id="dashboardTo" class="mini-input" type="date" value="${escapeHtml(dashboardFilter.to)}" onchange="dashboardFilter.to=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div><div><label for="dashboardVenue">경기장</label><select id="dashboardVenue" class="mini-input" onchange="dashboardFilter.venue=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 경기장</option>${venueOptions.map(v => `<option value="${escapeHtml(v.id)}" ${dashboardFilter.venue===v.id || dashboardFilter.venue===v.name || (v.aliases || []).includes(dashboardFilter.venue) || normalizeKey(dashboardFilter.venue)===v.id ? "selected" : ""}>${escapeHtml(v.name)}</option>`).join("")}</select></div><div><label for="dashboardClass">클래스</label><select id="dashboardClass" class="mini-input" onchange="dashboardFilter.raceClass=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)"><option value="전체">전체 클래스</option>${classes.map(c => `<option value="${escapeHtml(c)}" ${dashboardFilter.raceClass===c?"selected":""}>${escapeHtml(c)}</option>`).join("")}</select></div><div><label for="dashboardSearch">검색</label><input id="dashboardSearch" class="mini-input" placeholder="대회명/경기장/클래스" value="${escapeHtml(dashboardFilter.keyword)}" oninput="dashboardFilter.keyword=this.value; renderDashboardWithRecords(window.__dashboardRecords||[], true)" /></div></div><div class="dashboard-period-row"><button class="ghost" onclick="setDashboardPeriod('all')">전체 기간</button><button class="ghost" onclick="setDashboardPeriod('month')">이번달</button><button class="ghost" onclick="setDashboardPeriod('30d')">최근 30일</button><button class="ghost" onclick="openSeasonPage()">시즌 랭킹</button></div><div class="db-stat-grid" style="margin-top:12px;"><div class="db-stat"><small>대회 기록</small><strong>${filtered.length}</strong></div><div class="db-stat"><small>경기장</small><strong>${new Set(filtered.map(r=>r.venueName||r.venueId)).size}</strong></div><div class="db-stat"><small>선수</small><strong>${stats.players.length}</strong></div></div></section>${renderDashboardResultsV345(baseFiltered, filtered)}<div class="dashboard-grid ui-workspace-v212 dashboard-workspace-v212"><section class="dashboard-card ui-panel-v212"><h3>클래스별 기록</h3><div class="class-chip-wrap">${classStats.map(item => `<div class="class-chip"><span>${escapeHtml(item.raceClass)}</span><b>${item.count}회</b></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>선수별 경기장 방문</h3>${renderVenueVisitList(venueVisits)}</section><section class="dashboard-card ui-panel-v212"><h3>최다승 유저</h3>${rankList(stats.mostWins, "wins", "승")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 우승하는 사람</h3>${rankList(stats.mostChampions, "championships", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>자주 지는 사람</h3>${rankList(stats.mostLosses, "losses", "패")}</section><section class="dashboard-card ui-panel-v212"><h3>참가 횟수 랭킹</h3>${rankList(stats.mostParticipants, "matches", "회")}</section><section class="dashboard-card ui-panel-v212"><h3>포인트전 누적</h3>${rankList(stats.mostPoints, "points", "P")}</section><section class="dashboard-card ui-panel-v212"><h3>한 레인 편중</h3><div class="rank-list">${stats.oneLane.slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)} · ${p.mainLane}LANE</span><strong>${Math.round(p.laneRate*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>레인별 승률</h3><div class="rank-list">${stats.laneStats.map(l=>`<div class="rank-row"><b>${l.lane}</b><span class="rank-name">${l.matches}경기</span><strong>${l.matches ? Math.round(l.wins/l.matches*100) : 0}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section><section class="dashboard-card ui-panel-v212"><h3>결승 진출률</h3><div class="rank-list">${stats.players.filter(p=>p.matches).sort((a,b)=>(b.finals/b.matches)-(a.finals/a.matches)).slice(0,10).map((p,i)=>`<div class="rank-row"><b>${i+1}</b><span class="rank-name">${escapeHtml(p.name)}</span><strong>${Math.round(p.finals/p.matches*100)}%</strong></div>`).join("") || `<div class="hint">데이터 없음</div>`}</div></section></div></div>`;
       const dashboardGrid = template.content.querySelector(".dashboard-page-v132 > .dashboard-grid");
       const classSummary = dashboardGrid?.querySelector(":scope > .dashboard-card:first-child");
       if (dashboardGrid && classSummary) {
@@ -10223,10 +10236,207 @@ function exportTournamentCsv() {
         dashboardGrid.before(classSummary);
       }
       if (filterOnly && app.querySelector(".dashboard-page-v132")) {
-        replaceFilterResults(template.content, [".dashboard-titlebar-v132", ".db-stat-grid", ".dashboard-class-summary-v146", ".dashboard-grid"]);
+        replaceFilterResults(template.content, [".dashboard-titlebar-v132", ".db-stat-grid", ".dashboard-results-v345", ".dashboard-class-summary-v146", ".dashboard-grid"]);
       } else {
         app.replaceChildren(template.content);
       }
+    }
+
+    /* v345: 대회 결과 한눈에 보기. 대회마다 우승·준우승·3위를 카드로 보여 주고, 상패전(대회 만들 때 "상패전" 체크,
+       record.trophy, 옛 기록은 대회명에 "상패"가 있으면)과 연습·일반 경기를 탭으로 나눈다. 탭은 아래 통계에도 적용된다.
+       관리자는 연습 기록을 삭제(확인 후)하고, 기록마다 상패전 표시를 켜고 끌 수 있다. */
+    function isTrophyRecordV345(record) {
+      if (!record) return false;
+      if (record.trophy === true) return true;
+      if (record.trophy === false) return false;
+      return /상패/.test(String(record.tournamentName || ""));
+    }
+
+    function filterRecordKindV345(records) {
+      const kind = dashboardFilter.kind || "all";
+      if (kind === "trophy") return records.filter(isTrophyRecordV345);
+      if (kind === "practice") return records.filter(record => !isTrophyRecordV345(record));
+      return records;
+    }
+
+    function setDashboardKindV345(kind) {
+      dashboardFilter.kind = ["trophy", "practice"].includes(kind) ? kind : "all";
+      dashboardResultsLimitV345 = 6;
+      renderDashboardWithRecords(window.__dashboardRecords || [], true);
+    }
+
+    function showMoreDashboardResultsV345() {
+      dashboardResultsLimitV345 += 10;
+      renderDashboardWithRecords(window.__dashboardRecords || [], true);
+    }
+
+    function recordPodiumV345(record) {
+      const rows = (record?.rows || []).filter(row => row && row.결과 !== "빈 레인");
+      const pick = result => {
+        const seen = new Set();
+        return rows.filter(row => row.결과 === result).map(row => String(row.선수명 || row.닉네임 || "").trim()).filter(name => name && !seen.has(name) && seen.add(name));
+      };
+      return { first: pick("최종우승"), second: pick("준우승"), third: pick("3위") };
+    }
+
+    function recordParticipantCountV345(record) {
+      if (Number(record?.participantCount) > 0) return Number(record.participantCount);
+      const set = new Set((record?.rows || []).filter(row => row && row.결과 !== "빈 레인").map(row => row.선수ID || `${row.선수명 || ""}|${row.팀명 || ""}`));
+      return set.size;
+    }
+
+    function recordDateTextV345(record) {
+      const iso = record?.endedAtISO || record?.createdAt || record?.startedAtISO || "";
+      const d = new Date(iso);
+      if (!iso || isNaN(d.getTime())) return "";
+      return `${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]})`;
+    }
+
+    function sortRecordsNewestV345(records) {
+      return records.slice().sort((a, b) => String(b.endedAtISO || b.createdAt || b.startedAtISO || "").localeCompare(String(a.endedAtISO || a.createdAt || a.startedAtISO || "")));
+    }
+
+    function renderDashboardResultCardV345(record) {
+      const trophy = isTrophyRecordV345(record);
+      const podium = recordPodiumV345(record);
+      const place = (cls, medal, label, names) => names.length
+        ? `<div class="dr-place-v345 ${cls}"><span class="dr-medal-v345" aria-hidden="true">${medal}</span><span><small>${label}</small><b>${names.map(escapeHtml).join(", ")}</b></span></div>`
+        : "";
+      const places = place("p1", "🥇", "우승", podium.first) + place("p2", "🥈", "준우승", podium.second) + place("p3", "🥉", "3위", podium.third);
+      const fallback = places ? "" : `<div class="dr-none-v345">${escapeHtml(getRecordWinnerText(record))}</div>`;
+      const meta = [recordDateTextV345(record), record.venueName || record.venueId || "", normalizeRaceClassName(record.raceClass || "오픈")].filter(Boolean).map(escapeHtml).join(" · ");
+      const ids = `data-record-id="${escapeAttr(record.id || "")}" data-venue-id="${escapeAttr(record.venueId || "")}"`;
+      const admin = isAdminUser() && record.id
+        ? `<div class="dr-admin-v345"><button type="button" class="ghost" data-app-action="toggle-dashboard-trophy" data-on="${trophy ? "0" : "1"}" ${ids}>${trophy ? "연습으로 바꾸기" : "🏆 상패전으로"}</button>${trophy ? "" : `<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button>`}</div>`
+        : "";
+      return `<article class="dr-card-v345 ${trophy ? "is-trophy" : "is-practice"}">
+        <div class="dr-top-v345"><span class="dr-meta-v345">${meta}</span><span class="dr-tag-v345">${trophy ? "🏆 상패전" : "연습·일반"}</span></div>
+        <strong class="dr-name-v345">${escapeHtml(record.tournamentName || "(이름 없는 대회)")}</strong>
+        <div class="dr-podium-v345">${places}${fallback}</div>
+        <div class="dr-foot-v345"><small>참가 ${recordParticipantCountV345(record)}명</small>${admin}</div>
+      </article>`;
+    }
+
+    function renderDashboardResultsV345(baseRecords, kindRecords) {
+      ensureDashboardResultsStyleV345();
+      const kind = dashboardFilter.kind || "all";
+      const trophyCount = baseRecords.filter(isTrophyRecordV345).length;
+      const tabs = [
+        ["all", "전체", baseRecords.length],
+        ["trophy", "🏆 상패전", trophyCount],
+        ["practice", "연습·일반", baseRecords.length - trophyCount]
+      ].map(([key, label, count]) => `<button type="button" class="dr-tab-v345 ${kind === key ? "is-on" : ""}" aria-pressed="${kind === key}" onclick="setDashboardKindV345('${key}')">${label} <b>${count}</b></button>`).join("");
+      const sorted = sortRecordsNewestV345(kindRecords);
+      const shown = sorted.slice(0, dashboardResultsLimitV345);
+      const empty = kind === "trophy"
+        ? "상패전 기록이 아직 없어요. 대회를 만들 때 \"🏆 상패전\"을 체크하면 여기에 모여요."
+        : "이 조건에 맞는 대회 기록이 없어요.";
+      const more = sorted.length > shown.length ? `<button type="button" class="ghost dr-more-v345" onclick="showMoreDashboardResultsV345()">더 보기 (${sorted.length - shown.length}개 남음)</button>` : "";
+      const adminHint = isAdminUser() && kind !== "trophy" && sorted.some(record => !isTrophyRecordV345(record))
+        ? `<p class="dr-hint-v345">연습 기록은 카드의 "삭제"로 지울 수 있어요. 상패전 기록은 실수로 지우지 않게 삭제 버튼을 숨겼어요.</p>`
+        : "";
+      return `<section class="card ui-panel-v212 dashboard-results-v345">
+        <div class="dr-head-v345"><h3>대회 결과</h3><div class="dr-tabs-v345" role="group" aria-label="대회 종류">${tabs}</div></div>
+        ${adminHint}
+        <div class="dr-list-v345">${shown.map(renderDashboardResultCardV345).join("") || `<div class="hint dr-empty-v345">${empty}</div>`}</div>
+        ${more}
+      </section>`;
+    }
+
+    function removeDashboardRecordLocallyV345(id) {
+      window.__dashboardRecords = (window.__dashboardRecords || []).filter(item => item && item.id !== id);
+      renderDashboardWithRecords(window.__dashboardRecords, true);
+    }
+
+    function deleteDashboardRecordV345(id, venueId) {
+      const record = (window.__dashboardRecords || []).find(item => item && item.id === id);
+      if (!record) return false;
+      if (isTrophyRecordV345(record)) { alert("상패전 기록은 여기서 지울 수 없어요. 먼저 \"연습으로 바꾸기\"를 누르세요."); return false; }
+      const podium = recordPodiumV345(record);
+      const text = `이 연습 기록을 삭제할까요?\n\n${record.tournamentName || "(이름 없는 대회)"}\n${[recordDateTextV345(record), record.venueName || ""].filter(Boolean).join(" · ")}${podium.first.length ? `\n우승: ${podium.first.join(", ")}` : ""}\n\n지우면 되돌릴 수 없고, 시즌 랭킹·통계에서도 빠집니다.`;
+      return deleteAdminTournamentRecord(id, venueId || record.venueId || "", { confirmText: text, afterDelete: () => removeDashboardRecordLocallyV345(id) });
+    }
+
+    async function setRecordTrophyV345(id, venueId, on) {
+      if (!isAdminUser() || !id) return false;
+      const record = (window.__dashboardRecords || []).find(item => item && item.id === id);
+      if (!record) return false;
+      const db = initFirebase();
+      const value = on ? true : false;
+      let saved = false;
+      if (db && currentAuthUser) {
+        const targets = [`${PUBLIC_HISTORY_PATH}/${id}/trophy`];
+        if (venueId || record.venueId) targets.push(`${RESULT_LOGS_PATH}/${venueId || record.venueId}/${id}/trophy`);
+        const results = await Promise.allSettled(targets.map(path => db.ref(path).set(value)));
+        saved = results.some(item => item.status === "fulfilled");
+        if (!saved) console.warn("record trophy update failed", results.map(item => item.reason?.message || item.status));
+      }
+      const local = (typeof loadLocalResultLogs === "function" ? loadLocalResultLogs() : []);
+      const localHit = local.find(item => item && item.id === id);
+      if (localHit) {
+        localHit.trophy = value;
+        safeSetItem(LOCAL_RESULT_LOGS_KEY, JSON.stringify(local));
+        saved = true;
+      }
+      if (!saved) {
+        alert("표시를 저장하지 못했어요. 예전 방식으로 저장된 기록이면 바꿀 수 없을 수 있어요. 새로고침 후 다시 해 보세요.");
+        return false;
+      }
+      record.trophy = value;
+      renderDashboardWithRecords(window.__dashboardRecords || [], true);
+      return true;
+    }
+
+    function renderTrophyToggleV345() {
+      ensureDashboardResultsStyleV345();
+      const on = state.tournament?.trophy === true;
+      return `<label class="trophy-toggle-v345 ${on ? "is-on" : ""}"><input type="checkbox" ${on ? "checked" : ""} onchange="setTournamentField('trophy', this.checked); renderOperator()" /><span><b>🏆 상패전</b><small>${on ? "상패가 걸린 정식 대회로 기록돼요" : "상패가 걸린 정식 대회면 체크 (안 하면 연습·일반 경기)"}</small></span></label>`;
+    }
+
+    function ensureDashboardResultsStyleV345() {
+      if (document.getElementById("dashboard-results-style-v345")) return;
+      const style = document.createElement("style");
+      style.id = "dashboard-results-style-v345";
+      style.textContent = [
+        "#app .dashboard-results-v345{grid-column:1/-1!important;display:block!important;width:100%!important;box-sizing:border-box;margin:14px 0;padding:16px}",
+        "#app .dr-head-v345{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}",
+        "#app .dr-head-v345 h3{margin:0;font-size:20px}",
+        "#app .dr-tabs-v345{display:flex!important;gap:6px!important;flex-wrap:nowrap!important;width:100%!important;max-width:460px}",
+        "#app .dr-tab-v345{flex:1 1 0!important;width:auto!important;min-width:0!important;min-height:40px!important;padding:0 8px!important;border-radius:999px!important;border:1px solid #cbd5e1!important;background:#fff!important;color:#1f2937!important;font-weight:700!important;font-size:14px!important;white-space:nowrap!important;cursor:pointer}",
+        "#app .dr-tab-v345 b{margin-left:4px;color:#1853be}",
+        "#app .dr-tab-v345.is-on{background:#1853be!important;border-color:#1853be!important;color:#fff!important}",
+        "#app .dr-tab-v345.is-on b{color:#fff!important}",
+        "#app .dr-hint-v345{margin:0 0 10px;font-size:13px;color:#64748b}",
+        "#app .dr-list-v345{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}",
+        "#app .dr-card-v345{display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:14px;border:1px solid #dbe3ef;background:#f8fafc;min-width:0}",
+        "#app .dr-card-v345.is-trophy{border:2px solid #e0b100;background:linear-gradient(180deg,#fffbea,#fff)}",
+        "#app .dr-top-v345{display:flex;justify-content:space-between;align-items:center;gap:8px}",
+        "#app .dr-meta-v345{font-size:13px;color:#64748b;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+        "#app .dr-tag-v345{flex:none;font-size:12px;font-weight:800;padding:3px 8px;border-radius:999px;background:#e2e8f0;color:#475569}",
+        "#app .dr-card-v345.is-trophy .dr-tag-v345{background:#e0b100;color:#3b2a00}",
+        "#app .dr-name-v345{font-size:17px;line-height:1.3;color:#0f172a;word-break:keep-all}",
+        "#app .dr-podium-v345{display:grid;grid-template-columns:1fr 1fr;gap:6px}",
+        "#app .dr-place-v345.p1,#app .dr-none-v345{grid-column:1/-1}",
+        "#app .dr-place-v345{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:10px;background:#fff;border:1px solid #eef2f7;min-width:0}",
+        "#app .dr-place-v345.p1{background:#fff4c2}",
+        "#app .dr-medal-v345{font-size:20px;line-height:1;flex:none}",
+        "#app .dr-place-v345.p1 .dr-medal-v345{font-size:26px}",
+        "#app .dr-place-v345 small{display:block;font-size:11px;color:#64748b;font-weight:700}",
+        "#app .dr-place-v345 b{display:block;font-size:15px;color:#0f172a;word-break:keep-all}",
+        "#app .dr-place-v345.p1 b{font-size:19px}",
+        "#app .dr-none-v345{font-size:14px;color:#64748b}",
+        "#app .dr-foot-v345{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto}",
+        "#app .dr-foot-v345 small{color:#64748b;font-weight:600}",
+        "#app .dr-admin-v345{display:flex;gap:6px}",
+        "#app .dr-admin-v345 button{width:auto!important;min-height:36px!important;padding:0 12px!important;font-size:13px!important;white-space:nowrap!important}",
+        "#app .dr-more-v345{margin-top:10px;width:100%;min-height:40px}",
+        "#app .trophy-toggle-v345{display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:12px;border:1px solid #dbe3ef;background:#fff;cursor:pointer}",
+        "#app .trophy-toggle-v345.is-on{border:2px solid #e0b100;background:#fffbea}",
+        "#app .trophy-toggle-v345 input{width:22px;height:22px;flex:none;margin:0}",
+        "#app .trophy-toggle-v345 b{display:block;font-size:15px}",
+        "#app .trophy-toggle-v345 small{display:block;font-size:12px;color:#64748b;font-weight:600}"
+      ].join("\n");
+      document.head.appendChild(style);
     }
 
     function getRecordWinnerText(record) {
