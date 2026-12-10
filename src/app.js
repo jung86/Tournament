@@ -6053,13 +6053,21 @@ function getTvWindowGroups(target) {
         };
       }
 
+      // v348: a points group stays current until every racer in it has a score; one score used to jump to the next group.
+      const pointGroupComplete = group => {
+        const active = (group?.slots || []).filter(slot => slot && !slot.isEmptyLane);
+        const points = group?.points || {};
+        return active.every(slot => points[slot.id] !== "" && points[slot.id] != null && Number.isFinite(Number(points[slot.id])));
+      };
+      const lastStillOpen = target?.stageType === "points" && !pointGroupComplete(groups[lastProgressIndex]);
+      const currentIndex = lastStillOpen ? lastProgressIndex : Math.min(lastProgressIndex + 1, groups.length - 1);
       let startIndex = lastProgressIndex;
       if (startIndex + pageSize > groups.length) startIndex = Math.max(0, groups.length - pageSize);
       return {
         groups: groups.slice(startIndex, startIndex + pageSize),
         mode: "focus",
         startIndex,
-        currentIndex: Math.min(lastProgressIndex + 1, groups.length - 1),
+        currentIndex,
         pageCount
       };
     }

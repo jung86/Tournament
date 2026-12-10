@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 347,
-    label: "BUILD v347 NEXT ROUND REST",
-    title: "MINI4WD TOURNAMENT MAKER - v347 NEXT ROUND REST",
+    version: 348,
+    label: "BUILD v348 INSTALL BAR AND POINT HEAT",
+    title: "MINI4WD TOURNAMENT MAKER - v348 INSTALL BAR AND POINT HEAT",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 347,
-      app: 347,
+      build: 348,
+      app: 348,
       css: 338,
       operatorMobileCss: 330,
       og: 51
