@@ -3365,8 +3365,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
           <div class="op-quick-step-v314 ${nameDone ? "is-done" : ""}"><label for="quickNameV314"><b>① 대회명</b>${nameDone ? " ✓" : ""}</label>
             <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" />${!isVenueUser() && !String(state.tournament?.venue || currentVenueName() || "").trim() ? `
             <input id="quickVenueV323" class="mini-input" placeholder="경기장 (필수)" list="knownVenuesV310" value="" oninput="setTournamentField('venue', this.value)" onchange="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />` : ""}</div>
+          <div class="op-quick-step-v314 is-done"><label><b>② 방식</b></label>${renderMatchModeButtonsV323()}${renderGgpSeeds()}</div>
           ${renderQuickPlayersStepV325(participantCount, playersDone, text)}
-          <div class="op-quick-step-v314 is-done"><label><b>③ 방식</b></label>${renderMatchModeButtonsV323()}${renderGgpSeeds()}</div>
           ${button}
         </div>
       </div>`;
@@ -3385,7 +3385,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const missingNo = (report.missingNo || []).map(entry => `<div class="quick-similar-v315">⚠ <b>#${escapeHtml(entry.no)}</b> 번호가 선수 명단에 없어요. 번호를 확인하거나 명단에 먼저 등록하세요.</div>`).join("")
         + entries.filter(entry => entry.absent).map(entry => `<div class="quick-similar-v315">⚠ <b>#${escapeHtml(entry.no)} ${escapeHtml(entry.name)}</b> 오늘 참석을 안 눌렀어요. 참석을 눌러야 경기에 나갈 수 있어요.</div>`).join("");
       const rows = entries.map((entry, index) => `<div class="qp-row-v325"><span class="qp-name-v325"><i>${index + 1}</i>${entry.no && !entry.unknownNo ? `<span class="player-no-v329">#${escapeHtml(entry.no)}</span>` : ""}<span class="qp-txt-v325"><b>${escapeHtml(entry.name)}</b>${entry.team ? `<small>${escapeHtml(entry.team)}</small>` : ""}</span></span><button type="button" class="qp-x-v325" aria-label="${escapeAttr(`${entry.name} 빼기`)}" onclick="removeQuickPlayerV325(${index})">×</button></div>`).join("");
-      return `<div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickAddV325"><b>② 참가자</b> <span id="quickCountV314" class="qp-count-v325">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
+      return `<div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickAddV325"><b>③ 참가자</b> <span id="quickCountV314" class="qp-count-v325">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
             ${renderMemberCheckinPanelV331()}
             ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${missingNo}${similar}
             <div class="qp-add-v325 qp-guest-v335"><input id="quickAddV325" class="mini-input" placeholder="손님 이름 (가입 안 한 선수)" aria-label="손님 이름" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">손님 추가</button></div>
