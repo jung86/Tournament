@@ -692,6 +692,23 @@ async function inspectMembersV331(page, failures, viewport) {
   if (card.rows !== 3 || !card.realName || card.resets !== 2) failures.push(`v331 member card ${JSON.stringify(card)}`);
   if (card.overflow) failures.push(`v331 member card overflows at ${viewport.width}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v331-members-${viewport.width}.png`), fullPage: false }); }
+  // v345: admins fix a member's team name from the member table.
+  const teamEdit = await page.evaluate(async () => {
+    const keepPrompt = window.prompt;
+    const buttons = document.querySelectorAll("#memberCardV331 button[onclick^='editMemberTeamV345']").length;
+    window.prompt = () => "  B팀  ";
+    await editMemberTeamV345(1003);
+    const set = window.__qaFirebaseStore.members[1003].team;
+    window.prompt = () => "";
+    await editMemberTeamV345(1003);
+    const cleared = window.__qaFirebaseStore.members[1003].team;
+    window.prompt = () => "A팀";
+    await editMemberTeamV345(1003);
+    window.prompt = keepPrompt;
+    return { buttons, set, cleared: cleared === undefined || cleared === null, back: window.__qaFirebaseStore.members[1003].team, shown: /A팀/.test(document.getElementById("memberCardV331")?.innerText || "") };
+  });
+  if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
+  if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v345-members-${viewport.width}.png`), fullPage: false }); }
   await page.evaluate(() => resetMemberPinV331(1001));
   await page.waitForTimeout(100);
   const resets = await page.evaluate(() => Object.keys(window.__qaFirebaseStore.memberResets || {}).sort().join(","));
@@ -701,7 +718,7 @@ async function inspectMembersV331(page, failures, viewport) {
   await page.waitForTimeout(100);
   const left = await page.evaluate(() => [Object.keys(window.__qaFirebaseStore.members).sort().join(","), Object.keys(window.__qaFirebaseStore.members[1001].children || {}).length].join("|"));
   if (left !== "1001,1003|0") failures.push(`v331 member delete left ${left}`);
-  return { logic, card, resets, left };
+  return { logic, card, teamEdit, resets, left };
 }
 
 async function runViewport(browser, meta, viewport) {

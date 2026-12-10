@@ -8785,7 +8785,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const children = Object.keys(item.children || {}).map(no => `#${no}`).join(" ");
         const family = item.parentNo ? `#${escapeHtml(item.parentNo)}의 자녀` : (children ? `자녀 ${escapeHtml(children)}` : "-");
         const checked = memberCheckinsV331[item.no] ? `<span class="pill">오늘 참석</span>` : "";
-        const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
+        const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀 수정</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
         return `<tr><td data-label="회원번호"><span class="player-no-v329">#${item.no}</span></td><td data-label="닉네임"><b>${escapeHtml(item.nickname || "")}</b> ${checked}</td><td data-label="팀명">${escapeHtml(item.team || "-")}</td>${admin ? `<td data-label="본명">${escapeHtml(memberRealNamesV331[item.no]?.realName || "")}</td>` : ""}<td data-label="가족">${family}</td>${admin ? `<td data-label="관리"><div class="member-actions-v331">${actions}</div></td>` : ""}</tr>`;
       }).join("");
       const joinUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "join/";
@@ -8831,6 +8831,25 @@ function parseBooleanCell(value, defaultValue = false) {
       } catch (error) {
         console.warn("member delete failed", error);
         showError("회원을 삭제하지 못했어요.");
+      }
+    }
+
+    // v345: admins can fix a signed-up member's team name (members/{no}/team; empty removes it).
+    async function editMemberTeamV345(no) {
+      const db = initFirebase();
+      const member = memberCacheV331[no];
+      if (!db || !member || !isAdminUser()) return;
+      const answer = prompt(`#${no} ${member.nickname || ""} 팀명 (비우면 팀 없음)`, member.team || "");
+      if (answer === null) return;
+      const team = String(answer).replace(/\s+/g, " ").trim().slice(0, 20);
+      if (team === String(member.team || "")) return;
+      try {
+        await db.ref(`members/${no}/team`).set(team || null);
+        if (team) member.team = team; else delete member.team;
+        refreshMemberViewsV331();
+      } catch (error) {
+        console.warn("member team update failed", error);
+        showError("팀명을 바꾸지 못했어요.");
       }
     }
 
