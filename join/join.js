@@ -317,6 +317,32 @@
     });
   }
 
+  // v340: a nickname for the day, kept on this phone for today only. The QR and the venue check-in use it.
+  function todayNickKey(no) {
+    return `mtmTodayNick_${no}_${todayKST()}`;
+  }
+  function getTodayNick(no) {
+    try { return localStorage.getItem(todayNickKey(no)) || ""; } catch (e) { return ""; }
+  }
+  function setTodayNick(no, nick) {
+    try {
+      if (nick) localStorage.setItem(todayNickKey(no), nick);
+      else localStorage.removeItem(todayNickKey(no));
+    } catch (e) { /* private mode */ }
+  }
+
+  function changeTodayNick(no) {
+    const member = ui.family.find(item => item.no === no);
+    if (!member) return;
+    const answer = window.prompt(`${member.nickname} 오늘 쓸 닉네임 (원래대로 하려면 비워 두세요)`, getTodayNick(no));
+    if (answer === null) return;
+    const nick = cleanName(answer, 20);
+    setTodayNick(no, nick === member.nickname ? "" : nick);
+    ui.error = "";
+    ui.message = nick && nick !== member.nickname ? `${member.nickname} → 오늘은 "${nick}"(으)로 나가요. 내 QR과 참석에 같이 들어가요.` : `${member.nickname} 오늘 닉네임을 원래대로 했어요.`;
+    render();
+  }
+
   async function changeTeam(no) {
     const member = ui.family.find(item => item.no === no);
     if (!member) return;
@@ -497,10 +523,11 @@
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
       const teamText = member.team ? ` · ${esc(member.team)}팀` : "";
-      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button></div>`;
-      const todayName = checked && checked.nickname && checked.nickname !== member.nickname ? ` → 오늘 <b class="today">${esc(checked.nickname)}</b>` : "";
+      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button></div>`;
+      const shownToday = checked ? checked.nickname : (withCheck ? "" : getTodayNick(member.no));
+      const todayName = shownToday && shownToday !== member.nickname ? ` → 오늘 <b class="today">${esc(shownToday)}</b>` : "";
       const row = `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}${todayName}</span></div>${right}${edit}</${tag}>`;
-      const nick = withCheck && !checked ? `<input class="in today-nick" name="nick-${member.no}" maxlength="20" autocomplete="off" placeholder="오늘 닉네임 (그대로면 비워 두세요)" aria-label="${esc(member.nickname)} 오늘 닉네임" />` : "";
+      const nick = withCheck && !checked ? `<input class="in today-nick" name="nick-${member.no}" maxlength="20" autocomplete="off" value="${esc(getTodayNick(member.no))}" placeholder="오늘 닉네임 (그대로면 비워 두세요)" aria-label="${esc(member.nickname)} 오늘 닉네임" />` : "";
       return row + nick;
     }).join("");
   }
@@ -542,7 +569,7 @@
   }
 
   root.addEventListener("click", event => {
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -552,14 +579,15 @@
     if (target.dataset.act === "logout") return logout();
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));
-    if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr), "");
+    if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr), getTodayNick(Number(target.dataset.qr)));
+    if (target.dataset.nick) return changeTodayNick(Number(target.dataset.nick));
     if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }
   });
 
   root.addEventListener("submit", event => {
     event.preventDefault();
     const form = event.target;
-    const handlers = { signup, login, reset: resetPin, child: addChild, checkin: doCheckin, qrnick: form => showMemberQr(ui.qrNo, form.nick.value) };
+    const handlers = { signup, login, reset: resetPin, child: addChild, checkin: doCheckin, qrnick: form => { const member = ui.family.find(item => item.no === ui.qrNo); const nick = cleanName(form.nick.value, 20); setTodayNick(ui.qrNo, member && nick === member.nickname ? "" : nick); showMemberQr(ui.qrNo, nick); } };
     const handler = handlers[form.dataset.form];
     if (handler) handler(form);
   });
