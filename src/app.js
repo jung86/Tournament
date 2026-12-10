@@ -4481,7 +4481,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
           </div>`}
 
           ${String(stage.type || "").startsWith("ggp") ? `<p class="hint">조별 최대 ${ggpAdvanceLimit(stage.type)}명을 순위대로 선택하고 결과를 확정하세요. 전원 이탈은 선택 없이 확정합니다.</p>` : stageGuide}
-          ${!hidePointFinalHeaderV239 && sameTeamMeta > 0 ? `<div class="error" style="display:block; margin-bottom:12px; border-color:#fb923c; color:#fed7aa; background:rgba(251,146,60,.1);">같은 팀 일부 배정</div>` : ""}
+          ${!hidePointFinalHeaderV239 && sameTeamMeta > 0 ? `<div class="error same-team-warning-v350" style="display:block; margin-bottom:12px; border-color:#fb923c; color:#9a3412; background:#fff7ed; font-weight:800;">⚠ 같은 팀끼리 붙은 조가 ${sameTeamMeta}개 있어요</div>` : ""}
 
           <div class="groups operator-groups-v227">
             ${groupEntriesV285.map(entry => renderGroup(entry.group, roundIndex, stageIndex, stage, entry)).join("")}
@@ -7296,9 +7296,9 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .qp-row-v325{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:42px;padding:0 4px 0 10px;background:#fff;border:1px solid #e5e7eb;border-radius:10px}
 #app .qp-name-v325{display:flex;align-items:center;gap:5px;flex:1;min-width:0;overflow:hidden;white-space:nowrap;font-size:15px}
 #app .qp-txt-v325{display:flex;flex-direction:column;min-width:0;line-height:1.15}
-#app .qp-name-v325 i{font-style:normal;font-size:12px;color:#9ca3af}
+#app .qp-name-v325 i{font-style:normal;font-size:12px;color:#6b7280}
 #app .qp-name-v325 b{overflow:hidden;text-overflow:ellipsis}
-#app .qp-name-v325 small{font-size:11px;color:#9ca3af;overflow:hidden;text-overflow:ellipsis}
+#app .qp-name-v325 small{font-size:11px;color:#6b7280;overflow:hidden;text-overflow:ellipsis}
 #app button.qp-x-v325{flex:0 0 32px;width:32px!important;height:32px!important;min-height:32px!important;margin:0!important;padding:0!important;border-radius:8px!important;background:#f3f4f6!important;color:#6b7280!important;border:0!important;font-size:18px!important;line-height:1!important}
 #app button.qp-clear-v325{color:#b91c1c!important}
 #app .op-quick-actions-v314{display:grid!important;grid-template-columns:1fr 1fr!important;gap:6px!important}

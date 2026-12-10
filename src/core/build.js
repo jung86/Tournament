@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 349,
-    label: "BUILD v349 UNDO SHELF AND READABLE LIVE",
-    title: "MINI4WD TOURNAMENT MAKER - v349 UNDO SHELF AND READABLE LIVE",
+    version: 350,
+    label: "BUILD v350 READABLE WARNINGS",
+    title: "MINI4WD TOURNAMENT MAKER - v350 READABLE WARNINGS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 349,
-      app: 349,
-      css: 339,
+      build: 350,
+      app: 350,
+      css: 340,
       operatorMobileCss: 331,
       og: 51
     }),
