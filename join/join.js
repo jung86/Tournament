@@ -510,7 +510,27 @@
       <div class="card c" style="padding:26px 14px"><div class="muted">내 회원번호</div><div class="num">${esc(ui.newNo)}</div><div style="font-size:18px;font-weight:800">${esc(me.nickname)}</div>
       <div class="muted" style="margin-top:14px">로그인할 때 <b style="color:#eee9df">회원번호 + 비밀번호 4자리</b>를 써요.<br>대회 때 <b style="color:#eee9df">#${esc(ui.newNo)}</b>로 불러요. 꼭 기억해 두세요.</div></div>
       <div class="card"><b>관리자 사이트에 자동 등록됨 ✓</b><div class="muted" style="margin-top:6px">운영자 명부에 바로 보여요. 따로 말할 필요 없어요.</div></div>
+      ${installCard()}
       <button type="button" class="btn" data-go="family">${ui.checkin ? "오늘 참석하러 가기" : "내 가족 화면으로"}</button>`;
+  }
+
+  // v343: after the first sign-up, offer to install the site as an app (the phone always asks once; it cannot be silent).
+  function installCard() {
+    const inst = window.mtmInstallV342;
+    if (!inst || inst.standalone()) return "";
+    let body;
+    if (ui.installed) {
+      body = `<div class="ok-msg" style="margin-top:8px">설치됐어요 ✓ 홈 화면 아이콘으로 열면 돼요.</div>`;
+    } else if (inst.available()) {
+      body = `<div class="muted" style="margin:6px 0 10px">다음부터 홈 화면 아이콘으로 바로 열려요.</div><button type="button" class="btn gold" data-act="install">📲 앱 설치하기</button>`;
+    } else if (inst.inApp()) {
+      body = `<div class="muted" style="margin:6px 0 10px">카카오톡·네이버 앱 안에서는 설치가 안 돼요. 크롬으로 열어서 설치해 주세요.</div><a class="btn" href="${esc(inst.openExternalUrl())}">크롬으로 열기</a>`;
+    } else if (inst.ios()) {
+      body = `<div class="muted" style="margin-top:6px">사파리 아래 <b style="color:#eee9df">공유 버튼 → 홈 화면에 추가</b>를 누르면 앱처럼 쓸 수 있어요.</div>`;
+    } else {
+      body = `<div class="muted" style="margin-top:6px">브라우저 메뉴(⋮)에서 <b style="color:#eee9df">앱 설치</b> 또는 <b style="color:#eee9df">홈 화면에 추가</b>를 눌러 주세요.</div>`;
+    }
+    return `<div class="card install-v343"><b>📲 앱으로 설치하기</b>${body}</div>`;
   }
 
   function familyRows(withCheck) {
@@ -577,12 +597,15 @@
       return go(view === "family" && ui.checkin && ui.view === "done" ? "checkin" : view);
     }
     if (target.dataset.act === "logout") return logout();
+    if (target.dataset.act === "install") { if (window.mtmInstallV342) window.mtmInstallV342.prompt().then(outcome => { if (outcome === "accepted") ui.installed = true; render(); }); return; }
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));
     if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr), getTodayNick(Number(target.dataset.qr)));
     if (target.dataset.nick) return changeTodayNick(Number(target.dataset.nick));
     if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }
   });
+
+  window.addEventListener("mtm-install-change", () => { if (ui.view === "done") render(); });
 
   root.addEventListener("submit", event => {
     event.preventDefault();

@@ -51,13 +51,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 342,
-    label: "BUILD v342 WEB INSTALL",
-    title: "MINI4WD TOURNAMENT MAKER - v342 WEB INSTALL",
+    version: 343,
+    label: "BUILD v343 SIGN-UP INSTALL",
+    title: "MINI4WD TOURNAMENT MAKER - v343 SIGN-UP INSTALL",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 342,
+      build: 343,
       app: 339,
       css: 338,
       operatorMobileCss: 330,

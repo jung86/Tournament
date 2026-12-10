@@ -55,3 +55,4 @@ label{display:block;font-size:14px;color:#cfc8bb;margin:16px 0 6px;font-weight:7
 .qr-nick{display:flex;gap:8px;margin-top:10px}
 .qr-nick .in{background:#f8fafc;color:#111;border-color:#d1d5db;padding:10px 12px;font-size:15px;flex:1;min-width:0}
 .qr-nick .small-btn{background:#4d7fd8;color:#fff;border-color:#4d7fd8;white-space:nowrap}
+.install-v343 .btn{margin-top:4px}a.btn{text-decoration:none;box-sizing:border-box}
