@@ -10423,6 +10423,18 @@ function exportTournamentCsv() {
         "#app .dr-empty-v345{padding:12px 2px;font-size:16px;color:#64748b;border-top:1px solid #e2e8f0}",
         "#app .dr-more-v345{margin-top:8px;width:100%;min-height:40px}",
         "#app .dr-hint-v345{margin:8px 0;font-size:13px;color:#64748b}",
+        "#app .season-rank-v345{padding:16px}",
+        "#app .season-rank-v345.is-trophy{border:2px solid #e0b100!important;background:#fffbea!important}",
+        "#app .season-rank-v345 h3{margin:0 0 6px;font-size:20px;text-align:left}",
+        "#app .sr-row-v345{display:flex;align-items:center;gap:12px;padding:10px 4px;border-top:1px solid #e2e8f0}",
+        "#app .sr-rank-v345{flex:none;width:34px;text-align:center;font-size:18px;font-weight:800;color:#64748b}",
+        "#app .sr-row-v345.top-1 .sr-rank-v345,#app .sr-row-v345.top-2 .sr-rank-v345,#app .sr-row-v345.top-3 .sr-rank-v345{font-size:26px}",
+        "#app .sr-name-v345{flex:1;min-width:0}",
+        "#app .sr-name-v345 b{font-size:19px;color:#0f172a}",
+        "#app .sr-name-v345 small{font-size:13px;color:#64748b;font-weight:600}",
+        "#app .sr-sub-v345{display:block;margin-top:2px}",
+        "#app .sr-pt-v345{flex:none;font-size:24px;color:#1853be}",
+        "#app .sr-pt-v345 small{font-size:13px;margin-left:2px;color:#64748b}",
         "#app .trophy-toggle-v345{display:flex;align-items:center;gap:10px;margin-top:8px;padding:10px 12px;border-radius:12px;border:1px solid #dbe3ef;background:#fff;cursor:pointer}",
         "#app .trophy-toggle-v345.is-on{border:2px solid #e0b100;background:#fffbea}",
         "#app .trophy-toggle-v345 input{width:22px;height:22px;flex:none;margin:0}",
@@ -12345,7 +12357,7 @@ function normalizePlayerForFinal(player, extra = {}) {
     // Admins edit the points table and named seasons stored at seasonSettings.
     const SEASON_SETTINGS_PATH = "seasonSettings";
     const SEASON_DEFAULT_POINTS_V306 = Object.freeze({ champion: 10, runnerUp: 7, third: 5, finalist: 3, participant: 1 });
-    const seasonViewV306 = { records: [], settings: null, season: "", venue: "전체", raceClass: "전체", isAdmin: false, loading: true, error: "" };
+    const seasonViewV306 = { records: [], settings: null, season: "", venue: "전체", raceClass: "전체", kind: "all", isAdmin: false, loading: true, error: "" };
 
     function openSeasonPage() {
       location.hash = "view=season";
@@ -12471,10 +12483,22 @@ function normalizePlayerForFinal(player, extra = {}) {
       const classes = Array.from(new Set(view.records.map(record => normalizeRaceClassName(record.raceClass || "오픈"))));
       if (view.venue !== "전체" && !venues.some(([id]) => id === view.venue)) view.venue = "전체";
       if (view.raceClass !== "전체" && !classes.includes(view.raceClass)) view.raceClass = "전체";
-      const filtered = filterSeasonRecordsV306(view.records, option, view.venue, view.raceClass);
+      const periodFiltered = filterSeasonRecordsV306(view.records, option, view.venue, view.raceClass);
+      // v345: 🏆 상패전 / 일반 따로 누적 포인트를 본다.
+      const kind = ["trophy", "normal"].includes(view.kind) ? view.kind : "all";
+      const trophyCount = periodFiltered.filter(isTrophyRecordV345).length;
+      const filtered = kind === "trophy" ? periodFiltered.filter(isTrophyRecordV345) : kind === "normal" ? periodFiltered.filter(record => !isTrophyRecordV345(record)) : periodFiltered;
+      ensureDashboardResultsStyleV345();
+      const kindTabs = [["all", "전체", periodFiltered.length], ["trophy", "🏆 상패전", trophyCount], ["normal", "일반", periodFiltered.length - trophyCount]]
+        .map(([key, label, count]) => `<button type="button" class="dr-tab-v345 ${kind === key ? "is-on" : ""}" aria-pressed="${kind === key}" onclick="seasonViewV306.kind='${key}'; renderSeasonPageV306()">${label} <b>${count}</b></button>`).join("");
       const ranking = computeSeasonRankingV306(filtered, settings);
       const p = settings.points;
-      const rows = ranking.slice(0, 200).map(item => `<tr><td><b>${item.rank}</b></td><td>${item.no ? `<span class="player-no-v329">#${escapeHtml(item.no)}</span> ` : ""}${escapeHtml(item.name)}${(item.names || []).filter(name => name !== item.name).length ? ` <small class="meta">(${escapeHtml(item.names.filter(name => name !== item.name).join(", "))})</small>` : ""}${item.team ? `<br><small class="meta">${escapeHtml(item.team)}</small>` : ""}</td><td style="text-align:right;"><b>${escapeHtml(item.points)}</b></td><td style="text-align:right;">${item.events}</td><td style="text-align:right;">${item.champion}</td><td style="text-align:right;">${item.finalist}</td></tr>`).join("");
+      // v345: 한 줄 순위표(순위 · 이름 · 포인트, 아래 작게 우승·대회 수).
+      const rows = ranking.slice(0, 200).map(item => {
+        const aliases = (item.names || []).filter(name => name !== item.name);
+        const medal = item.rank === 1 ? "🥇" : item.rank === 2 ? "🥈" : item.rank === 3 ? "🥉" : "";
+        return `<div class="sr-row-v345 ${item.rank <= 3 ? `top-${item.rank}` : ""}"><span class="sr-rank-v345">${medal || item.rank}</span><span class="sr-name-v345"><b>${escapeHtml(item.name)}</b>${item.no ? ` <small>#${escapeHtml(item.no)}</small>` : ""}<small class="sr-sub-v345">우승 ${item.champion}회 · 대회 ${item.events}회${aliases.length ? ` · 예전 이름 ${escapeHtml(aliases.join(", "))}` : ""}${item.team ? ` · ${escapeHtml(item.team)}` : ""}</small></span><strong class="sr-pt-v345">${escapeHtml(item.points)}<small>점</small></strong></div>`;
+      }).join("");
       const status = view.loading ? "기록을 불러오는 중입니다." : view.error ? view.error : "";
       const adminPanel = view.isAdmin ? `
         <section class="card ui-panel-v212">
@@ -12503,8 +12527,8 @@ function normalizePlayerForFinal(player, extra = {}) {
           <div><label for="seasonSelect">시즌</label><select id="seasonSelect" class="mini-input" onchange="seasonViewV306.season=this.value; renderSeasonPageV306()">${options.map(item => `<option value="${escapeAttr(item.id)}" ${item.id === view.season ? "selected" : ""}>${escapeHtml(item.label)}</option>`).join("")}</select></div>
           <div><label for="seasonVenue">경기장</label><select id="seasonVenue" class="mini-input" onchange="seasonViewV306.venue=this.value; renderSeasonPageV306()"><option value="전체">전체 경기장 통합</option>${venues.map(([id, name]) => `<option value="${escapeAttr(id)}" ${id === view.venue ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></div>
           <div><label for="seasonClass">클래스</label><select id="seasonClass" class="mini-input" onchange="seasonViewV306.raceClass=this.value; renderSeasonPageV306()"><option value="전체">전체 클래스</option>${classes.map(item => `<option value="${escapeAttr(item)}" ${item === view.raceClass ? "selected" : ""}>${escapeHtml(item)}</option>`).join("")}</select></div>
-        </div>${status ? `<p class="hint" style="margin-top:10px;">${escapeHtml(status)}</p>` : ""}</section>
-        <section class="card ui-panel-v212"><div class="roster-table-wrap"><table class="admin-table"><thead><tr><th>순위</th><th>선수</th><th style="text-align:right;">포인트</th><th style="text-align:right;">대회</th><th style="text-align:right;">우승</th><th style="text-align:right;">결승</th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="hint">이 시즌에 저장된 대회 기록이 없습니다.</td></tr>`}</tbody></table></div></section>
+        </div><div class="dr-tabs-v345 season-kind-v345" role="group" aria-label="대회 종류" style="margin-top:12px;max-width:460px">${kindTabs}</div>${status ? `<p class="hint" style="margin-top:10px;">${escapeHtml(status)}</p>` : ""}</section>
+        <section class="card ui-panel-v212 season-rank-v345 ${kind === "trophy" ? "is-trophy" : ""}"><h3>${kind === "trophy" ? "🏆 상패전 누적 포인트" : kind === "normal" ? "일반 경기 누적 포인트" : "전체 누적 포인트"}</h3><div class="sr-list-v345">${rows || `<div class="hint">이 시즌에 저장된 대회 기록이 없습니다.</div>`}</div></section>
         ${adminPanel}
         <div class="admin-build-mark">${escapeHtml(mini4wdBuildLabel())}</div>
       </div>`;
