@@ -4502,13 +4502,58 @@ function setBroadcastStage(roundIndex, stageIndex) {
       `;
     }
 
+    // v352: 재경기. 조가 전부 이탈하는 등 다시 달려야 할 때, 같은 선수·레인 그대로 이 조의 결과만 지우고
+    // 재경기 횟수를 group.rerunCount 와 진행 기록에 남긴다. 모든 경기 방식의 진행 중 현재 단계와 최종 결승(roundIndex -1)에서 쓴다.
+    function canRerunGroupV352(roundIndex, stageIndex, stage) {
+      if (state.tournament?.status !== "running" || !stage) return false;
+      if (roundIndex === -1) return Boolean(state.finalRace) && stage === state.finalRace;
+      const round = state.qualifierRounds?.[roundIndex];
+      if (!round || state.finalRace) return false;
+      if (round.stages.length - 1 !== stageIndex || isRoundCompleteV275(round)) return false;
+      if (isGgpMode() && state.qualifierRounds.some((item, index) => index > roundIndex && (item.stages.length || isRoundCompleteV275(item)))) return false;
+      return true;
+    }
+
+    function renderGroupRerunV352(roundIndex, stageIndex, group, stage) {
+      if (!group || !canRerunGroupV352(roundIndex, stageIndex, stage)) return "";
+      const count = Number(group.rerunCount || 0);
+      return `<div class="group-rerun-v352" style="display:grid;gap:4px;margin-top:8px">${count ? `<span class="hint" style="margin:0;text-align:right;white-space:nowrap">재경기 ${escapeHtml(count)}회</span>` : ""}<button type="button" class="ghost" style="justify-self:end;min-height:40px;padding:0 16px;white-space:nowrap" onclick="rerunGroupV352(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">재경기</button></div>`;
+    }
+
+    function rerunGroupV352(roundIndex, stageIndex, groupId, options = {}) {
+      if (!canModifyTournamentAction("재경기")) return false;
+      const isFinal = roundIndex === -1;
+      const stage = isFinal ? state.finalRace : state.qualifierRounds?.[roundIndex]?.stages?.[stageIndex];
+      if (!canRerunGroupV352(roundIndex, stageIndex, stage)) return showError("진행 중인 현재 경기에서만 재경기할 수 있습니다.");
+      const group = (isFinal ? getFinalGroups() : stage.groups || []).find(item => String(item.id) === String(groupId));
+      if (!group) return false;
+      const groupName = group.name || (isFinal ? "결승" : "이 조");
+      if (!options.skipConfirm && !confirm(`${groupName} 재경기할까요?\n같은 선수·레인으로 다시 달리고, 이 조에 입력한 결과만 지워집니다.`)) return false;
+      captureOperatorUndoSnapshotV266("재경기");
+      const ids = (group.slots || []).filter(player => player && !player.isEmptyLane).map(player => player.id);
+      group.advanceIds = [];
+      if (group.points) group.points = {};
+      if (Object.prototype.hasOwnProperty.call(group, "ggpResultConfirmed")) group.ggpResultConfirmed = false;
+      delete group.timing;
+      delete group.placeIds;
+      delete group.confirmationOrder;
+      if (!isFinal) stage.resultEntryIds = (stage.resultEntryIds || []).filter(id => !ids.some(pid => samePlayerIdV280(pid, id)));
+      group.rerunCount = Number(group.rerunCount || 0) + 1;
+      state.broadcast = isFinal ? { mode: "final" } : { mode: "stage", roundIndex, stageIndex };
+      if (!isFinal) activeRoundIndex = roundIndex;
+      logTournamentAction("재경기", `${isFinal ? (stage.name || "최종 결승") : (stage.name || "현재 단계")} / ${groupName}: ${group.rerunCount}회째`);
+      saveLiveState();
+      renderOperator();
+      return true;
+    }
+
     function renderPointGroupV285(entry, stage, roundIndex, stageIndex) {
       const { group, originalIndex, stateName, collapsible } = entry;
       const className = `group operator-group-v227 operator-group-v285 operator-group-${stateName}-v285${collapsible ? " operator-group-collapsible-v285" : ""}`;
       const attributes = `data-operator-group-state="${escapeAttr(stateName)}" data-operator-group-index="${originalIndex}" style="--operator-group-original-order-v285:${originalIndex}"`;
       const title = renderOperatorGroupTitleV285(group, stateName);
       const isCurrentStageV312 = state.qualifierRounds[roundIndex]?.stages?.length - 1 === stageIndex;
-      const slots = group.slots.map(player => renderPointPlayerSlot(player, group, stage, roundIndex, stageIndex)).join("") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "");
+      const slots = group.slots.map(player => renderPointPlayerSlot(player, group, stage, roundIndex, stageIndex)).join("") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "") + renderGroupRerunV352(roundIndex, stageIndex, group, stage);
       if (collapsible) {
         return `<details class="${className}" ${attributes}><summary class="group-title operator-group-summary-v285">${title}</summary><div class="operator-group-body-v285">${slots}</div></details>`;
       }
@@ -4750,7 +4795,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const attributes = `data-operator-group-state="${escapeAttr(stateName)}" data-operator-group-index="${originalIndex}" style="--operator-group-original-order-v285:${originalIndex}"`;
       const title = renderOperatorGroupTitleV285(group, stateName);
       const isCurrentStageV312 = state.qualifierRounds[roundIndex]?.stages?.length - 1 === stageIndex;
-      const slots = group.slots.map(player => renderPlayerSlot(player, group, roundIndex, stageIndex, stage)).join("") + (String(stage?.type || "").startsWith("ggp") ? renderGgpGroupResult(group, roundIndex, stageIndex) : "") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "");
+      const slots = group.slots.map(player => renderPlayerSlot(player, group, roundIndex, stageIndex, stage)).join("") + (String(stage?.type || "").startsWith("ggp") ? renderGgpGroupResult(group, roundIndex, stageIndex) : "") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "") + renderGroupRerunV352(roundIndex, stageIndex, group, stage);
       if (collapsible) {
         return `<details class="${className}" ${attributes}><summary class="group-title operator-group-summary-v285">${title}</summary><div class="operator-group-body-v285">${slots}</div></details>`;
       }
@@ -11365,7 +11410,7 @@ function normalizePlayerForFinal(player, extra = {}) {
             </div>
           </div>
         `;
-      }).join("")}${isGgpMode() ? renderGgpGroupResult(group, -1, 0) : ""}${renderTimingPanelV312(-1, 0, group)}</article>`;
+      }).join("")}${isGgpMode() ? renderGgpGroupResult(group, -1, 0) : ""}${renderTimingPanelV312(-1, 0, group)}${renderGroupRerunV352(-1, 0, group, state.finalRace)}</article>`;
     }
 
     function renderFinalPlacesSummaryV310(groups) {

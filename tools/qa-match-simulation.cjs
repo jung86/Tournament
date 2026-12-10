@@ -427,6 +427,12 @@ async function runViewport(browser, viewport) {
       const group = groups[0];
       const winner = actualSlots(group)[0];
       assert(winner, "final winner candidate missing");
+      // v352: the final also has 재경기 — it clears the pick and counts the rerun.
+      toggleFinalWinner(actualSlots(group).at(-1).id, group.id);
+      await wait(60);
+      assert(document.querySelector(".group-rerun-v352 button"), "final rerun button not rendered");
+      assert(rerunGroupV352(-1, 0, group.id, { skipConfirm: true }) === true, "final rerun refused");
+      assert(!(group.advanceIds || []).length && group.rerunCount === 1, "final rerun did not clear the pick");
       toggleFinalWinner(winner.id, group.id);
       await wait(120);
       // v310: 2nd and 3rd place are recorded separately and score distinct season points.
@@ -769,6 +775,29 @@ async function runViewport(browser, viewport) {
       await reset("basic", 3, 6);
       startQualifierRound(0);
       await ensureLease("qa-timing-v312");
+      // v352 재경기: 같은 조·레인 유지, 이 조 결과만 지우고 횟수를 남긴다.
+      {
+        const stage = lastStage(0);
+        const [g0, g1] = stage.groups;
+        const before = JSON.stringify(g0.slots);
+        toggleAdvance(0, 0, g0.id, actualSlots(g0)[0].id);
+        toggleAdvance(0, 0, g1.id, actualSlots(g1)[0].id);
+        await wait(80);
+        assert(rerunGroupV352(0, 0, g0.id, { skipConfirm: true }) === true, "rerun refused");
+        await wait(80);
+        const after = lastStage(0);
+        const r0 = after.groups.find(g => g.id === g0.id);
+        const r1 = after.groups.find(g => g.id === g1.id);
+        assert(r0.advanceIds.length === 0 && r0.rerunCount === 1, "rerun did not clear the group or count it");
+        assert(JSON.stringify(r0.slots) === before, "rerun changed racers or lanes");
+        assert(r1.advanceIds.length === 1, "rerun touched another group");
+        assert(!(after.resultEntryIds || []).some(id => actualSlots(r0).some(p => p.id === id)), "rerun left result order entries");
+        assert(document.querySelector(".group-rerun-v352 button"), "rerun button not rendered");
+        const restored = normalizeImportedState(JSON.parse(JSON.stringify(exportState())));
+        assert(restored.qualifierRounds[0].stages[0].groups.find(g => g.id === g0.id)?.rerunCount === 1, "rerun count lost on restore");
+        rerunGroupV352(0, 0, g1.id, { skipConfirm: true });
+        algorithmChecks.rerunGroup = true;
+      }
       state.settings.timing = { enabled: true, laps: 3, laneOrder: "1>2>3", coSeconds: 10, deviceId: "qa-sensor" };
       {
         const stage = lastStage(0);
@@ -1177,6 +1206,13 @@ async function runViewport(browser, viewport) {
         if (!lastStage(ri)) startQualifierRound(ri);
         const stage = lastStage(ri);
         stage.groups.forEach(group => confirmGgpGroup(ri, 0, group.id));
+        if (ri === 0) {
+          // v352: a GGP heat confirmed with everyone out can be re-raced; the confirmation is undone.
+          const g = stage.groups[0];
+          assert(g.ggpResultConfirmed && rerunGroupV352(0, 0, g.id, { skipConfirm: true }) === true, "GGP rerun refused");
+          assert(g.ggpResultConfirmed === false && g.rerunCount === 1, "GGP rerun did not reopen the heat");
+          confirmGgpGroup(0, 0, g.id);
+        }
         createNextStage(ri);
         assert(isRoundNoFinalistV275(state.qualifierRounds[ri]), "GGP all-out round not completed");
       }

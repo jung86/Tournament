@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 351,
-    label: "BUILD v351 ADMIN MEMBER TEAM",
-    title: "MINI4WD TOURNAMENT MAKER - v351 ADMIN MEMBER TEAM",
+    version: 352,
+    label: "BUILD v352 HEAT RERUN",
+    title: "MINI4WD TOURNAMENT MAKER - v352 HEAT RERUN",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 351,
-      app: 351,
+      build: 352,
+      app: 352,
       css: 339,
       operatorMobileCss: 331,
       og: 51
