@@ -5711,7 +5711,8 @@ async function runViewport(browser, meta, viewport) {
 
   const forcedGroupManualInputStart = await page.evaluate(async () => {
     // v323: on phones the group-size input lives in the 설정 section.
-    if (typeof window.setOperatorMobileSectionV323 === "function") window.setOperatorMobileSectionV323("setup");
+    // v345: while preparing it lives in the quick start's "④ 규칙" step on the 경기 section instead.
+    if (typeof window.setOperatorMobileSectionV323 === "function") window.setOperatorMobileSectionV323(String(state.tournament?.status || "draft") === "draft" ? "match" : "setup");
     renderOperator();
     await new Promise(resolve => requestAnimationFrame(resolve));
     const input = document.querySelector(".forced-group-count-input-v265");
