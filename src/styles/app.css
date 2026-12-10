@@ -23821,3 +23821,25 @@ html body.surface-player-management .db-bulk-buttons button.roster-bulk-delete-v
     .member-scan-msg-v338.is-ok { background: #dcfce7; color: #166534; }
     .member-scan-head-v338 b { white-space: nowrap; font-size: 17px; }
     .member-scan-head-v338 button { width: auto !important; flex: 0 0 auto !important; min-height: 36px; padding: 4px 14px; }
+
+/* v349 mobile LIVE: readable head-to-head records on phones (they were ~7px). */
+@media (max-width: 760px) {
+  html body.surface-mobile-live.ui-page-mobile-live:not(.tv-mode) .player-info-name-first-card {
+    grid-template-columns: minmax(0, 1fr) minmax(112px, auto) !important;
+    gap: 8px !important;
+  }
+  html body.surface-mobile-live.ui-page-mobile-live:not(.tv-mode) .slot-h2h-title {
+    font-size: 11px !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0 !important;
+  }
+  html body.surface-mobile-live.ui-page-mobile-live:not(.tv-mode) .slot-h2h-rows .slot-metric.h2h,
+  html body.surface-mobile-live.ui-page-mobile-live:not(.tv-mode) .player-info-with-h2h .slot-metric.h2h {
+    padding-left: 5px !important;
+    border-left-width: 2px !important;
+    font-size: 11.5px !important;
+    line-height: 1.3 !important;
+    letter-spacing: 0 !important;
+    white-space: nowrap !important;
+  }
+}

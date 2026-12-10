@@ -3397,7 +3397,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return `<div class="op-quick-step-v314 ${playersDone ? "is-done" : ""}"><label for="quickAddV325"><b>③ 참가자</b> <span id="quickCountV314" class="qp-count-v325">${participantCount}명</span>${playersDone ? " ✓" : ""}</label>
             ${renderMemberCheckinPanelV331()}
             ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${missingNo}${similar}
-            <div class="qp-add-v325 qp-guest-v335"><input id="quickAddV325" class="mini-input" placeholder="손님 이름 (가입 안 한 선수)" aria-label="손님 이름" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">손님 추가</button></div>
+            <div class="qp-add-v325 qp-guest-v335"><input id="quickAddV325" class="mini-input" placeholder="손님 이름 (비회원)" aria-label="손님 이름" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">손님 추가</button></div>
             <div class="hint qp-hint-v325">회원은 참석하면 자동으로 들어가요. 손님은 이름/팀으로, 회원번호는 #1024처럼 넣을 수 있어요.</div>
             <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="openDbPage()">명단에서 고르기</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : (entries.length ? `<button type="button" class="ghost qp-clear-v325" onclick="clearQuickPlayersV325()">전체 지우기</button>` : "")}</div></div>`;
     }
@@ -3818,7 +3818,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <div class="btnrow four">${["none", "low", "medium", "high"].map(level => `<button class="${getRematchAvoidanceLevelV300() === level ? "active" : ""}" onclick="setSetting('rematchAvoidance', '${level}')">${avoidanceLabel(level)}</button>`).join("")}</div>
             <label>레인 중복 회피</label>
             <div class="btnrow"><button class="${!state.settings.sameLanePrevention ? "active" : ""}" onclick="setSetting('sameLanePrevention', false)">없음</button><button class="${state.settings.sameLanePrevention ? "active" : ""}" onclick="setSetting('sameLanePrevention', true)">적용</button></div>
-            <div class="form-grid"><div><label>조 편성</label><input class="mini-input forced-group-count-input-v265" ${isGgpMode() ? "disabled" : ""} type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="자동" value="${escapeHtml(state.settings.forcedGroupCount)}" oninput="setForcedGroupCountDraft(this.value, this)" onchange="commitForcedGroupCountInput(this)" onblur="commitForcedGroupCountInput(this)" onkeydown="if(event.key==='Enter'){commitForcedGroupCountInput(this); this.blur();}" /></div><div><label>레인 수</label><input type="number" value="${state.settings.laneCount}" disabled /></div></div>
+            <div class="form-grid"><div><label>조 편성</label><input class="mini-input forced-group-count-input-v265" ${isGgpMode() ? "disabled" : ""} type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="자동" value="${escapeHtml(state.settings.forcedGroupCount)}" oninput="setForcedGroupCountDraft(this.value, this)" onchange="commitForcedGroupCountInput(this)" onblur="commitForcedGroupCountInput(this)" onkeydown="if(event.key==='Enter'){commitForcedGroupCountInput(this); this.blur();}" /></div></div>
             <label class="settings-checkline-v182"><input type="checkbox" ${state.settings.excludeFinalists || isGgpMode() ? "checked" : ""} ${isGgpMode() ? "disabled" : ""} onchange="setSetting('excludeFinalists', this.checked)" /><span>결승 진출자는 다음 라운드 제외</span></label>`;
     }
 
@@ -4632,7 +4632,10 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
 
     function renderLaneLabelWithRate(lane, player = null) {
-      return `<span class="lane-label">${escapeHtml(lane)}LANE<span class="lane-win-rate">오늘 ${escapeHtml(getDisplayLaneWinRate(lane, player))}</span></span>`;
+      // v349: no lane record yet today -> show just the lane, not a bare "오늘 -".
+      const rate = getDisplayLaneWinRate(lane, player);
+      const rateHtml = rate && rate !== "-" ? `<span class="lane-win-rate">오늘 ${escapeHtml(rate)}</span>` : "";
+      return `<span class="lane-label">${escapeHtml(lane)}LANE${rateHtml}</span>`;
     }
 
     function getPlayerNameFitClass(name) {
@@ -5430,7 +5433,7 @@ function currentActorLabel() {
 
     function renderOperatorUndoFloatV266(isMobileOperatorView) {
       if (!isMobileOperatorView || !hasOperatorUndoSnapshotV266()) return "";
-      return `<button type="button" class="operator-undo-float-v266" onclick="restoreOperatorUndoV266()" aria-label="직전 작업 되돌리기">되돌리기</button>`;
+      return `<button type="button" class="operator-undo-float-v266" onclick="restoreOperatorUndoV266()" aria-label="직전 작업 되돌리기">↩ 되돌리기</button>`;
     }
 
     function refreshOperatorUndoFloatV266() {
@@ -5993,13 +5996,15 @@ function avoidanceLabel(level) {
 
     function renderMobileHistory(payload) {
       const rounds = payload.qualifierRounds || [];
+      // v349: rounds drawn ahead of time but not reached yet read "대기", not "진행중".
+      const liveRoundIndexV349 = payload.broadcast?.mode === "final" || payload.finalRace ? Infinity : Math.max(0, Number(payload.broadcast?.roundIndex) || 0, Number(payload.activeRoundIndex) || 0);
       return `
         <div class="history-mobile-list">
-          ${rounds.filter(Boolean).map(round => `
+          ${rounds.map((round, roundIndex) => round ? `
             <section class="history-round">
               <div class="history-round-head">
                 <strong>${escapeHtml(round.title)}</strong>
-                <span>${round.ggpFinalists?.length ? `확정 · ${round.ggpFinalists.map(player => escapeHtml(player.name)).join(", ")}` : isRoundNoFinalistV275(round) ? "진출자 없음" : round.finalist ? `확정 · ${escapeHtml(round.finalist.name)}` : round.stages?.length ? "진행중" : "미진행"}</span>
+                <span>${round.ggpFinalists?.length ? `확정 · ${round.ggpFinalists.map(player => escapeHtml(player.name)).join(", ")}` : isRoundNoFinalistV275(round) ? "진출자 없음" : round.finalist ? `확정 · ${escapeHtml(round.finalist.name)}` : !round.stages?.length ? "미진행" : roundIndex > liveRoundIndexV349 ? "대기" : "진행중"}</span>
               </div>
               ${(round.stages || []).filter(Boolean).map(stage => `
                 <details class="history-stage">
@@ -6021,7 +6026,7 @@ function avoidanceLabel(level) {
                 </details>
               `).join("") || `<div class="hint">아직 진행 전입니다.</div>`}
             </section>
-          `).join("")}
+          ` : "").join("")}
         </div>
       `;
     }
@@ -6106,7 +6111,7 @@ function getTvWindowGroups(target) {
       if (!player || player.isEmptyLane) {
         return `
           <div class="tv90-lane is-empty">
-            <div class="tv90-lane-meta"><div class="tv90-lane-main"><span class="tv90-lane-no">${escapeHtml(lane || "-")}</span><span class="tv90-lane-word">LANE</span></div><div class="tv90-rate">오늘 -</div></div>
+            <div class="tv90-lane-meta"><div class="tv90-lane-main"><span class="tv90-lane-no">${escapeHtml(lane || "-")}</span><span class="tv90-lane-word">LANE</span></div></div>
             <div class="tv90-player"><div class="tv90-name is-long">빈 레인</div><div class="tv90-team">대기</div></div>
             <div class="tv90-h2h"><div class="tv90-h2h-title">최근전적</div><div class="tv90-h2h-row">-</div></div>
             <div class="tv90-result"></div>
@@ -6129,7 +6134,7 @@ function getTvWindowGroups(target) {
       const displayName = String(player.name || "").trim();
       return `
         <div class="tv90-lane ${selected ? "is-selected" : ""}">
-          <div class="tv90-lane-meta"><div class="tv90-lane-main"><span class="tv90-lane-no">${escapeHtml(lane)}</span><span class="tv90-lane-word">LANE</span></div><div class="tv90-rate">오늘 ${escapeHtml(getDisplayLaneWinRate(lane, player))}</div></div>
+          <div class="tv90-lane-meta"><div class="tv90-lane-main"><span class="tv90-lane-no">${escapeHtml(lane)}</span><span class="tv90-lane-word">LANE</span></div>${(rate => rate && rate !== "-" ? `<div class="tv90-rate">오늘 ${escapeHtml(rate)}</div>` : "")(getDisplayLaneWinRate(lane, player))}</div>
           <div class="tv90-player"><div class="tv90-name ${getTv90NameClass(displayName)}" title="${escapeAttr(player.name || "")}">${escapeHtml(displayName || "-")}</div>${player.team ? `<div class="tv90-team" title="${escapeAttr(player.team)}">${escapeHtml(player.team)}</div>` : `<div class="tv90-team">팀명 없음</div>`}</div>
           <div class="tv90-h2h"><div class="tv90-h2h-title">최근전적</div>${rows}</div>
           <div class="tv90-result ${pointClass}">${escapeHtml(resultText)}${cumulative}</div>
@@ -7284,7 +7289,7 @@ function parseBooleanCell(value, defaultValue = false) {
 #app .op-quick-step-v314 textarea.mini-input{height:auto!important;min-height:110px!important;resize:vertical;font-size:14px!important;line-height:1.5!important;padding:8px 10px!important;white-space:pre-wrap!important}
 #app .qp-add-v325{display:flex;gap:8px;align-items:stretch}
 #app .qp-add-v325 input.mini-input{flex:1;min-width:0;height:42px!important;font-size:17px!important;border:2px solid #1853be!important;border-radius:12px!important;padding:0 12px!important}
-#app .qp-add-v325 button.qp-go-v325{flex:0 0 72px;height:42px!important;min-height:42px!important;margin:0!important;padding:0!important;border-radius:12px!important;font-size:17px!important;font-weight:800!important}
+#app .qp-add-v325 button.qp-go-v325{flex:0 0 auto;width:auto!important;height:42px!important;min-height:42px!important;margin:0!important;padding:0 14px!important;white-space:nowrap!important;font-style:normal!important;border-radius:12px!important;font-size:17px!important;font-weight:800!important}
 #app .qp-hint-v325{font-size:12px!important;line-height:1.5!important;color:#6b7280!important;margin:0 2px!important}
 #app .qp-count-v325{color:#1853be;font-weight:800}
 #app .qp-list-v325{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}

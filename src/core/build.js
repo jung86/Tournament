@@ -51,16 +51,16 @@
   ];
 
   const meta = Object.freeze({
-    version: 348,
-    label: "BUILD v348 INSTALL BAR AND POINT HEAT",
-    title: "MINI4WD TOURNAMENT MAKER - v348 INSTALL BAR AND POINT HEAT",
+    version: 349,
+    label: "BUILD v349 UNDO SHELF AND READABLE LIVE",
+    title: "MINI4WD TOURNAMENT MAKER - v349 UNDO SHELF AND READABLE LIVE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 348,
-      app: 348,
-      css: 338,
-      operatorMobileCss: 330,
+      build: 349,
+      app: 349,
+      css: 339,
+      operatorMobileCss: 331,
       og: 51
     }),
     surfaces: Object.freeze(surfaces),

@@ -661,28 +661,31 @@
     margin-bottom: 0 !important;
   }
 
-  /* v266: mobile-only floating undo button sits above the fixed operator dock. */
+  /* v266: mobile-only floating undo button.
+     v349: it is now a full-width shelf sitting on top of the fixed operator dock, like part of
+     the bottom bar, instead of a floating pill over the player cards. The page reserves room for it. */
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-undo-float-v266 {
     position: fixed !important;
-    right: 12px !important;
-    bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    right: 8px !important;
+    left: 8px !important;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
     z-index: 92 !important;
     display: grid !important;
     place-items: center !important;
-    width: 92px !important;
-    min-width: 92px !important;
-    max-width: 92px !important;
-    height: var(--op-mobile-button-v284) !important;
-    min-height: var(--op-mobile-button-v284) !important;
-    max-height: var(--op-mobile-button-v284) !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    max-height: 36px !important;
     margin: 0 !important;
     padding: 0 10px !important;
     border: 1px solid var(--op-mobile-line-v255) !important;
-    border-radius: 999px !important;
+    border-radius: var(--op-mobile-radius-v255) !important;
     background: #111827 !important;
     color: #ffffff !important;
-    box-shadow: 0 6px 16px rgba(15, 23, 42, .18) !important;
-    font-size: 12px !important;
+    box-shadow: 0 6px 0 var(--op-mobile-bg-v255) !important;
+    font-size: 13px !important;
     font-weight: 900 !important;
     line-height: 1 !important;
     white-space: nowrap !important;
@@ -748,7 +751,11 @@
   }
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-undo-float-v266 {
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-shell-v227:has(.operator-undo-float-v266) {
+    padding-bottom: calc(148px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 

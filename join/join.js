@@ -542,7 +542,7 @@
         : "";
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
-      const teamText = member.team ? ` · ${esc(member.team)}팀` : "";
+      const teamText = member.team ? ` · ${esc(member.team)}` : "";
       const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button></div>`;
       const shownToday = checked ? checked.nickname : (withCheck ? "" : getTodayNick(member.no));
       const todayName = shownToday && shownToday !== member.nickname ? ` → 오늘 <b class="today">${esc(shownToday)}</b>` : "";
