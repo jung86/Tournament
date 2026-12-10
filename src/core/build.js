@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 336,
-    label: "BUILD v336 TODAY NICKNAME",
-    title: "MINI4WD TOURNAMENT MAKER - v336 TODAY NICKNAME",
+    version: 337,
+    label: "BUILD v337 TREE SINGLE ROUND",
+    title: "MINI4WD TOURNAMENT MAKER - v337 TREE SINGLE ROUND",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 336,
-      app: 336,
+      build: 337,
+      app: 337,
       css: 333,
       operatorMobileCss: 330,
       og: 51

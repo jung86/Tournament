@@ -898,11 +898,22 @@ async function runViewport(browser, viewport) {
       await selectFirstNInFinalStage(0, 1);
       confirmRoundFinalist(0);
       await wait(200);
-      assert(activeRoundIndex === 1, "points5 did not advance to round 2");
-      await runNormalRound(1);
-      await runNormalRound(2);
-      const points5Final = await finishStandardFinal(historyBefore);
-      await summarize("points5Tree", points5Final);
+      // v337: 트리타기는 라운드 하나뿐이고 트리타기 최종전 승자가 바로 우승자다.
+      assert(state.qualifierRounds.length === 1, `points5 should have one round, got ${state.qualifierRounds.length}`);
+      assert(!state.finalRace, "points5 should not create a separate final race");
+      assert(state.qualifierRounds[0].finalist, "points5 winner missing");
+      assert(isTournamentFinalResultReady(), "points5 winner should make the tournament finishable");
+      const points5Primary = getOperatorPrimaryActionV224(state.qualifierRounds[0], 0);
+      assert(points5Primary.label === "대회 종료", `points5 primary should be 대회 종료, got ${points5Primary.label}`);
+      const points5Winner = state.qualifierRounds[0].finalist.name;
+      finishTournament();
+      await wait(900);
+      assert(historyCount() > historyBefore, "points5 public history did not save");
+      {
+        const record = latestHistoryRecord();
+        assert(Array.isArray(record?.winners) && record.winners.includes(points5Winner), "points5 winner not in history winners");
+        await summarize("points5Tree", { winner: points5Winner, rounds: 1, statusAfterFinish: state.tournament.status, historySaved: true, recordWinnerCount: record.winners.length });
+      }
 
       await reset("revival", 3, 9);
       historyBefore = historyCount();

@@ -110,6 +110,16 @@
     }
 
     function makeQualifierRounds(laneCount, matchMode = "basic") {
+      if (normalizeMatchMode(matchMode) === "points5Tree") {
+        return [{
+          id: "qr-1",
+          index: 1,
+          title: "포인트전 5회 트리타기",
+          stagePlan: [],
+          stages: [],
+          finalist: null
+        }];
+      }
       if (matchMode === "revival") {
         return [{
           id: "revival-main",
@@ -1470,6 +1480,12 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
 
     function isRevivalMode() {
       return state.settings.matchMode === "revival";
+    }
+
+    // v337: 패자부활과 포인트전 5회(트리타기)는 라운드 하나로 끝나고, 그 라운드 승자가 바로 우승자다.
+    function isSingleRoundChampionModeV337(mode = state?.settings?.matchMode) {
+      const normalized = normalizeMatchMode(mode);
+      return normalized === "revival" || normalized === "points5Tree";
     }
 
     function isAthensPointClass() {
@@ -3310,7 +3326,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         steps.forEach(step => { if (step.state === "current") { if (seen) step.state = "todo"; seen = true; } });
       }
       // v323: the round chips double as the round selector (the separate round tab row is gone).
-      const canPickRoundV323 = status !== "draft" && !isRevivalMode();
+      const canPickRoundV323 = status !== "draft" && !isSingleRoundChampionModeV337();
       return `<div class="op-steps-v313" style="grid-column:1/-1" aria-label="대회 진행 단계">${steps.map((step, index) => {
         const roundIndex = index - 1;
         const isRound = roundIndex >= 0 && roundIndex < rounds.length;
@@ -3749,7 +3765,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const canConfirmFinalist = isConfirmableRoundFinalStageV228(currentStage);
       const canConfirmNoFinalist = canConfirmNoFinalistV275(currentStage);
       const primary = getOperatorPrimaryActionV224(round, roundIndex);
-      const confirmLabel = isPointFinalStage ? "1차 진출자 확정" : isRevivalMode() ? "우승자 확정" : (isCrowMode() || isGgpMode()) ? "1~3위 확정" : "결승 진출자 확정";
+      const confirmLabel = isSingleRoundChampionModeV337() ? "우승자 확정" : isPointFinalStage ? "1차 진출자 확정" : (isCrowMode() || isGgpMode()) ? "1~3위 확정" : "결승 진출자 확정";
       const secondaryActions = [];
       if (currentStage) {
         secondaryActions.push({ label: "재추첨", onClick: `redrawCurrentStageV311(${roundIndex})`, className: "ghost" });
@@ -3851,7 +3867,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
 
     function renderOperatorFinalShortcutV245() {
-      if (state.tournament?.status !== "running" || isRevivalMode() || state.finalRace) return "";
+      if (state.tournament?.status !== "running" || isSingleRoundChampionModeV337() || state.finalRace) return "";
       const crowRoundsComplete = isCrowMode() && areCrowRoundsCompleteV275();
       const qualifierRounds = Array.isArray(state.qualifierRounds) ? state.qualifierRounds : [];
       const allRoundsComplete = !isCrowMode() && qualifierRounds.length > 0 && qualifierRounds.every(isRoundCompleteV275);
@@ -3864,7 +3880,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
 
     function renderOperatorFinalPanelV224() {
-      if (isRevivalMode() || !state.finalRace) return "";
+      if (isSingleRoundChampionModeV337() || !state.finalRace) return "";
       return `<div class="operator-final-area-v224 operator-final-area-v227">${renderFinalRace()}</div>`;
     }
 
@@ -3879,7 +3895,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         if (state.finalRace?.type === "ggpFinal" && !isTournamentFinalResultReady()) return { label: "결과 확정", onClick: `confirmGgpGroup(-1,0,'${state.finalRace.group.id}')`, className: "primary operator-mobile-primary-v224" };
         if (!state.finalRace && state.qualifierRounds.every(isRoundCompleteV275)) return { label: "최종 준결 생성", onClick: "createFinalRace()", className: "primary operator-mobile-primary-v224" };
       }
-      if (state.finalRace && state.tournament.status === "running" && isTournamentFinalResultReady()) {
+      if ((state.finalRace || isSingleRoundChampionModeV337()) && state.tournament.status === "running" && isTournamentFinalResultReady()) {
         return { label: "대회 종료", onClick: "finishTournament()", className: "primary operator-mobile-primary-v224" };
       }
       if (isCrowMode() && !state.finalRace && areCrowRoundsCompleteV275()) {
@@ -3888,14 +3904,14 @@ function setBroadcastStage(roundIndex, stageIndex) {
         }
         return { label: "9강 준결 생성", onClick: "createFinalRace()", className: "primary operator-mobile-primary-v224" };
       }
-      if (!isRevivalMode() && !isCrowMode() && !state.finalRace && state.qualifierRounds.every(isRoundCompleteV275)) {
+      if (!isSingleRoundChampionModeV337() && !isCrowMode() && !state.finalRace && state.qualifierRounds.every(isRoundCompleteV275)) {
         const finalistCount = getFinalistPlayersV275().length;
         if (finalistCount < 2) {
           return { label: "결승 미성립", onClick: "showFinalRaceUnavailableV275()", className: "primary operator-mobile-primary-v224" };
         }
         return { label: "최종 결승 진행", onClick: "createFinalRace()", className: "primary operator-mobile-primary-v224" };
       }
-      if (!isRevivalMode() && !state.finalRace && state.qualifierRounds.every(item => item.finalist || (isCrowMode() && (item.crowFinalists || []).length >= 3))) {
+      if (!isSingleRoundChampionModeV337() && !state.finalRace && state.qualifierRounds.every(item => item.finalist || (isCrowMode() && (item.crowFinalists || []).length >= 3))) {
         return { label: isCrowMode() ? "9강 준결 생성" : "최종 결승 진행", onClick: "createFinalRace()", className: "primary operator-mobile-primary-v224" };
       }
       if (!currentStage) {
@@ -3905,7 +3921,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       if (isFinalDecisionStage && !round?.finalist && !isRoundNoFinalistV275(round) && canConfirmNoFinalistV275(currentStage)) {
         return { label: "진출자 없음 확정", onClick: `confirmNoFinalistV275(${roundIndex}, { activateNext: true })`, className: "primary operator-mobile-primary-v224" };
       }
-      const finalDecisionLabel = isRevivalMode() ? "우승 확정" : (isCrowMode() || isGgpMode()) ? "1~3위 확정" : "진출 확정";
+      const finalDecisionLabel = isSingleRoundChampionModeV337() ? "우승 확정" : (isCrowMode() || isGgpMode()) ? "1~3위 확정" : "진출 확정";
       const nextLabel = isFinalDecisionStage
         ? (round?.finalist ? "다음 라운드" : finalDecisionLabel)
         : currentStage?.type === "pointTieBreak"
@@ -9703,7 +9719,7 @@ function exportTournamentCsv() {
   }
 
   function isTournamentFinalResultReady() {
-    if (isRevivalMode()) return Boolean(state.qualifierRounds?.[0]?.finalist);
+    if (isSingleRoundChampionModeV337()) return Boolean(state.qualifierRounds?.[0]?.finalist);
     if (!state.finalRace || ["crowSemi", "ggpSemiFinal"].includes(state.finalRace.type)) return false;
     if (state.finalRace.type === "ggpFinal") return state.finalRace.group?.ggpResultConfirmed === true;
     return getFinalWinners().length > 0;
@@ -9761,7 +9777,7 @@ function exportTournamentCsv() {
     }
 
   function getTournamentFinishRequirementText() {
-    return isRevivalMode()
+    return isSingleRoundChampionModeV337()
       ? "결승 우승자 확정 후 종료 가능"
       : "최종 결승 우승자 확정 후 종료 가능";
   }
@@ -10471,7 +10487,7 @@ function flattenPrivateResultLogs(raw = {}) {
         basic: "라운드별 결승 진출자를 모아 최종 결승을 진행합니다.",
         crow: "라운드별 1~3위 총 9명으로 준결/결승을 진행합니다.",
         points3: "3회 포인트 합산 후 상위 결정전을 진행합니다.",
-        points5Tree: "5회 포인트 합산 후 낮은 점수 순 트리타기 결정전을 진행합니다.",
+        points5Tree: "5회 포인트 합산 후 낮은 점수 순 트리타기로 바로 우승자를 정합니다(2·3라운드 없음).",
         revival: "패자부활 토너먼트입니다."
       }[normalized] || "라운드별 결승 진출자를 모아 최종 결승을 진행합니다.";
     }
@@ -10566,7 +10582,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const round = state.qualifierRounds?.[roundIndex];
       const lastStage = round?.stages?.[round.stages.length - 1];
       if (!round?.finalist && !isRoundNoFinalistV275(round) && isConfirmableRoundFinalStageV228(lastStage)) {
-        confirmRoundFinalist(roundIndex, { activateNext: !isRevivalMode() });
+        confirmRoundFinalist(roundIndex, { activateNext: !isSingleRoundChampionModeV337() });
         requestAnimationFrame(() => document.getElementById("currentStageTop")?.scrollIntoView({ behavior: "smooth", block: "start" }));
         return;
       }
@@ -10621,7 +10637,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!round || !round.stages.length) return showError("먼저 해당 라운드를 진행하세요.");
       const lastStage = round.stages[round.stages.length - 1];
       const validFinalStage = isConfirmableRoundFinalStageV228(lastStage);
-      if (!validFinalStage) return showError(isRevivalMode() ? "결승 경기에서만 우승자를 확정할 수 있습니다." : "라운드 결승 또는 포인트 결정전에서만 확정할 수 있습니다.");
+      if (!validFinalStage) return showError(isSingleRoundChampionModeV337() ? "결승 경기에서만 우승자를 확정할 수 있습니다." : "라운드 결승 또는 포인트 결정전에서만 확정할 수 있습니다.");
       const selected = getSelectedFromStage(lastStage);
 
       if (isCrowMode()) {
@@ -10652,8 +10668,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         return confirmNoFinalistV275(roundIndex, { skipConfirm: options.skipConfirmNoFinalist, activateNext: isPointFinalDecisionStage(lastStage) || options.activateNext });
       }
 
-      if (selected.length === 0) return showError(isRevivalMode() ? "우승자를 선택하세요." : "최종 결승 진출자를 선택하세요.");
-      if (selected.length > 1) return showError(isRevivalMode() ? "우승자는 1명만 선택해야 합니다." : "각 라운드의 최종 결승 진출자는 1명만 선택해야 합니다.");
+      if (selected.length === 0) return showError(isSingleRoundChampionModeV337() ? "우승자를 선택하세요." : "최종 결승 진출자를 선택하세요.");
+      if (selected.length > 1) return showError(isSingleRoundChampionModeV337() ? "우승자는 1명만 선택해야 합니다." : "각 라운드의 최종 결승 진출자는 1명만 선택해야 합니다.");
       captureOperatorUndoSnapshotV266("진출 확정");
       round.finalist = selected[0];
       round.noFinalist = false;
@@ -10954,8 +10970,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       const pointLimit = getPointStageLimit(payload.settings?.matchMode || state.settings.matchMode);
       const isFinalPointHeat = stage.type === "points" && stage.name === `포인트 ${pointLimit}차전`;
       const groups = (stage.groups || []).filter(Boolean);
-      const revivalFinal = payload.settings?.matchMode === "revival" && groups.length === 1
-        && ["결승", "라운드 결승"].includes(stage.name) && stage === round.stages.at(-1);
+      const revivalFinal = groups.length === 1 && stage === round.stages.at(-1) && (
+        (payload.settings?.matchMode === "revival" && ["결승", "라운드 결승"].includes(stage.name))
+        || (normalizeMatchMode(payload.settings?.matchMode) === "points5Tree" && stage.pointFinalRule === "low-score-tree" && stage.type === "pointFinal"));
       const stageType = revivalFinal ? (round.finalist ? "final" : "pendingFinal") : stage.type || "stage";
       return {
         title: `${round.title} · ${stage.name}`, tournamentName, laneCount: payload.settings?.laneCount,
@@ -11245,7 +11262,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const ggpRank = isFinalResultStage && isAdvanced ? (round.ggpFinalists || []).find(item => sameResultPlayerIdV187(item.id, player.id))?.ggpRank : null;
       if (ggpRank) return `GGP ${ggpRank}위 · 최종준결진출`;
       const isFinalist = isFinalResultStage && isAdvanced && round.finalist && sameResultPlayerIdV187(round.finalist.id, player.id);
-      if (isFinalist && isRevivalMode()) return "최종우승";
+      if (isFinalist && isSingleRoundChampionModeV337()) return "최종우승";
       if (isFinalist) return "최종결승진출";
       return isAdvanced ? "진출" : "탈락";
     }

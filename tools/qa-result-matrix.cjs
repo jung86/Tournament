@@ -453,7 +453,7 @@ async function runMatrix(page, expectedVersion) {
       assert(rowResult(rows, "1차 라운드", "동점 순위 결정전", "2P 동점", "트리B") === "순위결정 1위", "points5 tie-break first should be 순위결정 1위");
       assert(rowResult(rows, "1차 라운드", "동점 순위 결정전", "2P 동점", "트리A") === "순위결정 2위", "points5 tie-break second should be 순위결정 2위");
       assert(rowResult(rows, "1차 라운드", "트리타기 1단계", "1조", "트리A") === "진출", "points5 ladder survivor should be 진출");
-      assert(rowResult(rows, "1차 라운드", "트리타기 최종전", "1조", "트리A") === "최종결승진출", "points5 final survivor should be 최종결승진출");
+      assert(rowResult(rows, "1차 라운드", "트리타기 최종전", "1조", "트리A") === "최종우승", "points5 tree final winner is the champion (v337)");
       const aStats = statByName(stats, "트리A");
       const bStats = statByName(stats, "트리B");
       const cStats = statByName(stats, "트리C");
