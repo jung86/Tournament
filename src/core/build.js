@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 353,
-    label: "BUILD v353 SIMPLE RECORD MENU",
-    title: "MINI4WD TOURNAMENT MAKER - v353 SIMPLE RECORD MENU",
+    version: 354,
+    label: "BUILD v354 READABLE WARNINGS",
+    title: "MINI4WD TOURNAMENT MAKER - v354 READABLE WARNINGS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 353,
-      app: 353,
-      css: 353,
+      build: 354,
+      app: 354,
+      css: 354,
       operatorMobileCss: 331,
       og: 51
     }),

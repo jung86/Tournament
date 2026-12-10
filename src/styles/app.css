@@ -7986,7 +7986,7 @@ body:not(.tv-mode):not(.live-lobby-page-v89) .status-panel .status-actions {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      color: #8db6ff;
+      color: #1d4ed8;
       font-size: 11px;
       font-weight: 1000;
     }
