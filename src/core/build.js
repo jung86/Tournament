@@ -51,13 +51,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 340,
-    label: "BUILD v340 FAMILY TODAY NICKNAME",
-    title: "MINI4WD TOURNAMENT MAKER - v340 FAMILY TODAY NICKNAME",
+    version: 341,
+    label: "BUILD v341 HOME ICON",
+    title: "MINI4WD TOURNAMENT MAKER - v341 HOME ICON",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 340,
+      build: 341,
       app: 339,
       css: 338,
       operatorMobileCss: 330,
