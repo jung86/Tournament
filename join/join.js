@@ -630,7 +630,8 @@
 
   async function loadLives() {
     try {
-      const snap = await db.ref("publicLive").orderByChild("updatedAt").limitToLast(40).get();
+      // Only running tournaments (status is indexed), so a phone left open does not pull finished ones every 20 seconds.
+      const snap = await db.ref("publicLive").orderByChild("status").equalTo("running").limitToLast(10).get();
       const now = Date.now();
       ui.lives = arr(snap.val()).filter(item => item && (item.status === "running" || item.state?.tournament?.status === "running") && (!Number(item.updatedAt) || now - Number(item.updatedAt) < LIVE_MAX_AGE_MS));
     } catch (error) {
@@ -901,7 +902,7 @@
 
   function viewCheckin() {
     const open = ui.family.filter(member => !ui.checkedIn[member.no]).length;
-    return `${header("오늘 참석", `<button type="button" class="small-btn" data-go="family">내 가족</button>`)}${venueBox()}
+    return `${header("오늘 참석")}${navBar()}${venueBox()}
       <form data-form="checkin" novalidate>
         <label>오늘 경기 나갈 사람</label>
         <div class="card">${familyRows(true)}</div>
