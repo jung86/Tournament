@@ -4648,8 +4648,40 @@ function setBroadcastStage(roundIndex, stageIndex) {
     function renderGroupRerunV352(roundIndex, stageIndex, group, stage) {
       if (!group || !canRerunGroupV352(roundIndex, stageIndex, stage)) return "";
       const count = Number(group.rerunCount || 0);
-      return `<div class="group-rerun-v352" style="display:grid;gap:4px;margin-top:8px">${count ? `<span class="hint" style="margin:0;text-align:right;white-space:nowrap">재경기 ${escapeHtml(count)}회</span>` : ""}<button type="button" class="ghost" style="justify-self:end;min-height:40px;padding:0 16px;white-space:nowrap" onclick="rerunGroupV352(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">재경기</button></div>`;
+      const postpone = canPostponeGroupV372(roundIndex, stage, group) ? `<button type="button" class="ghost" style="min-height:40px;padding:0 16px;white-space:nowrap" onclick="postponeGroupV372(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">조 미루기</button>` : "";
+      return `<div class="group-rerun-v352" style="display:grid;gap:4px;margin-top:8px">${count ? `<span class="hint" style="margin:0;text-align:right;white-space:nowrap">재경기 ${escapeHtml(count)}회</span>` : ""}<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${postpone}<button type="button" class="ghost" style="min-height:40px;padding:0 16px;white-space:nowrap" onclick="rerunGroupV352(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">재경기</button></div></div>`;
     }
+
+    /* v372: "조 미루기" — a heat that cannot run yet (car not ready, racer away) moves to the end of
+       the stage, so the next waiting heat becomes current. Only heats without results can move. */
+    function canPostponeGroupV372(roundIndex, stage, group) {
+      if (roundIndex === -1 || !stage || !group || !canOperate()) return false;
+      if (groupHasResult(group, stage)) return false;
+      const groups = stage.groups || [];
+      return groups.some(item => item !== group && !groupHasResult(item, stage));
+    }
+
+    function postponeGroupV372(roundIndex, stageIndex, groupId) {
+      if (!canModifyTournamentAction("조 미루기")) return false;
+      const stage = state.qualifierRounds?.[roundIndex]?.stages?.[stageIndex];
+      if (!canRerunGroupV352(roundIndex, stageIndex, stage)) return showError("진행 중인 현재 경기에서만 조를 미룰 수 있습니다.");
+      const groups = stage.groups || [];
+      const index = groups.findIndex(item => String(item.id) === String(groupId));
+      const group = groups[index];
+      if (!group || !canPostponeGroupV372(roundIndex, stage, group)) return showError("결과를 넣은 조나 마지막 남은 조는 미룰 수 없어요.");
+      const groupName = group.name || "이 조";
+      if (!confirm(`${groupName}을 맨 뒤로 미룰까요?\n다음 대기 조가 먼저 경기하고, ${groupName}은 마지막에 경기합니다.`)) return false;
+      captureOperatorUndoSnapshotV266("조 미루기");
+      groups.splice(index, 1);
+      groups.push(group);
+      state.broadcast = { mode: "stage", roundIndex, stageIndex };
+      activeRoundIndex = roundIndex;
+      logTournamentAction("조 미루기", `${stage.name || "현재 단계"} / ${groupName}: 맨 뒤로`);
+      saveLiveState();
+      renderOperator();
+      return true;
+    }
+    window.postponeGroupV372 = postponeGroupV372;
 
     function rerunGroupV352(roundIndex, stageIndex, groupId, options = {}) {
       if (!canModifyTournamentAction("재경기")) return false;

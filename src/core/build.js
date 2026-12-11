@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 371,
-    label: "BUILD v371 OVERLAY POINT TOTALS",
-    title: "MINI4WD TOURNAMENT MAKER - v371 OVERLAY POINT TOTALS",
+    version: 372,
+    label: "BUILD v372 POSTPONE GROUP",
+    title: "MINI4WD TOURNAMENT MAKER - v372 POSTPONE GROUP",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 371,
-      app: 371,
+      build: 372,
+      app: 372,
       css: 364,
       operatorMobileCss: 358,
       og: 51
