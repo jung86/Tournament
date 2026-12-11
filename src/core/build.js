@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 370,
-    label: "BUILD v370 VIEWER HTTPS FALLBACK",
-    title: "MINI4WD TOURNAMENT MAKER - v370 VIEWER HTTPS FALLBACK",
+    version: 371,
+    label: "BUILD v371 OVERLAY POINT TOTALS",
+    title: "MINI4WD TOURNAMENT MAKER - v371 OVERLAY POINT TOTALS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 370,
-      app: 370,
+      build: 371,
+      app: 371,
       css: 364,
       operatorMobileCss: 358,
       og: 51

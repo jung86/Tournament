@@ -12592,6 +12592,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-adv { padding: 1px 7px; border-radius: 3px; background: #0f9d58; color: #fff; font-size: 13px; font-weight: 900; }
       .ovl-rc-fl { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; background: #8f2bd6; color: #fff; font-size: 14px; font-weight: 900; }
       .ovl-rc-fl::before { content: "⏱"; font-size: 12px; }
+      .ovl-rc-total { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 3px; background: #f5b82e; color: #1b1b1b; font-size: 14px; font-weight: 900; white-space: nowrap; }
       .ovl-rc-live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff2d2d; animation: rcBlinkV318 1s steps(2) infinite; vertical-align: 1px; }
       @keyframes rcBlinkV318 { 50% { opacity: .2; } }
       .ovl-rc-foot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: linear-gradient(90deg, #6a1fb0, #8f2bd6); font-size: 15px; font-weight: 800; white-space: nowrap; }
@@ -12706,6 +12707,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         if (t && t.co) val = `<span class="ovl-rc-out">OUT</span><em>L${escapeHtml(Number(t.laps) || 0)}${t.coAtMs ? ` · ${escapeHtml(raceTimeV317(t.coAtMs))}` : ""}</em>`;
         else if (t && t.totalMs) val = index === 0 || !leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`;
         if (row.score != null) val += ` <em>${escapeHtml(row.score)}P</em>`;
+        // v371: in a points race, also show each racer's running total so far.
+        const total = isPoints ? Number(target.pointTotalsMap?.[player.id]) : NaN;
+        if (Number.isFinite(total) && !(row.score != null && total === row.score)) val += ` <span class="ovl-rc-total">누적 ${escapeHtml(total)}P</span>`;
         if (row.best && fastest && row.best === fastest) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
         if (row.won) val += ` <span class="ovl-rc-adv">${isFinalBoard ? "WIN" : "진출"}</span>`;
         const pos = settled ? `P${index + 1}` : `${player.lane}`;
