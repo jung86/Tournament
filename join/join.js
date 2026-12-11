@@ -1,4 +1,4 @@
-/* MINI4WD player sign-up site (v331).
+/* MINI4WD player sign-up site (v331; v357 adds 내 성적 and today's running order).
    Players sign up with real name, nickname and a 4-digit PIN and get a member number (1001+).
    A parent adds children under the same account; each child gets its own member number.
    Check-in ("참석") only opens from a venue QR (#v=venueId&k=key&n=venueName).
@@ -33,7 +33,7 @@
   }
 
   const ui = {
-    view: "loading",      // loading | signup | login | reset | done | family | checkin
+    view: "loading",      // loading | signup | login | reset | done | family | checkin | stats | live
     tab: "signup",
     error: "",
     message: "",
@@ -45,7 +45,15 @@
     checkedIn: {},        // no -> { nickname } for today at the QR venue
     qrNo: 0,
     qrSvg: "",
-    qrNick: ""
+    qrNick: "",
+    statsNo: 0,           // v357: whose records the "stats" view shows
+    statsMore: false,
+    records: null,        // publicHistory, loaded on first "성적"
+    recordsLoading: false,
+    recordsError: "",
+    seasonSettings: null,
+    lives: null,          // running publicLive tournaments (polled on the family view)
+    orderOpen: false
   };
 
   function esc(value) {
@@ -411,7 +419,327 @@
     await auth.signOut();
     ui.family = [];
     ui.primaryNo = 0;
+    ui.lives = null;
     go("login");
+  }
+
+  /* ---------- v357: my records and today's running order ---------- */
+  // Both read public data only: publicHistory (results, member rows carry 선수번호 + 회원) and publicLive
+  // (running tournaments; v357 slots carry memberNo). Nothing here writes.
+  const SEASON_POINTS = { champion: 10, runnerUp: 7, third: 5, finalist: 3, participant: 1 };
+  const TIER_RANK = { participant: 1, finalist: 2, third: 3, runnerUp: 4, champion: 5 };
+  const TIER_LABEL = { champion: "🥇 우승", runnerUp: "🥈 준우승", third: "🥉 3위", finalist: "결승", participant: "참가" };
+  const LIVE_POLL_MS = 20000;
+  const LIVE_MAX_AGE_MS = 14 * 3600 * 1000;
+
+  function arr(value) {
+    if (Array.isArray(value)) return value.filter(item => item != null);
+    return value && typeof value === "object" ? Object.values(value).filter(item => item != null) : [];
+  }
+  function normKey(text) {
+    return String(text || "").trim().toLowerCase().replace(/[^a-z0-9가-힣]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "default";
+  }
+  function recordDay(record) {
+    const date = new Date(record?.endedAtISO || record?.createdAt || record?.startedAtISO || "");
+    return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  }
+  function rowTier(row) {
+    const result = String(row?.결과 || "");
+    return result === "최종우승" ? "champion" : result === "준우승" ? "runnerUp" : result === "3위" ? "third"
+      : ["결승참가", "최종결승진출", "결승진출"].includes(result) ? "finalist" : "participant";
+  }
+  function rowKey(row, record) {
+    const name = String(row?.선수명 || "").trim();
+    if (!name) return "";
+    const no = Number(row?.선수번호);
+    if (Number.isInteger(no) && no > 0 && row?.회원 === true) return `member#${no}`;
+    const venueId = String(record?.venueId || normKey(record?.venueName || ""));
+    if (Number.isInteger(no) && no > 0 && venueId) return `no:${venueId}#${no}`;
+    return `${normKey(name)}|${normKey(row?.팀명 || "")}`;
+  }
+  function seasonPoints(raw) {
+    const points = raw?.points || {};
+    const out = {};
+    Object.keys(SEASON_POINTS).forEach(key => {
+      const n = Number(points[key]);
+      out[key] = Object.prototype.hasOwnProperty.call(points, "runnerUp") && Number.isFinite(n) && n >= 0 && n <= 1000 ? n : SEASON_POINTS[key];
+    });
+    return out;
+  }
+  function currentSeason(raw) {
+    const today = todayKST();
+    const custom = arr(raw?.seasons).find(item => item && /^\d{4}-\d{2}-\d{2}$/.test(String(item.start || "")) && /^\d{4}-\d{2}-\d{2}$/.test(String(item.end || "")) && item.start <= today && today <= item.end);
+    if (custom) return { name: String(custom.name || "시즌").slice(0, 40), start: custom.start, end: custom.end };
+    const year = today.slice(0, 4);
+    return { name: `${year} 시즌`, start: `${year}-01-01`, end: `${year}-12-31` };
+  }
+
+  async function loadRecords(force) {
+    if (ui.records && !force) return;
+    ui.recordsLoading = true;
+    ui.recordsError = "";
+    render();
+    try {
+      const [history, settings] = await Promise.all([
+        db.ref("publicHistory").orderByChild("createdAt").limitToLast(2000).get().then(s => arr(s.val()).filter(item => Array.isArray(item.rows) || (item.rows && typeof item.rows === "object"))),
+        db.ref("seasonSettings").get().then(s => s.val()).catch(() => null)
+      ]);
+      ui.records = history.map(item => ({ ...item, rows: arr(item.rows) }));
+      ui.seasonSettings = settings;
+    } catch (error) {
+      console.warn("records load failed", error);
+      ui.recordsError = "기록을 못 불러왔어요. 인터넷 연결을 확인해 주세요.";
+    }
+    ui.recordsLoading = false;
+    render();
+  }
+
+  function memberStats(no) {
+    const records = ui.records || [];
+    const points = seasonPoints(ui.seasonSettings);
+    const season = currentSeason(ui.seasonSettings);
+    const events = [];
+    let heats = 0;
+    let heatWins = 0;
+    records.forEach(record => {
+      const mine = record.rows.filter(row => row && row.회원 === true && Number(row.선수번호) === no && row.결과 !== "빈 레인");
+      if (!mine.length) return;
+      let tier = "participant";
+      mine.forEach(row => {
+        const t = rowTier(row);
+        if (TIER_RANK[t] > TIER_RANK[tier]) tier = t;
+        if (["진출", "탈락", "최종결승진출", "결승진출"].includes(row.결과) || /^9강|^GGP/.test(String(row.결과 || ""))) {
+          heats += 1;
+          if (row.결과 !== "탈락") heatWins += 1;
+        }
+      });
+      const day = recordDay(record);
+      events.push({ day, name: record.tournamentName || "대회", venue: record.venueName || "", tier, trophy: record.trophy === true, grand: record.grand === true, points: points[tier], inSeason: day >= season.start && day <= season.end });
+    });
+    events.sort((a, b) => b.day.localeCompare(a.day));
+    // Season rank: the same rule as the main site's 시즌 랭킹 (best result per tournament, member numbers add up across venues).
+    const totals = new Map();
+    records.forEach(record => {
+      const day = recordDay(record);
+      if (!day || day < season.start || day > season.end) return;
+      const best = new Map();
+      record.rows.forEach(row => {
+        if (!row || row.결과 === "빈 레인") return;
+        const key = rowKey(row, record);
+        if (!key) return;
+        const t = rowTier(row);
+        if (!best.has(key) || TIER_RANK[t] > TIER_RANK[best.get(key)]) best.set(key, t);
+      });
+      best.forEach((t, key) => {
+        const item = totals.get(key) || { points: 0, champion: 0, finalist: 0 };
+        item.points += points[t];
+        if (t === "champion") item.champion += 1;
+        if (t !== "participant") item.finalist += 1;
+        totals.set(key, item);
+      });
+    });
+    const list = Array.from(totals.entries()).sort((a, b) => b[1].points - a[1].points || b[1].champion - a[1].champion || b[1].finalist - a[1].finalist);
+    const mine = totals.get(`member#${no}`);
+    let rank = 0;
+    if (mine) rank = 1 + list.filter(([, v]) => v.points > mine.points || (v.points === mine.points && (v.champion > mine.champion || (v.champion === mine.champion && v.finalist > mine.finalist)))).length;
+    const seasonEvents = events.filter(item => item.inSeason);
+    return {
+      season, rank, ranked: list.length, seasonPoints: mine ? mine.points : 0,
+      seasonEvents: seasonEvents.length, total: events.length,
+      champion: events.filter(item => item.tier === "champion").length,
+      podium: events.filter(item => TIER_RANK[item.tier] >= TIER_RANK.third).length,
+      finals: events.filter(item => item.tier !== "participant").length,
+      heats, heatWins, events
+    };
+  }
+
+  function openStats(no) {
+    ui.statsNo = no || ui.statsNo || ui.primaryNo || ui.family[0]?.no || 0;
+    ui.statsMore = false;
+    go("stats");
+    loadRecords(false);
+  }
+
+  function viewStats() {
+    const member = ui.family.find(item => item.no === ui.statsNo);
+    if (!member) return `${header("내 성적")}${navBar()}<div class="card muted">회원을 못 찾았어요.</div>`;
+    const picker = ui.family.length > 1 ? `<div class="who-pick">${ui.family.map(item => `<button type="button" class="${item.no === member.no ? "on" : ""}" data-stats="${item.no}">${esc(item.nickname)}<small>#${item.no}</small></button>`).join("")}</div>` : "";
+    const title = `${header("내 성적")}${navBar()}${picker}<div class="stat-who"><b>${esc(member.nickname)}</b><span class="no">${member.no}</span><span>${member.team ? esc(member.team) : ""}</span></div>`;
+    if (ui.recordsError) return `${title}<div class="err">${esc(ui.recordsError)}</div><button type="button" class="btn g" data-act="reload-records">다시 불러오기</button>`;
+    if (!ui.records) return `${title}<div class="loading">기록 불러오는 중…</div>`;
+    const s = memberStats(member.no);
+    if (!s.total) {
+      return `${title}<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>아직 기록이 없어요</b><div class="muted" style="margin-top:6px">대회에 <b style="color:#eee9df">#${member.no}</b>로 나가면<br>대회가 끝난 뒤 여기에 성적이 쌓여요.</div></div>`;
+    }
+    const list = ui.statsMore ? s.events : s.events.slice(0, 10);
+    const rows = list.map(item => `<div class="ev ev-${item.tier}"><div class="ev-main"><b>${esc(item.name)}</b><span>${esc(item.day.slice(5).replace("-", "."))} · ${esc(item.venue)}${item.grand ? " · 👑 왕중왕전" : item.trophy ? " · 🏆 상패전" : ""}</span></div><div class="ev-res"><b>${TIER_LABEL[item.tier]}</b>${item.inSeason ? `<span>+${item.points}점</span>` : ""}</div></div>`).join("");
+    const heatRate = s.heats ? Math.round((s.heatWins / s.heats) * 100) : 0;
+    return `${title}
+      <div class="card season-card"><div class="muted">${esc(s.season.name)} 포인트</div>
+        <div class="season-row"><div><span class="big">${s.seasonPoints}</span>점</div><div class="rank">${s.rank ? `전체 <b>${s.rank}위</b><span>/ ${s.ranked}명</span>` : "<span>아직 순위 없음</span>"}</div></div>
+        <a class="link" href="../#view=season">시즌 랭킹 전체 보기 →</a></div>
+      <div class="stat-grid">
+        <div><b>${s.total}</b><span>대회</span></div>
+        <div><b>${s.champion}</b><span>우승</span></div>
+        <div><b>${s.podium}</b><span>3위 안</span></div>
+        <div><b>${s.heats ? `${heatRate}%` : "-"}</b><span>조 진출률</span></div>
+      </div>
+      ${s.heats ? `<div class="hint c">조 경기 ${s.heats}번 중 ${s.heatWins}번 진출 · 결승 ${s.finals}번</div>` : ""}
+      <label>대회 기록</label>
+      <div class="card ev-list">${rows}</div>
+      ${!ui.statsMore && s.events.length > 10 ? `<button type="button" class="btn g" data-act="stats-more">${s.events.length - 10}개 더 보기</button>` : ""}`;
+  }
+
+  /* running order: find my heat in today's running tournaments */
+  function groupDone(group, stageType) {
+    const slots = arr(group?.slots).filter(slot => !slot.isEmptyLane);
+    const advance = arr(group?.advanceIds);
+    if (String(stageType || "").startsWith("ggp")) return group?.ggpResultConfirmed === true;
+    if (!slots.length) return true;
+    if (stageType === "points") { const pts = group?.points || {}; return slots.every(slot => Object.prototype.hasOwnProperty.call(pts, slot.id)); }
+    if (stageType === "pointTieBreak") return advance.length >= slots.length;
+    return advance.length > 0;
+  }
+  function liveTarget(state) {
+    const b = state?.broadcast || {};
+    const fr = state?.finalRace;
+    if ((b.mode === "final" && fr) || (fr && !arr(state?.qualifierRounds).length)) {
+      return { title: fr.name || "최종 결승", type: fr.type || "final", groups: arr(fr.groups).length ? arr(fr.groups) : [fr.group].filter(Boolean) };
+    }
+    const rounds = Array.isArray(state?.qualifierRounds) ? state.qualifierRounds : arr(state?.qualifierRounds);
+    const round = rounds[Number(b.roundIndex) || 0];
+    const stages = Array.isArray(round?.stages) ? round.stages : arr(round?.stages);
+    const stage = stages[Number(b.stageIndex) || 0] || stages[stages.length - 1];
+    if (!round || !stage) return null;
+    return { title: `${round.title || "라운드"} · ${stage.name || ""}`, type: stage.type || "stage", groups: arr(stage.groups) };
+  }
+  function slotIsMember(slot, member, todayNick) {
+    if (!slot || slot.isEmptyLane) return false;
+    if (slot.memberNo != null) return Number(slot.memberNo) === member.no;
+    const name = String(slot.nickname || slot.name || "");
+    return Boolean(name) && (name === todayNick || name === member.nickname);
+  }
+  function lastAppearance(state, member, todayNick) {
+    let found = null;
+    arr(state?.qualifierRounds).forEach(round => arr(round.stages).forEach(stage => arr(stage.groups).forEach(group => {
+      const slot = arr(group.slots).find(item => slotIsMember(item, member, todayNick));
+      if (slot) found = { where: `${round.title || ""} ${stage.name || ""} ${group.name || ""}`.trim(), advanced: arr(group.advanceIds).includes(slot.id), done: groupDone(group, stage.type), type: stage.type };
+    })));
+    return found;
+  }
+
+  async function loadLives() {
+    try {
+      const snap = await db.ref("publicLive").orderByChild("updatedAt").limitToLast(40).get();
+      const now = Date.now();
+      ui.lives = arr(snap.val()).filter(item => item && (item.status === "running" || item.state?.tournament?.status === "running") && (!Number(item.updatedAt) || now - Number(item.updatedAt) < LIVE_MAX_AGE_MS));
+    } catch (error) {
+      console.warn("live load failed", error);
+      ui.lives = ui.lives || [];
+    }
+    if ((ui.view === "family" || ui.view === "live") && !ui.qrNo) render();
+  }
+  let liveTimer = 0;
+  function syncLivePolling() {
+    const want = (ui.view === "family" || ui.view === "live") && Boolean(auth.currentUser) && ui.family.length > 0;
+    if (want && !liveTimer) {
+      loadLives();
+      liveTimer = setInterval(() => { if (!document.hidden) loadLives(); }, LIVE_POLL_MS);
+    } else if (!want && liveTimer) {
+      clearInterval(liveTimer);
+      liveTimer = 0;
+    }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && liveTimer) loadLives(); });
+
+  function myLiveEntries() {
+    const out = [];
+    (ui.lives || []).forEach(live => {
+      const state = live.state || {};
+      const target = liveTarget(state);
+      ui.family.forEach(member => {
+        const todayNick = getTodayNick(member.no);
+        const inAny = target && target.groups.some(group => arr(group.slots).some(slot => slotIsMember(slot, member, todayNick)));
+        const last = inAny ? null : lastAppearance(state, member, todayNick);
+        if (!inAny && !last) return;
+        out.push({ live, target, member, todayNick, last });
+      });
+    });
+    return out;
+  }
+
+  // v357: the member menu (내 가족 · 오늘 경기 · 내 성적).
+  function navBar() {
+    const tabs = [["family", "👪", "내 가족"], ["live", "🏁", "오늘 경기"], ["stats", "📊", "내 성적"]];
+    const liveCount = ui.lives ? myLiveEntries().length : 0;
+    return `<nav class="menu-v357">${tabs.map(([view, ic, label]) => `<button type="button" class="${ui.view === view ? "on" : ""}" data-menu="${view}"><span class="ic">${ic}</span>${label}${view === "live" && liveCount ? `<i class="dot"></i>` : ""}</button>`).join("")}</nav>`;
+  }
+
+  function viewLive() {
+    const body = !ui.lives ? `<div class="loading">경기 불러오는 중…</div>` : liveCard();
+    return `${header("오늘 경기")}${navBar()}${body}`;
+  }
+
+  // On 내 가족: one line that points to 오늘 경기 while someone in the family is in a running tournament.
+  function liveBanner() {
+    if (!ui.lives) return "";
+    const entries = myLiveEntries();
+    if (!entries.length) return "";
+    const first = entries[0];
+    const shown = first.todayNick && first.todayNick !== first.member.nickname ? first.todayNick : first.member.nickname;
+    const status = liveStatus(first);
+    return `<button type="button" class="live-banner ${status.cls}" data-menu="live"><span class="live-dot">LIVE</span><span class="lb-text"><b>${esc(shown)}</b> ${esc(status.where)} · ${esc(status.text)}${entries.length > 1 ? ` 외 ${entries.length - 1}명` : ""}</span><span class="lb-go">›</span></button>`;
+  }
+
+  function liveStatus({ target, member, todayNick, last }) {
+    if (!target || last) {
+      const text = last ? (last.done ? (last.type === "points" ? "점수 입력 끝" : last.advanced ? "진출 ✓ · 다음 단계를 기다려요" : "이번 대회는 여기까지예요") : "기다리는 중") : "기다리는 중";
+      return { where: last?.where || "", text, cls: "" };
+    }
+    const groups = target.groups;
+    const current = groups.findIndex(group => !groupDone(group, target.type));
+    const idx = groups.findIndex(group => arr(group.slots).some(slot => slotIsMember(slot, member, todayNick)));
+    const group = groups[idx];
+    const slot = arr(group.slots).find(item => slotIsMember(item, member, todayNick));
+    const where = `${group.name || `${idx + 1}조`}${slot.lane ? ` · ${slot.lane}레인` : ""}`;
+    if (groupDone(group, target.type)) {
+      const pts = group.points || {};
+      return { where, text: target.type === "points" ? `끝 · ${Number(pts[slot.id] ?? 0)}점` : arr(group.advanceIds).includes(slot.id) ? "끝 · 진출 ✓" : "끝", cls: "done" };
+    }
+    if (idx === current) return { where, text: "지금 내 차례예요!", cls: "now" };
+    if (current >= 0 && idx === current + 1) return { where, text: "다음 차례 · 준비하세요", cls: "next" };
+    return { where, text: `내 차례까지 ${Math.max(0, idx - Math.max(current, 0))}조 남음`, cls: "wait" };
+  }
+
+  function liveCard() {
+    if (!ui.lives) return "";
+    const entries = myLiveEntries();
+    if (!entries.length) return `<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>지금 나가는 경기가 없어요</b><div class="muted" style="margin-top:6px">대회가 시작되면 여기에<br><b style="color:#eee9df">내 조 · 레인 · 남은 순서</b>가 나와요.</div></div>`;
+    const byLive = new Map();
+    entries.forEach(entry => { const key = entry.live.id || entry.live.tournamentName; if (!byLive.has(key)) byLive.set(key, []); byLive.get(key).push(entry); });
+    return Array.from(byLive.values()).map(list => {
+      const { live, target } = list[0];
+      const groups = target ? target.groups : [];
+      const current = groups.findIndex(group => !groupDone(group, target.type));
+      const lines = list.map(entry => {
+        const shown = entry.todayNick && entry.todayNick !== entry.member.nickname ? entry.todayNick : entry.member.nickname;
+        const st = liveStatus(entry);
+        return `<div class="me-line ${st.cls}"><b>${esc(shown)}</b><span class="me-where">${esc(st.where)}</span><span class="me-state">${esc(st.text)}</span></div>`;
+      }).join("");
+      const mine = new Set();
+      list.forEach(({ member, todayNick }) => groups.forEach((group, i) => { if (arr(group.slots).some(slot => slotIsMember(slot, member, todayNick))) mine.add(i); }));
+      const order = groups.map((group, i) => {
+        const done = groupDone(group, target.type);
+        const names = arr(group.slots).filter(slot => !slot.isEmptyLane).map(slot => esc(slot.nickname || slot.name || "")).join(" · ");
+        const mark = done ? "✓" : i === current ? "▶" : "";
+        return `<div class="ord ${done ? "done" : i === current ? "now" : ""} ${mine.has(i) ? "mine" : ""}"><span class="ord-mark">${mark}</span><b>${esc(group.name || `${i + 1}조`)}</b><span class="ord-names">${names || "-"}</span></div>`;
+      }).join("");
+      return `<div class="card live-card"><div class="live-head"><span class="live-dot">LIVE</span><b>${esc(live.tournamentName || "대회")}</b><span>${esc(live.venueName || "")}</span></div>
+        ${target ? `<div class="live-stage">지금: <b>${esc(target.title)}</b>${current >= 0 ? ` · ${esc(groups[current].name || `${current + 1}조`)} 경기 중` : " · 이 단계 끝"}</div>` : ""}
+        ${lines}
+        ${groups.length ? `<details class="ord-box"${ui.orderOpen ? " open" : ""}><summary>진행 순서 전체 (${groups.length}개 조)</summary>${order}</details>` : ""}
+        <div class="live-foot"><span>20초마다 새로고침</span><a class="link" href="../#view=mobile-live&t=${encodeURIComponent(live.id || "")}">LIVE 화면 →</a></div></div>`;
+    }).join("");
   }
 
   /* ---------- helpers ---------- */
@@ -562,9 +890,10 @@
   }
 
   function viewFamily() {
-    return `${header("내 가족", `<button type="button" class="small-btn" data-act="logout">로그아웃</button>`)}
+    return `${header("내 가족", `<button type="button" class="small-btn" data-act="logout">로그아웃</button>`)}${navBar()}
       ${ui.checkin ? `<button type="button" class="btn gold" data-go="checkin" style="margin:0 0 6px">${esc(ui.checkin.venueName)} 오늘 참석하기</button>` : ""}
       ${notes()}
+      ${liveBanner()}
       <div class="card">${familyRows(false) || `<div class="muted">회원 정보를 못 불러왔어요. 다시 로그인해 주세요.</div>`}</div>
       ${addChildCard()}
       ${ui.checkin ? "" : `<div class="card muted">경기장에 가면 붙어 있는 <b>참석 QR</b>을 찍어서 참석을 눌러요. 참석한 사람만 그날 경기에 나갈 수 있어요.</div>`}`;
@@ -583,13 +912,14 @@
   }
 
   function render() {
-    const views = { signup: viewSignup, login: viewLogin, reset: viewReset, done: viewDone, family: viewFamily, checkin: viewCheckin };
+    const views = { signup: viewSignup, login: viewLogin, reset: viewReset, done: viewDone, family: viewFamily, checkin: viewCheckin, stats: viewStats, live: viewLive };
     const view = views[ui.view];
     root.innerHTML = (view ? view() : `<div class="loading">불러오는 중…</div>`) + `<div class="foot">MINI4WD TOURNAMENT · 선수 회원</div>` + (ui.qrNo && ui.view === "family" ? qrOverlay() : "");
+    syncLivePolling();
   }
 
   root.addEventListener("click", event => {
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -597,6 +927,14 @@
       return go(view === "family" && ui.checkin && ui.view === "done" ? "checkin" : view);
     }
     if (target.dataset.act === "logout") return logout();
+    if (target.dataset.stats) return openStats(Number(target.dataset.stats));
+    if (target.dataset.menu) {
+      if (!auth.currentUser) return go("login");
+      if (target.dataset.menu === "stats") return openStats(0);
+      return go(target.dataset.menu);
+    }
+    if (target.dataset.act === "reload-records") return loadRecords(true);
+    if (target.dataset.act === "stats-more") { ui.statsMore = true; return render(); }
     if (target.dataset.act === "install") { if (window.mtmInstallV342) window.mtmInstallV342.prompt().then(outcome => { if (outcome === "accepted") ui.installed = true; render(); }); return; }
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));
@@ -604,6 +942,9 @@
     if (target.dataset.nick) return changeTodayNick(Number(target.dataset.nick));
     if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }
   });
+
+  // v357: keep the "진행 순서 전체" box open across the 20-second refresh.
+  root.addEventListener("toggle", event => { if (event.target.classList?.contains("ord-box")) ui.orderOpen = event.target.open; }, true);
 
   window.addEventListener("mtm-install-change", () => { if (ui.view === "done") render(); });
 

@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 356,
-    label: "BUILD v356 DELETE ANY RECORD",
-    title: "MINI4WD TOURNAMENT MAKER - v356 DELETE ANY RECORD",
+    version: 357,
+    label: "BUILD v357 MEMBER RECORDS AND ORDER",
+    title: "MINI4WD TOURNAMENT MAKER - v357 MEMBER RECORDS AND ORDER",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 356,
-      app: 356,
+      build: 357,
+      app: 357,
       css: 354,
       operatorMobileCss: 331,
       og: 51

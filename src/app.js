@@ -11644,7 +11644,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         if (!player) return player;
         if (player.isEmptyLane) return { id: `empty-${player.lane || ++seq}`, lane: player.lane, name: "빈 레인", team: "", isEmptyLane: true };
         const displayName = publicDisplayName(player);
-        return { id: publicId(player.id || displayName), lane: player.lane || null, name: displayName, nickname: displayName, team: player.team || "", todayLaneWinRate: getTodayLaneWinRate(player.lane), crowRank: player.crowRank || null, ggpRank: player.ggpRank || null, sourceRoundIndex: player.sourceRoundIndex || null };
+        // v357: a member's number (already public in results) lets the join site find "my heat" in LIVE.
+        const memberNo = memberNoFromIdV331(player.sourcePlayerId || player.originalPlayerId || player.basePlayerId || player.id) || memberNoFromIdV331(player.id);
+        return { id: publicId(player.id || displayName), lane: player.lane || null, name: displayName, nickname: displayName, team: player.team || "", ...(memberNo ? { memberNo } : {}), todayLaneWinRate: getTodayLaneWinRate(player.lane), crowRank: player.crowRank || null, ggpRank: player.ggpRank || null, sourceRoundIndex: player.sourceRoundIndex || null };
       };
       const cleanPointSummary = player => ({
         id: publicId(player?.id || player?.nickname || player?.name || "참가자"),

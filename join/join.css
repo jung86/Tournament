@@ -56,3 +56,53 @@ label{display:block;font-size:14px;color:#cfc8bb;margin:16px 0 6px;font-weight:7
 .qr-nick .in{background:#f8fafc;color:#111;border-color:#d1d5db;padding:10px 12px;font-size:15px;flex:1;min-width:0}
 .qr-nick .small-btn{background:#4d7fd8;color:#fff;border-color:#4d7fd8;white-space:nowrap}
 .install-v343 .btn{margin-top:4px}a.btn{text-decoration:none;box-sizing:border-box}
+/* v357: 내 성적 · 오늘 진행 순서 */
+.stat-who{display:flex;align-items:center;gap:10px;margin:-8px 0 4px;color:#9e968a;font-size:13px}
+.stat-who .no{min-width:0;padding:4px 10px}
+.season-card .season-row{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;margin:2px 0 4px}
+.season-card .big{font-size:44px;font-weight:900;color:#f8d56b;line-height:1}
+.season-card .rank{font-size:15px;text-align:right}.season-card .rank b{font-size:24px;color:#eee9df}.season-card .rank span{display:block;font-size:12px;color:#9e968a}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.stat-grid div{background:#121e18;border:1px solid #33483b;border-radius:12px;padding:10px 4px;text-align:center}
+.stat-grid b{display:block;font-size:22px;font-weight:900}.stat-grid span{font-size:12px;color:#9e968a}
+.ev-list{padding:4px 14px}
+.ev{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid rgba(238,233,223,.08)}
+.ev:first-child{border-top:0}
+.ev-main{flex:1;min-width:0}.ev-main b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ev-main span{font-size:12px;color:#9e968a}
+.ev-res{text-align:right;flex:none}.ev-res b{display:block;font-size:14px}.ev-res span{font-size:12px;color:#86efac}
+.ev-champion .ev-res b{color:#f8d56b}.ev-runnerUp .ev-res b{color:#e5e7eb}.ev-third .ev-res b{color:#f0a868}.ev-finalist .ev-res b{color:#9ab9f3}.ev-participant .ev-res b{color:#9e968a;font-weight:700}
+.stat-empty b{font-size:17px}
+.live-card{border-color:#4d7fd8;background:linear-gradient(160deg,#122441,#121e18 60%)}
+.live-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.live-head b{font-size:16px}.live-head span:last-child{font-size:12px;color:#9e968a}
+.live-dot{background:#e5484d;color:#fff;font-size:11px;font-weight:900;padding:2px 7px;border-radius:6px;letter-spacing:.5px}
+.live-stage{font-size:13px;color:#cfc8bb;margin:8px 0 4px}
+.me-line{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;margin-top:8px;padding:10px 12px;border-radius:12px;background:#07100d;border:1px solid #33483b}
+.me-line b{font-size:16px}.me-where{font-size:14px;font-weight:800;color:#eee9df;text-align:right}
+.me-state{grid-column:1/-1;font-size:14px;color:#cfc8bb}
+.me-line.now{border-color:#f8d56b;background:rgba(248,213,107,.12)}.me-line.now .me-state{color:#f8d56b;font-weight:900;font-size:16px}
+.me-line.next{border-color:#4d7fd8}.me-line.next .me-state{color:#9ab9f3;font-weight:800}
+.me-line.done .me-state{color:#86efac}
+.ord-box{margin-top:10px;font-size:14px}.ord-box summary{cursor:pointer;color:#9ab9f3;font-weight:700;padding:6px 0}
+.ord{display:flex;gap:8px;align-items:baseline;padding:7px 8px;border-radius:8px}
+.ord b{flex:none;min-width:34px}.ord-names{color:#cfc8bb;font-size:13px;overflow-wrap:anywhere}
+.ord-mark{flex:none;width:14px;color:#86efac;font-weight:900}
+.ord.done{opacity:.55}.ord.now{background:rgba(248,213,107,.12)}.ord.now .ord-mark{color:#f8d56b}
+.ord.mine{outline:1px solid #f8d56b}
+.live-foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:#6b6459}
+.live-none{font-size:13px;padding:11px 14px}
+.mem{flex-wrap:wrap}
+.mem-btns{display:grid;grid-template-columns:repeat(3,1fr);flex:1 1 100%;gap:6px}
+.mem-btns .small-btn{padding:7px 2px;white-space:nowrap;font-size:12.5px;border-radius:10px}
+.menu-v357{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:#121e18;border:1px solid #33483b;border-radius:14px;padding:4px;margin:-6px 0 6px}
+.menu-v357 button{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;border:0;border-radius:10px;background:transparent;color:#9e968a;font-weight:800;font-size:13px;cursor:pointer}
+.menu-v357 .ic{font-size:19px;line-height:1}
+.menu-v357 button.on{background:#4d7fd8;color:#fff}
+.menu-v357 .dot{position:absolute;top:6px;right:calc(50% - 22px);width:8px;height:8px;border-radius:50%;background:#e5484d}
+.who-pick{display:flex;gap:6px;overflow-x:auto;margin:10px 0 0}
+.who-pick button{flex:none;border:1px solid #33483b;background:#121e18;color:#cfc8bb;border-radius:99px;padding:7px 14px;font-weight:800;cursor:pointer}
+.who-pick button small{margin-left:5px;font-size:11px;color:#9e968a;font-weight:700}
+.who-pick button.on{background:#f8d56b;border-color:#f8d56b;color:#1a1408}.who-pick button.on small{color:#5c4a12}
+.stat-who{margin:12px 0 0}.stat-who b{font-size:20px;color:#eee9df}
+.live-banner{display:flex;align-items:center;gap:8px;width:100%;margin-top:12px;padding:12px;border-radius:14px;border:1px solid #4d7fd8;background:linear-gradient(160deg,#122441,#121e18);color:#eee9df;text-align:left;cursor:pointer;font-size:14px}
+.live-banner .lb-text{flex:1;min-width:0}.live-banner .lb-go{font-size:22px;color:#9ab9f3}
+.live-banner.now{border-color:#f8d56b;background:rgba(248,213,107,.14)}
