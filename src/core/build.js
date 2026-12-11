@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 372,
-    label: "BUILD v372 POSTPONE GROUP",
-    title: "MINI4WD TOURNAMENT MAKER - v372 POSTPONE GROUP",
+    version: 373,
+    label: "BUILD v373 F1 EVENT BAR",
+    title: "MINI4WD TOURNAMENT MAKER - v373 F1 EVENT BAR",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 372,
-      app: 372,
+      build: 373,
+      app: 373,
       css: 364,
       operatorMobileCss: 358,
       og: 51

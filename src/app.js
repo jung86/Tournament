@@ -4003,7 +4003,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             ${renderOperatorSubheadV230({ title: "안내와 기록" })}
             <div class="operator-tool-primary-row-v230"><button class="primary manual-open-button" onclick="openUsageManual()">안내 열기</button></div>
             <div class="finalist-grid operator-tool-grid-v224 operator-tool-grid-v227">
-              <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
+              <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&banner=1")}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
               <div class="finalist-item"><b>기본 모양 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=basic")}" onclick="this.select()" title="화면 아래 한 줄 막대 모양의 OBS 브라우저 소스 주소" /></div>
               <div class="finalist-item"><b>핸드폰 방송 도우미</b><br><a class="mini-input" style="display:block;text-decoration:none" href="${escapeAttr(`${location.origin}${location.pathname.replace(/[^/]*$/, "")}stream.html?venue=${encodeURIComponent(currentVenueName() || state.tournament.venue || "")}`)}" target="_blank" rel="noopener" title="고프로와 핸드폰(PRISM)만으로 유튜브 방송하는 방법과 주소 만들기">고프로+핸드폰 방송 열기</a></div>
               ${renderTimingSettingsV312()}
@@ -12504,6 +12504,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : 1,
         showTitle: params.get("title") !== "0",
         showTeam: params.get("team") !== "0",
+        // v373: &banner=1 shows an F1-style event bar with the tournament name; &banner=문구 shows that text.
+        banner: (() => { const raw = String(params.get("banner") || "").trim(); return !raw || raw === "0" ? "" : raw; })(),
         style: params.get("style") === "basic" ? "basic" : "race",
         board: params.get("board") === "1",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
@@ -12624,6 +12626,15 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-adv { padding: 1px 7px; border-radius: 3px; background: #0f9d58; color: #fff; font-size: 13px; font-weight: 900; }
       .ovl-rc-fl { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; background: #8f2bd6; color: #fff; font-size: 14px; font-weight: 900; }
       .ovl-rc-fl::before { content: "⏱"; font-size: 12px; }
+      .ovl-ev { position: fixed; bottom: 28px; display: flex; align-items: stretch; height: 62px; max-width: calc(100vw - 56px); filter: drop-shadow(0 10px 22px rgba(0,0,0,.55)); font-family: "Titillium Web", "Noto Sans KR", "Pretendard", Arial, sans-serif; animation: evInV373 .5s cubic-bezier(.2,.8,.2,1) both; }
+      .ovl-ev.side-left { left: 28px; } .ovl-ev.side-right { right: 28px; }
+      .ovl-ev-tag { display: flex; align-items: center; gap: 8px; padding: 0 22px 0 16px; background: linear-gradient(180deg, #ff1a12, #c80500); color: #fff; font-size: 20px; font-weight: 900; font-style: italic; letter-spacing: .08em; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+      .ovl-ev-tag i { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: rcBlinkV318 1s steps(2) infinite; }
+      .ovl-ev-main { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin-left: -12px; padding: 0 40px 0 30px; background: linear-gradient(90deg, rgba(16,16,20,.96), rgba(30,30,38,.94)); color: #fff; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); box-shadow: inset 0 -3px 0 #e10600; }
+      .ovl-ev-main b { font-size: 27px; font-weight: 900; font-style: italic; letter-spacing: .01em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ovl-ev-main small { margin-top: 2px; font-size: 12px; font-weight: 800; letter-spacing: .16em; color: #c9c9d3; text-transform: uppercase; white-space: nowrap; }
+      .ovl-ev-flag { width: 46px; margin-left: -14px; background: repeating-conic-gradient(#f4f4f4 0 25%, #111 0 50%) 0 0 / 14px 14px; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+      @keyframes evInV373 { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
       .ovl-rc-total { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 3px; background: #f5b82e; color: #1b1b1b; font-size: 14px; font-weight: 900; white-space: nowrap; }
       .ovl-rc-live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff2d2d; animation: rcBlinkV318 1s steps(2) infinite; vertical-align: 1px; }
       @keyframes rcBlinkV318 { 50% { opacity: .2; } }
@@ -12723,7 +12734,25 @@ function normalizePlayerForFinal(player, extra = {}) {
     function raceWrapV317(options, key, inner) {
       const enter = key !== raceLastKeyV317;
       raceLastKeyV317 = key;
-      return `<div class="ovl-v301 ovl-rc pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card ovl-rc-card${enter ? " is-enter" : ""}">${inner}</div></div>`;
+      return `<div class="ovl-v301 ovl-rc pos-${options.position}" style="--ovl-scale:${options.scale}"><div class="ovl-v301-card ovl-rc-card${enter ? " is-enter" : ""}">${inner}</div></div>${raceEventBannerV373(options)}`;
+    }
+
+    // v373 F1-style event bar (lower third) for the race overlay; it sits apart from the tower so fit/scale leave it alone.
+    let raceBannerInfoV373 = { name: "", sub: "" };
+    function setRaceBannerInfoV373(payload) {
+      if (!payload) return;
+      const target = getBroadcastTarget(payload);
+      const current = target ? getBroadcastOverlayGroupV301(payload) : null;
+      const stageLabel = target ? (target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "")) : "";
+      const groupName = current && !(target.isFinal && (target.groups || []).length === 1) ? String(current.group?.name || "") : "";
+      raceBannerInfoV373 = { name: String(payload.tournament?.name || target?.tournamentName || ""), sub: [stageLabel, groupName].filter(Boolean).join(" · ") };
+    }
+    function raceEventBannerV373(options) {
+      if (!options.banner) return "";
+      const name = options.banner === "1" ? raceBannerInfoV373.name : options.banner;
+      if (!String(name || "").trim()) return "";
+      const side = options.position === "bottom" ? "right" : "left";
+      return `<div class="ovl-ev side-${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
     }
 
     function raceTowerV317(target, group, laneCount, options, mode) {
@@ -12814,6 +12843,7 @@ function normalizePlayerForFinal(player, extra = {}) {
 
     function renderRaceOverlayV317(payload, message, options) {
       ensureRaceAssetsV317();
+      setRaceBannerInfoV373(payload);
       ensureLiveTimingWatchV318(String(payload?.tournament?.venueId || "").trim() || options.venueId);
       const live = freshLiveTimingV318();
       if (live && !(overlayResultShowV307 && overlayResultShowV307.until > Date.now())) {
