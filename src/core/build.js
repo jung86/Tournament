@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 374,
-    label: "BUILD v374 EVENT BAR DEFAULT",
-    title: "MINI4WD TOURNAMENT MAKER - v374 EVENT BAR DEFAULT",
+    version: 375,
+    label: "BUILD v375 TODAY POINTS",
+    title: "MINI4WD TOURNAMENT MAKER - v375 TODAY POINTS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 374,
-      app: 374,
+      build: 375,
+      app: 375,
       css: 364,
       operatorMobileCss: 358,
       og: 51

@@ -580,7 +580,7 @@ async function inspectTvGroups(browser, viewport, laneCount) {
     const emptyLanes = document.querySelectorAll(".tv-final-lane.is-empty").length;
     return { heatScores, scoresFit, semi, provisional, final, mobile, joint, fits, placeholders, revivalPending, revival, emptyLanes, lanes: rows.length };
   });
-  if (resultChecks.heatScores[0] !== "0P누적 3P" || resultChecks.heatScores[1] !== "미입력") failures.push("TV heat score, total or unentered score is ambiguous");
+  if (resultChecks.heatScores[0] !== "0P오늘 3P" || resultChecks.heatScores[1] !== "미입력") failures.push("TV heat score, total or unentered score is ambiguous");
   if (!resultChecks.scoresFit) failures.push("TV score overlaps match history");
   if (resultChecks.semi !== "결승 진출" || resultChecks.provisional !== "우승 선택 중" || resultChecks.final !== "우승" || resultChecks.mobile !== "우승" || resultChecks.joint.join() !== "공동 우승,공동 우승") failures.push("LIVE result labels do not match the tournament stage");
   if (!resultChecks.fits || resultChecks.placeholders || resultChecks.lanes !== laneCount) failures.push("single TV final must show every lane within the viewport");

@@ -6340,7 +6340,7 @@ function getTvWindowGroups(target) {
       const pointClass = stageType === "points" ? (heatScore == null ? "is-point-v143 is-unscored" : "is-point-v143") : "";
       const total = pointTotalsMap?.[player.id];
       const cumulative = stageType === "points" && total != null && (heatScore == null ? total !== 0 : Number(total) !== Number(heatScore))
-        ? `<small>누적 ${escapeHtml(total)}P</small>` : "";
+        ? `<small>오늘 ${escapeHtml(total)}P</small>` : "";
       const rows = tvOpponentHistory(player, group).map(item => {
         const label = `${item.name} ${item.wins}승 ${item.losses}패`;
         return `<div class="tv90-h2h-row" title="${escapeAttr(label)}">${escapeHtml(label)}</div>`;
@@ -6494,7 +6494,7 @@ function renderReadOnlyPointGroup(group, stage, pointTotalsMap) {
             const totalScore = Number(pointTotalsMap?.[player.id] ?? heatScore ?? 0);
             const hasValidHeatScore = Number.isFinite(heatScore);
             const isTopPoint = hasValidHeatScore && topScore != null && heatScore === topScore && topScoreCount === 1 && heatScore > 0;
-            const totalText = pointTotalsMap && Number.isFinite(totalScore) && hasValidHeatScore && totalScore !== heatScore ? `<small>누적 ${escapeHtml(totalScore)}P</small>` : "";
+            const totalText = pointTotalsMap && Number.isFinite(totalScore) && hasValidHeatScore && totalScore !== heatScore ? `<small>오늘 ${escapeHtml(totalScore)}P</small>` : "";
             const scoreBadge = hasValidHeatScore ? `<span class="mobile-point-result-v175 ${isTopPoint ? "is-top-v175" : ""}"><b>${escapeHtml(heatScore)}P</b>${isTopPoint ? "<em>1위</em>" : ""}${totalText}</span>` : "";
             return `
               <div class="slot ${isTopPoint ? "is-point-winner-v175" : ""}" style="cursor:default;">
@@ -12768,9 +12768,10 @@ function normalizePlayerForFinal(player, extra = {}) {
         if (t && t.co) val = `<span class="ovl-rc-out">OUT</span><em>L${escapeHtml(Number(t.laps) || 0)}${t.coAtMs ? ` · ${escapeHtml(raceTimeV317(t.coAtMs))}` : ""}</em>`;
         else if (t && t.totalMs) val = index === 0 || !leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`;
         if (row.score != null) val += ` <em>${escapeHtml(row.score)}P</em>`;
-        // v371: in a points race, also show each racer's running total so far.
+        // v375: in a points race, also show the racer's points from today's tournament so far (not the season total).
+        // Before anyone has scored it would read 0P for everyone, so it stays hidden until there is a point.
         const total = isPoints ? Number(target.pointTotalsMap?.[player.id]) : NaN;
-        if (Number.isFinite(total) && !(row.score != null && total === row.score)) val += ` <span class="ovl-rc-total">누적 ${escapeHtml(total)}P</span>`;
+        if (Number.isFinite(total) && !(row.score != null && total === row.score) && !(row.score == null && total === 0)) val += ` <span class="ovl-rc-total">오늘 ${escapeHtml(total)}P</span>`;
         if (row.best && fastest && row.best === fastest) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
         if (row.won) val += ` <span class="ovl-rc-adv">${isFinalBoard ? "WIN" : "진출"}</span>`;
         const pos = settled ? `P${index + 1}` : `${player.lane}`;
