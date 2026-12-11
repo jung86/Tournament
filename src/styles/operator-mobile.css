@@ -70,7 +70,8 @@
     .operator-side-panel-v227,
     .operator-mobile-dock-v233,
     .operator-unified-section-v230,
-    .operator-page-body-v227 > .emergency-adjust-card-v99.card
+    .operator-page-body-v227 > .emergency-adjust-card-v99.card,
+    .operator-page-body-v227 > .delete-tournament-card-v358.card
   ) {
     border: 1px solid var(--op-mobile-line-v255) !important;
     border-radius: var(--op-mobile-radius-v255) !important;
@@ -361,7 +362,8 @@
   }
 
   html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-unified-section-v230,
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-page-body-v227 > .emergency-adjust-card-v99.card {
+  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-page-body-v227 > .emergency-adjust-card-v99.card,
+  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-page-body-v227 > .delete-tournament-card-v358.card {
     display: grid !important;
     gap: var(--op-mobile-gap-v255) !important;
     width: 100% !important;

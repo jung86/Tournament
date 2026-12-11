@@ -3141,6 +3141,12 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
     window.openEmergencyAdjustV355 = openEmergencyAdjustV355;
 
+    /* v358: 잘못 만든 진행 중 대회를 지우는 칸. 기존 강제 종료(대진·결과·점수를 지우고 기록 없이 끝냄)를 그대로 쓴다. */
+    function renderDeleteTournamentCardV358() {
+      if (state.tournament?.status !== "running" || !state.tournament?.liveId || !canOperate()) return "";
+      return `<section class="card delete-tournament-card-v358" id="deleteTournamentCardV358"><h2>잘못 만든 대회 지우기</h2><p class="hint">대진·결과·점수를 모두 지우고 기록에도 남기지 않아요. 선수 명단은 그대로 남아서 바로 다시 만들 수 있어요.</p><button class="danger" style="width:100%; margin-top:8px;" onclick="forceEndTournament()">이 대회 지우기</button></section>`;
+    }
+
     function renderEmergencyAdjustPanel() {
       const isRunning = state.tournament?.status === "running";
       const players = getAllStagePlayers();
@@ -3882,6 +3888,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         ${renderUiPanelHeadV224({ title: "기타" })}
         <div class="operator-page-body operator-page-body-v224 operator-page-body-v227">
           ${renderEmergencyAdjustPanel()}
+          ${renderDeleteTournamentCardV358()}
           <section class="operator-tools-summary-v224 operator-tools-summary-v227 operator-unified-section-v230">
             ${renderOperatorSubheadV230({ title: "안내와 기록" })}
             <div class="operator-tool-primary-row-v230"><button class="primary manual-open-button" onclick="openUsageManual()">안내 열기</button></div>

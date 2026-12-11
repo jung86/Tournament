@@ -22253,7 +22253,7 @@ html body.surface-operator:not(.tv-mode) .operator-tool-primary-row-v230 .manual
   min-height: 38px !important;
 }
 
-html body.surface-operator:not(.tv-mode) .operator-page-body-v227 :where(.firebase-panel, .ops-panel, .emergency-adjust-card-v99) {
+html body.surface-operator:not(.tv-mode) .operator-page-body-v227 :where(.firebase-panel, .ops-panel, .emergency-adjust-card-v99, .delete-tournament-card-v358) {
   border: 1px solid var(--v218-line) !important;
   border-radius: 8px !important;
   background: var(--v218-surface-soft) !important;
@@ -22671,7 +22671,8 @@ html body.surface-operator:not(.tv-mode) .operator-titlebar-v249 .header-logo {
   object-fit: contain !important;
 }
 
-html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .emergency-adjust-card-v99 {
+html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .emergency-adjust-card-v99,
+html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .delete-tournament-card-v358 {
   display: grid !important;
   gap: 10px !important;
   margin: 0 !important;
@@ -22682,7 +22683,8 @@ html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .emergency-adj
   box-shadow: none !important;
 }
 
-html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .emergency-adjust-card-v99 h2 {
+html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .emergency-adjust-card-v99 h2,
+html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .delete-tournament-card-v358 h2 {
   margin: 0 !important;
   color: var(--v218-text) !important;
   font-size: 18px !important;
@@ -22754,7 +22756,8 @@ html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operat
     display: none !important;
   }
 
-  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-page-body-v227 .emergency-adjust-card-v99 {
+  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-page-body-v227 .emergency-adjust-card-v99,
+  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-page-body-v227 .delete-tournament-card-v358 {
     padding: 10px !important;
   }
 }
@@ -22801,7 +22804,8 @@ html body.surface-operator.ui-page-operator:not(.tv-mode) .operator-titlebar-v13
   white-space: nowrap !important;
 }
 
-html body.surface-operator.ui-page-operator:not(.tv-mode) #operatorOpsAreaV183 .operator-page-body-v227 > .emergency-adjust-card-v99.card {
+html body.surface-operator.ui-page-operator:not(.tv-mode) #operatorOpsAreaV183 .operator-page-body-v227 > .emergency-adjust-card-v99.card,
+html body.surface-operator.ui-page-operator:not(.tv-mode) #operatorOpsAreaV183 .operator-page-body-v227 > .delete-tournament-card-v358.card {
   border: 1px solid var(--v218-line) !important;
   border-radius: 8px !important;
   border-top-left-radius: 8px !important;
@@ -22917,7 +22921,8 @@ html body.surface-operator:not(.tv-mode) .operator-page-body-v227 {
 }
 
 html body.surface-operator:not(.tv-mode) .operator-unified-section-v230,
-html body.surface-operator.ui-page-operator:not(.tv-mode) #operatorOpsAreaV183 .operator-page-body-v227 > .emergency-adjust-card-v99.card {
+html body.surface-operator.ui-page-operator:not(.tv-mode) #operatorOpsAreaV183 .operator-page-body-v227 > .emergency-adjust-card-v99.card,
+html body.surface-operator.ui-page-operator:not(.tv-mode) #operatorOpsAreaV183 .operator-page-body-v227 > .delete-tournament-card-v358.card {
   padding: 9px !important;
 }
 
@@ -23794,4 +23799,12 @@ html body.surface-player-management .db-bulk-buttons button.roster-bulk-delete-v
     letter-spacing: 0 !important;
     white-space: nowrap !important;
   }
+}
+
+/* v358: 잘못 만든 대회 지우기 칸 */
+html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .delete-tournament-card-v358 .hint {
+  margin: 0 !important;
+  color: var(--v218-muted-strong) !important;
+  font-size: 13px !important;
+  line-height: 1.45 !important;
 }

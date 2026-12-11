@@ -51,16 +51,16 @@
   ];
 
   const meta = Object.freeze({
-    version: 357,
-    label: "BUILD v357 MEMBER RECORDS AND ORDER",
-    title: "MINI4WD TOURNAMENT MAKER - v357 MEMBER RECORDS AND ORDER",
+    version: 358,
+    label: "BUILD v358 DELETE WRONG TOURNAMENT",
+    title: "MINI4WD TOURNAMENT MAKER - v358 DELETE WRONG TOURNAMENT",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 357,
-      app: 357,
-      css: 354,
-      operatorMobileCss: 331,
+      build: 358,
+      app: 358,
+      css: 358,
+      operatorMobileCss: 358,
       og: 51
     }),
     surfaces: Object.freeze(surfaces),
