@@ -51,15 +51,15 @@
   ];
 
   const meta = Object.freeze({
-    version: 363,
-    label: "BUILD v363 ENTRY BRACKET",
-    title: "MINI4WD TOURNAMENT MAKER - v363 ENTRY BRACKET",
+    version: 364,
+    label: "BUILD v364 ENTRY TIME",
+    title: "MINI4WD TOURNAMENT MAKER - v364 ENTRY TIME",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 363,
-      app: 363,
-      css: 363,
+      build: 364,
+      app: 364,
+      css: 364,
       operatorMobileCss: 358,
       og: 51
     }),

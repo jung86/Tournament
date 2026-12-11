@@ -3924,6 +3924,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <div class="finalist-grid operator-tool-grid-v224 operator-tool-grid-v227">
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
               <div class="finalist-item"><b>기본 모양 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=basic")}" onclick="this.select()" title="화면 아래 한 줄 막대 모양의 OBS 브라우저 소스 주소" /></div>
+              ${renderEntryShowTimeSettingV364()}
               <div class="finalist-item"><b>핸드폰 방송 도우미</b><br><a class="mini-input" style="display:block;text-decoration:none" href="${escapeAttr(`${location.origin}${location.pathname.replace(/[^/]*$/, "")}stream.html?venue=${encodeURIComponent(currentVenueName() || state.tournament.venue || "")}`)}" target="_blank" rel="noopener" title="고프로와 핸드폰(PRISM)만으로 유튜브 방송하는 방법과 주소 만들기">고프로+핸드폰 방송 열기</a></div>
               ${renderTimingSettingsV312()}
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
@@ -11685,7 +11686,18 @@ function normalizePlayerForFinal(player, extra = {}) {
 
     /* v363: "엔트리 방송" — 운영자가 누르면 참가자 명단이 유튜브 오버레이와 TV에 잠깐(ENTRY_SHOW_MS) 뜬다.
        명단은 이미 공개되는 이름·팀·회원번호만 담는다. */
-    const ENTRY_SHOW_MS_V363 = 20000;
+    // v364: the operator picks how long the entry board stays up; 0 keeps it on until "엔트리 내리기".
+    const ENTRY_SHOW_CHOICES_V364 = [10, 20, 30, 60, 0];
+    function getEntryShowSecondsV364() {
+      const raw = state.settings?.entryShowSeconds;
+      const value = raw === "" || raw == null ? 20 : Number(raw);
+      return ENTRY_SHOW_CHOICES_V364.includes(value) ? value : 20;
+    }
+    function renderEntryShowTimeSettingV364() {
+      const current = getEntryShowSecondsV364();
+      const label = value => value === 0 ? "내릴 때까지" : value >= 60 ? `${value / 60}분` : `${value}초`;
+      return `<div class="finalist-item entry-show-time-v364"><b>엔트리 방송 시간</b><br><select class="mini-input" onchange="setSetting('entryShowSeconds', Number(this.value))" title="경기 화면의 엔트리 방송 버튼을 눌렀을 때 대진표가 떠 있는 시간">${ENTRY_SHOW_CHOICES_V364.map(value => `<option value="${value}" ${value === current ? "selected" : ""}>${label(value)}</option>`).join("")}</select></div>`;
+    }
     function publicEntryShowV363(sourceState) {
       const show = sourceState?.entryShowV363;
       if (!show || !(Number(show.until) > 0) || !Array.isArray(show.groups)) return {};
@@ -11769,7 +11781,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         })).filter(group => group.players.length);
         if (!groups.length) return showError("방송할 대진표가 없어요.");
         const stageLabel = target.isFinal ? (target.stageName || target.title || "결승") : [target.round?.title, target.stageName].filter(Boolean).join(" · ");
-        state.entryShowV363 = { until: Date.now() + ENTRY_SHOW_MS_V363, title: state.tournament?.name || "", stage: stageLabel, groups };
+        const showSeconds = getEntryShowSecondsV364();
+        // "내릴 때까지" still ends after 6 hours so a forgotten board cannot stay on air forever.
+        state.entryShowV363 = { until: Date.now() + (showSeconds ? showSeconds * 1000 : 6 * 60 * 60 * 1000), title: state.tournament?.name || "", stage: stageLabel, groups };
         scheduleEntryShowRerenderV363(state.entryShowV363, () => { if (state.entryShowV363 && !activeEntryShowV363(state)) { delete state.entryShowV363; saveLiveState(); } renderOperator(); });
       }
       saveLiveState();
