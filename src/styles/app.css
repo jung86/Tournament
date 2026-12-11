@@ -23808,3 +23808,10 @@ html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .delete-tourna
   font-size: 13px !important;
   line-height: 1.45 !important;
 }
+
+/* v362: 버튼이 4개 이상이면 좁은 폰에서는 2줄로 나눠 글자가 잘리지 않게 한다. */
+@media (max-width: 400px) {
+  html body.surface-operator.ui-mode-mobile.ui-page-operator:not(.tv-mode) .operator-control-console-v226 .operator-controller-actions-v226.is-many-v362 {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}

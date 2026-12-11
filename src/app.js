@@ -2487,6 +2487,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         broadcast: state.broadcast,
         qualifierRounds: state.qualifierRounds,
         finalRace: state.finalRace,
+        ...(state.entryShowV363 ? { entryShowV363: state.entryShowV363 } : {}),
         updatedAt: state.updatedAt || firebaseServerNowV279()
       };
     }
@@ -3825,6 +3826,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       if (currentStage) {
         secondaryActions.push({ label: "재추첨", onClick: `redrawCurrentStageV311(${roundIndex})`, className: "ghost" });
         if (state.tournament?.status === "running" && canOperate()) secondaryActions.push({ label: "선수 빼기·추가", onClick: "openEmergencyAdjustV355()", className: "ghost" });
+        if (state.tournament?.status === "running" && canOperate()) secondaryActions.push({ label: activeEntryShowV363(state) ? "엔트리 내리기" : "엔트리 방송", onClick: "toggleEntryShowV363()", className: activeEntryShowV363(state) ? "primary" : "ghost" });
         if (isRevivalMode() && currentStage.type !== "revival" && currentStage.name !== "라운드 결승") {
           secondaryActions.push({ label: "패자부활전", onClick: `createRevivalStage(${roundIndex})`, className: "ghost" });
         }
@@ -3842,7 +3844,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return `<div class="operator-control-console-v226 operator-overview-controls-v246 ${hideMobileReadyConsoleV240 ? "operator-ready-console-v240" : ""}" aria-label="운영 컨트롤러" data-has-stage="${currentStage ? "true" : "false"}" ${hideMobileReadyConsoleV240 ? `hidden aria-hidden="true"` : ""}>
         <div class="operator-controller-grid-v226">
           ${!isMobileOperatorView && !hasNextTaskButtonV323() ? `<button type="button" class="${escapeAttr(primary.className)} operator-controller-primary-v226" onclick="${escapeAttr(primary.onClick)}">${escapeHtml(primary.label)}</button>` : ""}
-          <div class="operator-controller-actions-v226" role="group" aria-label="운영 보조 작업">
+          <div class="operator-controller-actions-v226 ${secondaryActions.length >= 4 ? "is-many-v362" : ""}" role="group" aria-label="운영 보조 작업">
             ${secondaryActions.map(action => `<button type="button" class="${escapeAttr(action.className)}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>`).join("")}
           </div>
           <div class="operator-controller-group-size-v226">${renderGroupSizeControl()}</div>
@@ -6236,6 +6238,14 @@ function getTvWindowGroups(target) {
 
 function renderTvStage() {
       setUiSurfaceV149("tv-live");
+      const entryShowV363 = activeEntryShowV363(tvState);
+      if (entryShowV363) {
+        document.body.classList.add("tv-mode");
+        ensureEntryBoardStyleV363();
+        app.innerHTML = renderEntryBoardV363(entryShowV363, "tv");
+        scheduleEntryShowRerenderV363(entryShowV363, () => renderTvStage());
+        return;
+      }
       resetMetricCacheV122(tvState, true);
       const target = getBroadcastTarget(tvState);
       document.body.classList.add("tv-mode");
@@ -11672,6 +11682,70 @@ function normalizePlayerForFinal(player, extra = {}) {
       return idMap;
     }
 
+    /* v363: "엔트리 방송" — 운영자가 누르면 참가자 명단이 유튜브 오버레이와 TV에 잠깐(ENTRY_SHOW_MS) 뜬다.
+       명단은 이미 공개되는 이름·팀·회원번호만 담는다. */
+    const ENTRY_SHOW_MS_V363 = 20000;
+    function publicEntryShowV363(sourceState) {
+      const show = sourceState?.entryShowV363;
+      if (!show || !(Number(show.until) > 0) || !Array.isArray(show.players)) return {};
+      return { entryShowV363: { until: Number(show.until), title: String(show.title || ""), players: show.players.slice(0, 80).map(item => ({ name: String(item?.name || ""), team: String(item?.team || ""), ...(Number(item?.no) > 0 ? { no: Number(item.no) } : {}) })) } };
+    }
+    function activeEntryShowV363(source) {
+      const show = source?.entryShowV363;
+      return show && Number(show.until) > Date.now() && Array.isArray(show.players) && show.players.length ? show : null;
+    }
+    let entryShowTimerV363 = null;
+    function scheduleEntryShowRerenderV363(show, rerender) {
+      if (entryShowTimerV363) clearTimeout(entryShowTimerV363);
+      entryShowTimerV363 = setTimeout(() => { entryShowTimerV363 = null; rerender(); }, Math.max(200, Number(show.until) - Date.now() + 100));
+    }
+    function renderEntryBoardV363(show, variant = "tv") {
+      const players = show.players || [];
+      const cols = players.length > 24 ? 4 : players.length > 12 ? 3 : players.length > 6 ? 2 : 1;
+      const items = players.map((item, index) => `<li><span class="eb-n">${index + 1}</span><b>${escapeHtml(item.name)}</b>${item.no ? `<small>#${escapeHtml(item.no)}</small>` : ""}${item.team ? `<em>${escapeHtml(item.team)}</em>` : ""}</li>`).join("");
+      return `<div class="entry-board-v363 is-${variant}"><div class="eb-card" style="--eb-cols:${cols}"><div class="eb-head"><small>ENTRY</small><strong>${escapeHtml(show.title || "참가자 명단")}</strong><span>${players.length}명</span></div><ol class="eb-list">${items}</ol></div></div>`;
+    }
+    function ensureEntryBoardStyleV363() {
+      if (document.getElementById("entry-board-style-v363")) return;
+      const style = document.createElement("style");
+      style.id = "entry-board-style-v363";
+      style.textContent = [
+        ".entry-board-v363{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:3vh 3vw;z-index:50;font-family:inherit}",
+        ".entry-board-v363.is-tv{background:#0b1220}",
+        ".entry-board-v363 .eb-card{width:min(1600px,100%);max-height:94vh;overflow:hidden;background:rgba(10,16,30,.92);border:3px solid #f8d56b;border-radius:18px;padding:2.2vh 2.4vw;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.45)}",
+        ".entry-board-v363 .eb-head{display:flex;align-items:baseline;gap:1.2vw;border-bottom:2px solid rgba(248,213,107,.5);padding-bottom:1.2vh;margin-bottom:1.6vh}",
+        ".entry-board-v363 .eb-head small{font-weight:900;letter-spacing:.2em;color:#f8d56b;font-size:clamp(14px,1.6vw,28px)}",
+        ".entry-board-v363 .eb-head strong{font-weight:900;font-size:clamp(20px,2.6vw,48px);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+        ".entry-board-v363 .eb-head span{font-weight:800;color:#cbd5e1;font-size:clamp(14px,1.6vw,28px)}",
+        ".entry-board-v363 .eb-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--eb-cols),minmax(0,1fr));gap:.8vh 1.6vw}",
+        ".entry-board-v363 .eb-list li{display:flex;align-items:baseline;gap:.6vw;min-width:0;padding:.6vh .8vw;background:rgba(255,255,255,.06);border-radius:10px;font-size:clamp(14px,1.5vw,30px)}",
+        ".entry-board-v363 .eb-n{flex:none;width:2.2em;text-align:right;color:#f8d56b;font-weight:900}",
+        ".entry-board-v363 .eb-list b{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}",
+        ".entry-board-v363 .eb-list small{flex:none;color:#94a3b8;font-weight:700;font-size:.7em}",
+        ".entry-board-v363 .eb-list em{margin-left:auto;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal;color:#cbd5e1;font-size:.75em}"
+      ].join("");
+      document.head.appendChild(style);
+    }
+    function toggleEntryShowV363() {
+      if (state.tournament?.status !== "running" || !canOperate()) return;
+      if (!canModifyTournamentAction("엔트리 방송")) return;
+      if (activeEntryShowV363(state)) {
+        delete state.entryShowV363;
+      } else {
+        const withdrawn = getWithdrawnPlayerIdSet();
+        const players = parseParticipants().filter(player => !withdrawn.has(String(player.id))).map(player => {
+          const no = memberNoFromIdV331(player.id) || playerNoOfV329(player);
+          return { name: String(player.nickname || player.name || ""), team: String(player.team || ""), ...(Number(no) > 0 ? { no: Number(no) } : {}) };
+        }).filter(item => item.name);
+        if (!players.length) return showError("방송할 참가자가 없어요.");
+        state.entryShowV363 = { until: Date.now() + ENTRY_SHOW_MS_V363, title: state.tournament?.name || "", players };
+        scheduleEntryShowRerenderV363(state.entryShowV363, () => { if (state.entryShowV363 && !activeEntryShowV363(state)) { delete state.entryShowV363; saveLiveState(); } renderOperator(); });
+      }
+      saveLiveState();
+      renderOperator();
+    }
+    window.toggleEntryShowV363 = toggleEntryShowV363;
+
     function makePublicStatePayload(sourceState = exportState()) {
       resetMetricCacheV122(sourceState);
       let seq = 0;
@@ -11838,7 +11912,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           cleanFinalRace.group = cleanGroup(sourceState.finalRace.group, includeFinalMetrics);
         }
       }
-      return { remoteWriteProtocolV279: RTDB_WRITE_PROTOCOL_V279, settings: sourceState.settings ? { laneCount: sourceState.settings.laneCount, matchMode: sourceState.settings.matchMode } : {}, tournament: publicTournament, activeRoundIndex: sourceState.activeRoundIndex || 0, broadcast, qualifierRounds: (sourceState.qualifierRounds || []).map(cleanRound), finalRace: cleanFinalRace, updatedAt: sourceState.updatedAt || firebaseServerNowV279() };
+      return { remoteWriteProtocolV279: RTDB_WRITE_PROTOCOL_V279, settings: sourceState.settings ? { laneCount: sourceState.settings.laneCount, matchMode: sourceState.settings.matchMode } : {}, tournament: publicTournament, activeRoundIndex: sourceState.activeRoundIndex || 0, broadcast, qualifierRounds: (sourceState.qualifierRounds || []).map(cleanRound), finalRace: cleanFinalRace, ...publicEntryShowV363(sourceState), updatedAt: sourceState.updatedAt || firebaseServerNowV279() };
     }
 
     function sameResultPlayerIdV187(a, b) {
@@ -12472,6 +12546,13 @@ function normalizePlayerForFinal(player, extra = {}) {
       document.body.style.setProperty("background", "transparent", "important");
       const options = getBroadcastOverlayOptionsV301();
       if (payload) overlayLastPayloadV307 = payload;
+      const entryShow = activeEntryShowV363(payload || overlayLastPayloadV307);
+      if (entryShow) {
+        ensureEntryBoardStyleV363();
+        app.innerHTML = renderEntryBoardV363(entryShow, "overlay");
+        scheduleEntryShowRerenderV363(entryShow, () => renderBroadcastOverlayV301(null, message));
+        return;
+      }
       if (options.style === "race") return renderRaceOverlayV317(payload || overlayLastPayloadV307, message, options);
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
         app.innerHTML = renderOverlayResultCardV307(overlayResultShowV307, options);
