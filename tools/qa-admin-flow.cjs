@@ -704,9 +704,22 @@ async function inspectMembersV331(page, failures, viewport) {
     const cleared = window.__qaFirebaseStore.members[1003].team;
     window.prompt = () => "A팀";
     await editMemberTeamV345(1003);
+    const keepAlert = window.alert;
+    window.alert = () => {};
+    window.prompt = () => "  새번개  ";
+    await editMemberNickV359(1001);
+    const nick = window.__qaFirebaseStore.members[1001].nickname;
+    window.prompt = () => "   ";
+    await editMemberNickV359(1001);
+    const nickKept = window.__qaFirebaseStore.members[1001].nickname;
+    window.prompt = () => "번개";
+    await editMemberNickV359(1001);
+    window.alert = keepAlert;
+    const nickButtons = document.querySelectorAll("#memberCardV331 button[onclick^='editMemberNickV359']").length;
     window.prompt = keepPrompt;
-    return { buttons, set, cleared: cleared === undefined || cleared === null, back: window.__qaFirebaseStore.members[1003].team, shown: /A팀/.test(document.getElementById("memberCardV331")?.innerText || "") };
+    return { nick, nickKept, nickButtons, buttons, set, cleared: cleared === undefined || cleared === null, back: window.__qaFirebaseStore.members[1003].team, shown: /A팀/.test(document.getElementById("memberCardV331")?.innerText || "") };
   });
+  if (teamEdit.nick !== "새번개" || teamEdit.nickKept !== "새번개" || teamEdit.nickButtons !== 3) failures.push(`v359 member nickname edit ${JSON.stringify(teamEdit)}`);
   if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v345-members-${viewport.width}.png`), fullPage: false }); }
   await page.evaluate(() => resetMemberPinV331(1001));

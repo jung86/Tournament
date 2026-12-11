@@ -8903,7 +8903,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const children = Object.keys(item.children || {}).map(no => `#${no}`).join(" ");
         const family = item.parentNo ? `#${escapeHtml(item.parentNo)}의 자녀` : (children ? `자녀 ${escapeHtml(children)}` : "-");
         const checked = memberCheckinsV331[item.no] ? `<span class="pill">오늘 참석</span>` : "";
-        const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀 수정</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
+        const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임 수정</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀 수정</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
         return `<tr><td data-label="회원번호"><span class="player-no-v329">#${item.no}</span></td><td data-label="닉네임"><b>${escapeHtml(item.nickname || "")}</b> ${checked}</td><td data-label="팀명">${escapeHtml(item.team || "-")}</td>${admin ? `<td data-label="본명">${escapeHtml(memberRealNamesV331[item.no]?.realName || "")}</td>` : ""}<td data-label="가족">${family}</td>${admin ? `<td data-label="관리"><div class="member-actions-v331">${actions}</div></td>` : ""}</tr>`;
       }).join("");
       const joinUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "join/";
@@ -8953,6 +8953,26 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     // v345: admins can fix a signed-up member's team name (members/{no}/team; empty removes it).
+    // v359: admins can fix a signed-up member's nickname (members/{no}/nickname, 1-20 chars).
+    async function editMemberNickV359(no) {
+      const db = initFirebase();
+      const member = memberCacheV331[no];
+      if (!db || !member || !isAdminUser()) return;
+      const answer = prompt(`#${no} 닉네임 (1~20자)`, member.nickname || "");
+      if (answer === null) return;
+      const nickname = String(answer).replace(/\s+/g, " ").trim().slice(0, 20);
+      if (!nickname) return alert("닉네임은 비울 수 없어요.");
+      if (nickname === String(member.nickname || "")) return;
+      try {
+        await db.ref(`members/${no}/nickname`).set(nickname);
+        member.nickname = nickname;
+        refreshMemberViewsV331();
+      } catch (error) {
+        console.warn("member nickname update failed", error);
+        showError("닉네임을 바꾸지 못했어요.");
+      }
+    }
+
     async function editMemberTeamV345(no) {
       const db = initFirebase();
       const member = memberCacheV331[no];
