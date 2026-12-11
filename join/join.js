@@ -466,11 +466,9 @@
     });
     return out;
   }
-  function currentSeason(raw) {
-    const today = todayKST();
-    const custom = arr(raw?.seasons).find(item => item && /^\d{4}-\d{2}-\d{2}$/.test(String(item.start || "")) && /^\d{4}-\d{2}-\d{2}$/.test(String(item.end || "")) && item.start <= today && today <= item.end);
-    if (custom) return { name: String(custom.name || "시즌").slice(0, 40), start: custom.start, end: custom.end };
-    const year = today.slice(0, 4);
+  // The main site's 시즌 랭킹 opens on this year's season, so the points and rank here match what it shows first.
+  function currentSeason() {
+    const year = todayKST().slice(0, 4);
     return { name: `${year} 시즌`, start: `${year}-01-01`, end: `${year}-12-31` };
   }
 
@@ -638,7 +636,8 @@
     const before = ui.view === "family" ? liveBanner() + navBar() : "";
     try {
       // Only running tournaments (status is indexed), so a phone left open does not pull finished ones every 20 seconds.
-      const snap = await db.ref("publicLive").orderByChild("status").equalTo("running").limitToLast(10).get();
+      // No limit: ties on status come back in key order, not time order, so a limit could drop today's tournament.
+      const snap = await db.ref("publicLive").orderByChild("status").equalTo("running").get();
       const now = Date.now();
       ui.lives = arr(snap.val()).filter(item => item && (item.status === "running" || item.state?.tournament?.status === "running") && (!Number(item.updatedAt) || now - Number(item.updatedAt) < LIVE_MAX_AGE_MS));
       // A v357+ operator sends memberNo for members. Then a slot without one is a guest: never match it by nickname.
