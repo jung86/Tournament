@@ -992,7 +992,7 @@ async function runViewport(browser, viewport) {
       }
 
       await reset("crow", 3, 9);
-      for (const total of [6, 7, 9, 12, 20, 30, 34, 50, 60, 77, 100, 150]) {
+      for (const total of [4, 5, 6, 7, 9, 10, 11, 12, 20, 30, 34, 50, 60, 77, 100, 150]) {
         let count = total;
         let stageIndex = 1;
         while (count > state.settings.laneCount && stageIndex < 20) {
@@ -1005,7 +1005,7 @@ async function runViewport(browser, viewport) {
       // left a group empty (6 players → 3+3+0), so a round final had only 2 players and 9강 could not continue.
       await forceEndTournament();
       await wait(200);
-      for (const total of [13, 14, 15, 18]) {
+      for (const total of [10, 11, 13, 14, 15, 18]) {
         await reset("crow", 3, total, { excludeFinalists: false });
         for (const roundIndex of [0, 1, 2]) {
           if (!state.qualifierRounds[roundIndex].stages.length) startQualifierRound(roundIndex);

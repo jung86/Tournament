@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 366,
-    label: "BUILD v366 EVEN 9강 HEATS",
-    title: "MINI4WD TOURNAMENT MAKER - v366 EVEN 9강 HEATS",
+    version: 367,
+    label: "BUILD v367 9강 BYE HEAT",
+    title: "MINI4WD TOURNAMENT MAKER - v367 9강 BYE HEAT",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 366,
-      app: 366,
+      build: 367,
+      app: 367,
       css: 364,
       operatorMobileCss: 358,
       og: 51

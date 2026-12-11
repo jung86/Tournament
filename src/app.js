@@ -311,7 +311,14 @@ function shuffle(array) {
         if (!canReachCrowFinalV365(groups, lanes)) continue;
         if (best === null || Math.abs(groups - planned) < Math.abs(best - planned)) best = groups;
       }
-      return best ?? planned;
+      if (best !== null) return best;
+      // v367: no plan reaches 3 with one winner per heat (3 lanes: 4·5·10·11명). Use a 부전승 heat:
+      // 4~5명 → 3 heats (2·2·1 or 2·1·1); 10·11명 → 2명 heats down to 5, then 2·2·1.
+      if (count > lanes && count < lanes * 2) return 3;
+      for (let groups = maxGroups; groups >= minGroups; groups -= 1) {
+        if (groups > lanes && groups < lanes * 2) return groups;
+      }
+      return planned;
     }
 
     function getPlannedGroupCountV280(playerCount, laneCount, stageIndex = 1) {
@@ -654,7 +661,7 @@ function shuffle(array) {
       if (!fixedGroupCount && isCrowModeSafeV365()) balanceCrowGroupsV366(groups);
       const activeGroups = fixedGroupCount ? groups : groups.filter(group => group.length > 0);
 
-      if (!fixedGroupCount && !forced && activeGroups.length > 1) {
+      if (!fixedGroupCount && !forced && activeGroups.length > 1 && !isCrowModeSafeV365()) {
         const singleIndex = activeGroups.findIndex(group => group.length === 1);
         if (singleIndex >= 0) {
           const targetIndex = activeGroups.findIndex((group, index) => index !== singleIndex && group.length < laneCount);
