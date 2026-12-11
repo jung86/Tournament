@@ -6243,6 +6243,7 @@ function renderTvStage() {
         document.body.classList.add("tv-mode");
         ensureEntryBoardStyleV363();
         app.innerHTML = renderEntryBoardV363(entryShowV363, "tv");
+        fitEntryBoardV363();
         scheduleEntryShowRerenderV363(entryShowV363, () => renderTvStage());
         return;
       }
@@ -11687,23 +11688,34 @@ function normalizePlayerForFinal(player, extra = {}) {
     const ENTRY_SHOW_MS_V363 = 20000;
     function publicEntryShowV363(sourceState) {
       const show = sourceState?.entryShowV363;
-      if (!show || !(Number(show.until) > 0) || !Array.isArray(show.players)) return {};
-      return { entryShowV363: { until: Number(show.until), title: String(show.title || ""), players: show.players.slice(0, 80).map(item => ({ name: String(item?.name || ""), team: String(item?.team || ""), ...(Number(item?.no) > 0 ? { no: Number(item.no) } : {}) })) } };
+      if (!show || !(Number(show.until) > 0) || !Array.isArray(show.groups)) return {};
+      const groups = show.groups.slice(0, 40).map(group => ({
+        name: String(group?.name || ""),
+        ...(group?.done ? { done: true } : {}),
+        players: (Array.isArray(group?.players) ? group.players : []).slice(0, 8).map(item => ({ lane: Number(item?.lane) || 0, name: String(item?.name || ""), team: String(item?.team || "") }))
+      }));
+      return { entryShowV363: { until: Number(show.until), title: String(show.title || ""), stage: String(show.stage || ""), groups } };
     }
     function activeEntryShowV363(source) {
       const show = source?.entryShowV363;
-      return show && Number(show.until) > Date.now() && Array.isArray(show.players) && show.players.length ? show : null;
+      return show && Number(show.until) > Date.now() && Array.isArray(show.groups) && show.groups.length ? show : null;
     }
     let entryShowTimerV363 = null;
     function scheduleEntryShowRerenderV363(show, rerender) {
       if (entryShowTimerV363) clearTimeout(entryShowTimerV363);
       entryShowTimerV363 = setTimeout(() => { entryShowTimerV363 = null; rerender(); }, Math.max(200, Number(show.until) - Date.now() + 100));
     }
+    // v363b: the entry board is the bracket of the stage now running — one card per 조 with its lanes.
     function renderEntryBoardV363(show, variant = "tv") {
-      const players = show.players || [];
-      const cols = players.length > 24 ? 4 : players.length > 12 ? 3 : players.length > 6 ? 2 : 1;
-      const items = players.map((item, index) => `<li><span class="eb-n">${index + 1}</span><b>${escapeHtml(item.name)}</b>${item.no ? `<small>#${escapeHtml(item.no)}</small>` : ""}${item.team ? `<em>${escapeHtml(item.team)}</em>` : ""}</li>`).join("");
-      return `<div class="entry-board-v363 is-${variant}"><div class="eb-card" style="--eb-cols:${cols}"><div class="eb-head"><small>ENTRY</small><strong>${escapeHtml(show.title || "참가자 명단")}</strong><span>${players.length}명</span></div><ol class="eb-list">${items}</ol></div></div>`;
+      const groups = show.groups || [];
+      const cols = groups.length > 12 ? 5 : groups.length > 9 ? 4 : groups.length > 4 ? 3 : groups.length > 1 ? 2 : 1;
+      const nextIndex = groups.findIndex(group => !group.done);
+      const cards = groups.map((group, index) => {
+        const rows = (group.players || []).map(item => `<li data-lane="${escapeAttr(item.lane)}"><span class="eb-lane">${escapeHtml(item.lane || "")}</span><b>${escapeHtml(item.name || "빈 레인")}</b>${item.team ? `<em>${escapeHtml(item.team)}</em>` : ""}</li>`).join("");
+        const tag = group.done ? `<small class="eb-tag is-done">완료</small>` : index === nextIndex ? `<small class="eb-tag is-now">다음</small>` : "";
+        return `<section class="eb-heat${group.done ? " is-done" : ""}${index === nextIndex ? " is-now" : ""}"><h4>${escapeHtml(group.name || `${index + 1}조`)}${tag}</h4><ol>${rows}</ol></section>`;
+      }).join("");
+      return `<div class="entry-board-v363 is-${variant}"><div class="eb-card"><div class="eb-head"><small>ENTRY</small><strong>${escapeHtml(show.stage || "대진표")}</strong><span>${escapeHtml(show.title || "")}</span></div><div class="eb-grid" style="--eb-cols:${cols}">${cards}</div></div></div>`;
     }
     function ensureEntryBoardStyleV363() {
       if (document.getElementById("entry-board-style-v363")) return;
@@ -11712,19 +11724,35 @@ function normalizePlayerForFinal(player, extra = {}) {
       style.textContent = [
         ".entry-board-v363{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:3vh 3vw;z-index:50;font-family:inherit}",
         ".entry-board-v363.is-tv{background:#0b1220}",
-        ".entry-board-v363 .eb-card{width:min(1600px,100%);max-height:94vh;overflow:hidden;background:rgba(10,16,30,.92);border:3px solid #f8d56b;border-radius:18px;padding:2.2vh 2.4vw;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.45)}",
+        ".entry-board-v363 .eb-card{width:min(1600px,100%);transform-origin:center center;background:rgba(10,16,30,.92);border:3px solid #f8d56b;border-radius:18px;padding:2vh 2vw;color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.45)}",
         ".entry-board-v363 .eb-head{display:flex;align-items:baseline;gap:1.2vw;border-bottom:2px solid rgba(248,213,107,.5);padding-bottom:1.2vh;margin-bottom:1.6vh}",
         ".entry-board-v363 .eb-head small{font-weight:900;letter-spacing:.2em;color:#f8d56b;font-size:clamp(14px,1.6vw,28px)}",
         ".entry-board-v363 .eb-head strong{font-weight:900;font-size:clamp(20px,2.6vw,48px);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
-        ".entry-board-v363 .eb-head span{font-weight:800;color:#cbd5e1;font-size:clamp(14px,1.6vw,28px)}",
-        ".entry-board-v363 .eb-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--eb-cols),minmax(0,1fr));gap:.8vh 1.6vw}",
-        ".entry-board-v363 .eb-list li{display:flex;align-items:baseline;gap:.6vw;min-width:0;padding:.6vh .8vw;background:rgba(255,255,255,.06);border-radius:10px;font-size:clamp(14px,1.5vw,30px)}",
-        ".entry-board-v363 .eb-n{flex:none;width:2.2em;text-align:right;color:#f8d56b;font-weight:900}",
-        ".entry-board-v363 .eb-list b{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}",
-        ".entry-board-v363 .eb-list small{flex:none;color:#94a3b8;font-weight:700;font-size:.7em}",
-        ".entry-board-v363 .eb-list em{margin-left:auto;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal;color:#cbd5e1;font-size:.75em}"
+        ".entry-board-v363 .eb-head span{font-weight:800;color:#cbd5e1;font-size:clamp(14px,1.5vw,26px);white-space:nowrap}",
+        ".entry-board-v363 .eb-grid{display:grid;grid-template-columns:repeat(var(--eb-cols),minmax(0,1fr));gap:1.4vh 1.4vw}",
+        ".entry-board-v363 .eb-heat{background:rgba(255,255,255,.06);border-radius:12px;padding:1vh .9vw;min-width:0}",
+        ".entry-board-v363 .eb-heat.is-now{outline:3px solid #f8d56b;background:rgba(248,213,107,.12)}",
+        ".entry-board-v363 .eb-heat.is-done{opacity:.45}",
+        ".entry-board-v363 .eb-heat h4{display:flex;align-items:center;gap:.6vw;margin:0 0 .6vh;font-size:clamp(15px,1.5vw,28px);font-weight:900;color:#f8d56b}",
+        ".entry-board-v363 .eb-tag{font-size:.6em;padding:2px 8px;border-radius:6px;background:#f8d56b;color:#111;font-weight:900}",
+        ".entry-board-v363 .eb-tag.is-done{background:#475569;color:#fff}",
+        ".entry-board-v363 .eb-heat ol{list-style:none;margin:0;padding:0;display:grid;gap:.4vh}",
+        ".entry-board-v363 .eb-heat li{display:flex;align-items:center;gap:.6vw;min-width:0;font-size:clamp(13px,1.3vw,26px)}",
+        ".entry-board-v363 .eb-lane{flex:none;width:1.5em;height:1.5em;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;background:#64748b;color:#111;font-weight:900;font-size:.8em}",
+        ".entry-board-v363 li[data-lane='1'] .eb-lane{background:#ff3b3b}.entry-board-v363 li[data-lane='2'] .eb-lane{background:#ffd400}.entry-board-v363 li[data-lane='3'] .eb-lane{background:#2f8cff}.entry-board-v363 li[data-lane='4'] .eb-lane{background:#26d07c}.entry-board-v363 li[data-lane='5'] .eb-lane{background:#c86bff}",
+        ".entry-board-v363 .eb-heat b{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}",
+        ".entry-board-v363 .eb-heat em{margin-left:auto;flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal;color:#cbd5e1;font-size:.75em}"
       ].join("");
       document.head.appendChild(style);
+    }
+    // Many heats can be taller than the screen: shrink the whole card to fit instead of cutting rows off.
+    function fitEntryBoardV363() {
+      const card = document.querySelector(".entry-board-v363 .eb-card");
+      if (!card) return;
+      card.style.transform = "";
+      const room = window.innerHeight * 0.94;
+      const height = card.getBoundingClientRect().height;
+      if (height > room) card.style.transform = `scale(${Math.max(0.4, room / height).toFixed(3)})`;
     }
     function toggleEntryShowV363() {
       if (state.tournament?.status !== "running" || !canOperate()) return;
@@ -11732,13 +11760,16 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (activeEntryShowV363(state)) {
         delete state.entryShowV363;
       } else {
-        const withdrawn = getWithdrawnPlayerIdSet();
-        const players = parseParticipants().filter(player => !withdrawn.has(String(player.id))).map(player => {
-          const no = memberNoFromIdV331(player.id) || playerNoOfV329(player);
-          return { name: String(player.nickname || player.name || ""), team: String(player.team || ""), ...(Number(no) > 0 ? { no: Number(no) } : {}) };
-        }).filter(item => item.name);
-        if (!players.length) return showError("방송할 참가자가 없어요.");
-        state.entryShowV363 = { until: Date.now() + ENTRY_SHOW_MS_V363, title: state.tournament?.name || "", players };
+        const target = getBroadcastTarget(state);
+        const pointStage = target?.stageType === "points";
+        const groups = (target?.groups || []).map((group, index) => ({
+          name: String(group?.name || `${index + 1}조`),
+          done: (group?.advanceIds || []).length > 0 || (pointStage && Object.values(group?.points || {}).some(value => value !== "" && value != null && Number(value) >= 0)),
+          players: (group?.slots || []).filter(Boolean).map((player, laneIndex) => ({ lane: Number(player.lane) || laneIndex + 1, name: player.isEmptyLane ? "" : String(player.nickname || player.name || ""), team: player.isEmptyLane ? "" : String(player.team || "") }))
+        })).filter(group => group.players.length);
+        if (!groups.length) return showError("방송할 대진표가 없어요.");
+        const stageLabel = target.isFinal ? (target.stageName || target.title || "결승") : [target.round?.title, target.stageName].filter(Boolean).join(" · ");
+        state.entryShowV363 = { until: Date.now() + ENTRY_SHOW_MS_V363, title: state.tournament?.name || "", stage: stageLabel, groups };
         scheduleEntryShowRerenderV363(state.entryShowV363, () => { if (state.entryShowV363 && !activeEntryShowV363(state)) { delete state.entryShowV363; saveLiveState(); } renderOperator(); });
       }
       saveLiveState();
@@ -12550,6 +12581,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (entryShow) {
         ensureEntryBoardStyleV363();
         app.innerHTML = renderEntryBoardV363(entryShow, "overlay");
+        fitEntryBoardV363();
         scheduleEntryShowRerenderV363(entryShow, () => renderBroadcastOverlayV301(null, message));
         return;
       }
