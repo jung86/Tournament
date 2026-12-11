@@ -722,6 +722,31 @@ async function inspectMembersV331(page, failures, viewport) {
   if (teamEdit.nick !== "새번개" || teamEdit.nickKept !== "새번개" || teamEdit.nickButtons !== 3) failures.push(`v359 member nickname edit ${JSON.stringify(teamEdit)}`);
   if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v345-members-${viewport.width}.png`), fullPage: false }); }
+  // v369: operators tick 검차 for checked-in members.
+  const inspect = await page.evaluate(async () => {
+    const venueId = currentVenueId();
+    const day = memberTodayKeyV331();
+    const before = (renderMemberCheckinPanelV331().match(/검차 (\d+)\/(\d+)/) || [])[0] || "";
+    await toggleInspectionV369(1001);
+    const stored = window.__qaFirebaseStore.checkins[venueId][day][1001].inspected;
+    const after = (renderMemberCheckinPanelV331().match(/검차 (\d+)\/(\d+)/) || [])[0] || "";
+    const holder = document.createElement("div");
+    holder.id = "qaInspectV369";
+    holder.className = "card";
+    holder.style.cssText = "position:fixed;left:0;top:0;right:0;z-index:99999;background:#fff;padding:12px";
+    holder.innerHTML = renderMemberCheckinPanelV331();
+    document.getElementById("app").appendChild(holder);
+    return { before, after, stored };
+  });
+  if (inspect.before !== "검차 0/2" || inspect.after !== "검차 1/2" || inspect.stored !== true) failures.push(`v369 inspection ${JSON.stringify(inspect)}`);
+  if (process.env.MINI4WD_QA_SHOT_DIR) await page.locator("#qaInspectV369").screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v369-inspect-${viewport.width}.png`) });
+  const unInspect = await page.evaluate(async () => {
+    document.getElementById("qaInspectV369")?.remove();
+    await toggleInspectionV369(1001);
+    const value = window.__qaFirebaseStore.checkins[currentVenueId()][memberTodayKeyV331()][1001].inspected;
+    return value === undefined || value === null;
+  });
+  if (!unInspect) failures.push("v369 inspection could not be cleared");
   // v368: admins open a "회원 추가" form from the member card.
   const addForm = await page.evaluate(() => {
     const button = document.querySelector("#memberCardV331 button[onclick^='openAddMemberV368']");

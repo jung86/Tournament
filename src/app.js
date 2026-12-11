@@ -8736,7 +8736,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function renderMemberCheckinPanelV331() {
       ensureMemberSyncV331();
       const today = Object.entries(memberCheckinsV331 || {})
-        .map(([no, item]) => ({ no: Number(no), at: Number(item?.at) || 0, nickname: String(item?.nickname || memberCacheV331[no]?.nickname || "") }))
+        .map(([no, item]) => ({ no: Number(no), at: Number(item?.at) || 0, nickname: String(item?.nickname || memberCacheV331[no]?.nickname || ""), inspected: item?.inspected === true }))
         .filter(item => isMemberNoV331(item.no))
         .sort((a, b) => a.at - b.at);
       const inList = new Set(parseQuickListV315(state.inputText).entries.filter(entry => entry.no).map(entry => Number(entry.no)));
@@ -8747,7 +8747,47 @@ function parseBooleanCell(value, defaultValue = false) {
       return `<div class="member-checkin-v331" id="memberCheckinV331">
         <div class="member-checkin-head-v331"><b>오늘 참석 회원 ${today.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="addCheckedInMembersV331()">${waiting.length}명 다시 넣기</button>` : ""}<button type="button" class="ghost" onclick="openMemberScanV338()">QR 찍어 참석</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
         ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 경기장 QR을 찍고 참석을 누르면 자동으로 참가자에 들어가요.</div>`}
+        ${today.length ? renderInspectionRowV369(today) : ""}
       </div>`;
+    }
+
+    // v369: operators tick 검차 (car inspection) for each checked-in member; stored as checkins/{venue}/{day}/{no}/inspected.
+    function renderInspectionRowV369(today) {
+      ensureInspectionStyleV369();
+      const done = today.filter(item => item.inspected).length;
+      const chips = today.map(item => `<button type="button" class="inspect-chip-v369 ${item.inspected ? "is-ok" : ""}" aria-pressed="${item.inspected ? "true" : "false"}" onclick="toggleInspectionV369(${item.no})">${item.inspected ? "✅" : "⬜"} #${item.no} ${escapeHtml(item.nickname)}</button>`).join("");
+      return `<div class="inspect-v369"><div class="inspect-head-v369"><b>검차 ${done}/${today.length}</b>${done < today.length ? `<span>누르면 검차 완료로 바뀌어요</span>` : `<span class="all-v369">모두 검차 완료</span>`}</div><div class="inspect-chips-v369">${chips}</div></div>`;
+    }
+
+    function ensureInspectionStyleV369() {
+      if (document.getElementById("inspectionStyleV369")) return;
+      const style = document.createElement("style");
+      style.id = "inspectionStyleV369";
+      style.textContent = `#app .inspect-v369{margin-top:10px;padding-top:8px;border-top:1px dashed #cbd5e1}
+#app .inspect-head-v369{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:14px;margin-bottom:6px}
+#app .inspect-head-v369 span{font-size:12px;color:#6b7280}#app .inspect-head-v369 .all-v369{color:#15803d;font-weight:800}
+#app .inspect-chips-v369{display:flex;flex-wrap:wrap;gap:6px}
+#app button.inspect-chip-v369{width:auto!important;flex:0 0 auto!important;min-height:34px!important;padding:4px 12px!important;border-radius:999px!important;border:1px solid #fca5a5!important;background:#fff1f2!important;color:#9f1239!important;font-size:13px!important;font-weight:800!important;cursor:pointer}
+#app button.inspect-chip-v369.is-ok{border-color:#86efac!important;background:#dcfce7!important;color:#166534!important}`;
+      document.head.appendChild(style);
+    }
+
+    async function toggleInspectionV369(no) {
+      const db = initFirebase();
+      const venueId = currentVenueId();
+      const record = memberCheckinsV331[no];
+      if (!db || !venueId || !record) return;
+      const next = record.inspected !== true;
+      record.inspected = next;
+      refreshMemberViewsV331();
+      try {
+        await db.ref(`checkins/${venueId}/${memberTodayKeyV331()}/${no}/inspected`).set(next ? true : null);
+      } catch (error) {
+        record.inspected = !next;
+        refreshMemberViewsV331();
+        console.warn("inspection save failed", error);
+        showError("검차 표시를 저장하지 못했어요.");
+      }
     }
 
     function refreshMemberViewsV331() {
