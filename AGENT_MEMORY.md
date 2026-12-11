@@ -56,6 +56,7 @@
 
 ## Recent durable changes
 
+- 2026-12-11 v365: 토너먼트(9강, crow)는 라운드 결승에 3명이 남아야 1~3위를 뽑는다. calculateGroupCountV280이 crow이고 강제 조 수가 없으면 pickCrowGroupCountV365로 기본 조 수에 가장 가까우면서 3명 결승까지 이어지는 조 수를 고른다(3레인 100명: 34→12→6→3→결승 3명). 4·5·10·11명은 조당 1명 진출로는 3명 결승이 안 돼 기본값 그대로다. qa:match가 6~150명 연쇄를 검사한다.
 - 2026-12-10 v340: 가입 사이트 "내 가족"의 사람마다 "오늘 닉네임" 버튼(그 폰의 localStorage mtmTodayNick_{no}_{KST 날짜}, 오늘만)이 있고, 내 QR과 경기장 참석 칸이 그 값을 자동으로 쓴다. app.js는 바뀌지 않았다.
 - 2026-12-10 v341: 홈 화면/브라우저 아이콘을 사용자가 준 "미니카 아테네 경기장" 로고로 교체(관리자 사이트는 아래에 "관리자" 띠를 붙인 admin-* 아이콘). icons/ (favicon-32, icon-192, icon-512, icon-maskable-512, apple-touch-icon 180), 루트 manifest.webmanifest와 join/manifest.webmanifest(display browser). 기존 바로가기는 지우고 다시 추가해야 새 아이콘이 보인다.
 - 2026-12-10 v342: 두 manifest를 display standalone(+id)로 바꿔 크롬 "앱 설치"가 뜨게 함. install.js가 beforeinstallprompt 때 오른쪽 아래 "앱 설치" 버튼을 띄움. 서비스 워커·APK 없음(크롬은 더 이상 설치에 서비스 워커를 요구하지 않음).

@@ -269,7 +269,49 @@ function shuffle(array) {
       const minGroups = Math.ceil(count / lanes);
       const maxGroupsWithoutSingle = Math.max(1, Math.floor(count / 2));
       const requested = forced || Math.ceil(count / target);
-      return Math.max(minGroups, Math.min(requested, maxGroupsWithoutSingle));
+      const planned = Math.max(minGroups, Math.min(requested, maxGroupsWithoutSingle));
+      if (forced || !isCrowModeSafeV365()) return planned;
+      return pickCrowGroupCountV365(count, lanes, planned, minGroups, maxGroupsWithoutSingle);
+    }
+
+    // v365: 9강 mode needs 3 players in every round final (1~3위). With one winner per group,
+    // some counts (e.g. 100 or 30 on 3 lanes) narrow down to a 2-player final, so pick the group
+    // count closest to the normal plan that can still end in a final of at least 3 players.
+    const crowReachMemoV365 = new Map();
+
+    function isCrowModeSafeV365() {
+      try {
+        return state?.settings?.matchMode === "crow";
+      } catch {
+        return false;
+      }
+    }
+
+    function canReachCrowFinalV365(count, lanes) {
+      if (count < 3) return false;
+      if (count <= lanes) return true;
+      const key = `${lanes}:${count}`;
+      if (crowReachMemoV365.has(key)) return crowReachMemoV365.get(key);
+      crowReachMemoV365.set(key, false);
+      let reachable = false;
+      for (let groups = Math.ceil(count / lanes); groups <= Math.floor(count / 2); groups += 1) {
+        if (groups < count && canReachCrowFinalV365(groups, lanes)) {
+          reachable = true;
+          break;
+        }
+      }
+      crowReachMemoV365.set(key, reachable);
+      return reachable;
+    }
+
+    function pickCrowGroupCountV365(count, lanes, planned, minGroups, maxGroups) {
+      if (count <= lanes || canReachCrowFinalV365(planned, lanes)) return planned;
+      let best = null;
+      for (let groups = minGroups; groups <= maxGroups; groups += 1) {
+        if (!canReachCrowFinalV365(groups, lanes)) continue;
+        if (best === null || Math.abs(groups - planned) < Math.abs(best - planned)) best = groups;
+      }
+      return best ?? planned;
     }
 
     function getPlannedGroupCountV280(playerCount, laneCount, stageIndex = 1) {

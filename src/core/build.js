@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 364,
-    label: "BUILD v364 ENTRY TIME",
-    title: "MINI4WD TOURNAMENT MAKER - v364 ENTRY TIME",
+    version: 365,
+    label: "BUILD v365 NINE-PLAYER ROUND FINAL",
+    title: "MINI4WD TOURNAMENT MAKER - v365 NINE-PLAYER ROUND FINAL",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 364,
-      app: 364,
+      build: 365,
+      app: 365,
       css: 364,
       operatorMobileCss: 358,
       og: 51

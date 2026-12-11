@@ -992,6 +992,15 @@ async function runViewport(browser, viewport) {
       }
 
       await reset("crow", 3, 9);
+      for (const total of [6, 7, 9, 12, 20, 30, 34, 50, 60, 77, 100, 150]) {
+        let count = total;
+        let stageIndex = 1;
+        while (count > state.settings.laneCount && stageIndex < 20) {
+          count = getPlannedGroupCountV280(count, state.settings.laneCount, stageIndex);
+          stageIndex += 1;
+        }
+        assert(count === 3, `9강 ${total}명 round final should have 3 players, got ${count}`);
+      }
       historyBefore = historyCount();
       for (const roundIndex of [1, 0, 2]) {
         startQualifierRound(roundIndex);
