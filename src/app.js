@@ -12601,15 +12601,15 @@ function normalizePlayerForFinal(player, extra = {}) {
     // Shows positions, total time, gaps, course-outs and the fastest lap (purple) from the lane sensor results.
     // &board=1 shows the whole bracket of the stage with each heat's winner and the stage's fastest lap.
     const RACE_STYLE_V317 = `
-      .ovl-rc { position: fixed; left: 28px; right: auto; display: block; padding: 0; font-family: "Titillium Web", "Noto Sans KR", "Pretendard", "Arial Narrow", Arial, sans-serif; }
-      .ovl-rc.pos-bottom { bottom: 28px; } .ovl-rc.pos-top { top: 28px; }
+      .ovl-rc { position: fixed; left: var(--ovl-edge-v376); --ovl-edge-v376: clamp(16px, 2.8vw, 54px); right: auto; display: block; padding: 0; font-family: "Titillium Web", "Noto Sans KR", "Pretendard", "Arial Narrow", Arial, sans-serif; }
+      .ovl-rc.pos-bottom { bottom: var(--ovl-edge-v376); } .ovl-rc.pos-top { top: var(--ovl-edge-v376); }
       .ovl-rc .ovl-rc-card { display: block; width: max-content; min-width: 360px; background: rgba(12,12,16,.92); color: #fff; border-radius: 0 0 6px 6px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.5); transform: scale(var(--ovl-scale, 1)); transform-origin: left bottom; }
       .ovl-rc.pos-top .ovl-rc-card { transform-origin: left top; }
       .ovl-rc-top { position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 14px 8px 12px; background: linear-gradient(90deg, #e10600, #b30500); }
       .ovl-rc-top::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 46px; background: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
       .ovl-rc-top b { font-size: 22px; font-weight: 900; letter-spacing: .02em; font-style: italic; text-transform: uppercase; white-space: nowrap; }
-      .ovl-rc-top small { font-size: 13px; font-weight: 700; opacity: .85; white-space: nowrap; }
-      .ovl-rc-sub { display: flex; justify-content: space-between; gap: 16px; padding: 5px 14px; background: #1d1d24; font-size: 13px; font-weight: 700; letter-spacing: .08em; color: #c9c9d3; text-transform: uppercase; }
+      .ovl-rc-top small { font-size: 16px; font-weight: 700; opacity: .85; white-space: nowrap; }
+      .ovl-rc-sub { display: flex; justify-content: space-between; gap: 16px; padding: 6px 14px; background: #1d1d24; font-size: 16px; font-weight: 700; letter-spacing: .06em; color: #c9c9d3; text-transform: uppercase; }
       .ovl-rc-row { position: relative; display: grid; grid-template-columns: 38px 6px 1fr auto; align-items: center; gap: 10px; padding: 7px 14px 7px 10px; border-top: 1px solid rgba(255,255,255,.07); }
       .ovl-rc-row:nth-child(even) { background: rgba(255,255,255,.03); }
       .ovl-rc-pos { font-size: 22px; font-weight: 900; font-style: italic; text-align: center; color: #fff; }
@@ -12619,20 +12619,20 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-row[data-lane="3"] .ovl-rc-bar { background: #2f8cff; } .ovl-rc-row[data-lane="4"] .ovl-rc-bar { background: #26d07c; } .ovl-rc-row[data-lane="5"] .ovl-rc-bar { background: #c86bff; }
       .ovl-rc-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
       .ovl-rc-name strong { font-size: 22px; font-weight: 900; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-      .ovl-rc-name span { font-size: 13px; font-weight: 700; color: #9a9aa8; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+      .ovl-rc-name span { font-size: 16px; font-weight: 700; color: #c4c4cf; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
       .ovl-rc-val { display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-      .ovl-rc-val em { font-style: normal; font-size: 13px; font-weight: 800; color: #9a9aa8; }
+      .ovl-rc-val em { font-style: normal; font-size: 15px; font-weight: 800; color: #c4c4cf; }
       .ovl-rc-out { padding: 1px 7px; border-radius: 3px; background: #3a3a44; color: #ff8a80; font-size: 14px; font-weight: 900; }
       .ovl-rc-adv { padding: 1px 7px; border-radius: 3px; background: #0f9d58; color: #fff; font-size: 13px; font-weight: 900; }
       .ovl-rc-fl { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; background: #8f2bd6; color: #fff; font-size: 14px; font-weight: 900; }
       .ovl-rc-fl::before { content: "⏱"; font-size: 12px; }
-      .ovl-ev { position: fixed; bottom: 28px; display: flex; align-items: stretch; height: 62px; max-width: calc(100vw - 56px); filter: drop-shadow(0 10px 22px rgba(0,0,0,.55)); font-family: "Titillium Web", "Noto Sans KR", "Pretendard", Arial, sans-serif; animation: evInV373 .5s cubic-bezier(.2,.8,.2,1) both; }
-      .ovl-ev.side-left { left: 28px; } .ovl-ev.side-right { right: 28px; }
+      .ovl-ev { --ovl-edge-v376: clamp(16px, 2.8vw, 54px); position: fixed; bottom: var(--ovl-edge-v376); display: flex; align-items: stretch; height: 62px; max-width: calc((100vw - 2 * var(--ovl-edge-v376)) / var(--ev-scale, 1)); scale: var(--ev-scale, 1); transform-origin: left bottom; filter: drop-shadow(0 10px 22px rgba(0,0,0,.55)); font-family: "Titillium Web", "Noto Sans KR", "Pretendard", Arial, sans-serif; animation: evInV373 .5s cubic-bezier(.2,.8,.2,1) both; }
+      .ovl-ev.side-left { left: var(--ovl-edge-v376); } .ovl-ev.side-right { right: var(--ovl-edge-v376); transform-origin: right bottom; }
       .ovl-ev-tag { display: flex; align-items: center; gap: 8px; padding: 0 22px 0 16px; background: linear-gradient(180deg, #ff1a12, #c80500); color: #fff; font-size: 20px; font-weight: 900; font-style: italic; letter-spacing: .08em; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
       .ovl-ev-tag i { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: rcBlinkV318 1s steps(2) infinite; }
       .ovl-ev-main { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin-left: -12px; padding: 0 40px 0 30px; background: linear-gradient(90deg, rgba(16,16,20,.96), rgba(30,30,38,.94)); color: #fff; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); box-shadow: inset 0 -3px 0 #e10600; }
       .ovl-ev-main b { font-size: 27px; font-weight: 900; font-style: italic; letter-spacing: .01em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .ovl-ev-main small { margin-top: 2px; font-size: 12px; font-weight: 800; letter-spacing: .16em; color: #c9c9d3; text-transform: uppercase; white-space: nowrap; }
+      .ovl-ev-main small { margin-top: 2px; font-size: 16px; font-weight: 800; letter-spacing: .08em; color: #c9c9d3; text-transform: uppercase; white-space: nowrap; }
       .ovl-ev-flag { width: 46px; margin-left: -14px; background: repeating-conic-gradient(#f4f4f4 0 25%, #111 0 50%) 0 0 / 14px 14px; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
       @keyframes evInV373 { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
       .ovl-rc-total { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 3px; background: #f5b82e; color: #1b1b1b; font-size: 14px; font-weight: 900; white-space: nowrap; }
@@ -12747,12 +12747,17 @@ function normalizePlayerForFinal(player, extra = {}) {
       const groupName = current && !(target.isFinal && (target.groups || []).length === 1) ? String(current.group?.name || "") : "";
       raceBannerInfoV373 = { name: String(payload.tournament?.name || target?.tournamentName || ""), sub: [stageLabel, groupName].filter(Boolean).join(" · ") };
     }
+    function raceBannerShownV376(options) {
+      if (!options?.banner) return false;
+      return String(options.banner === "1" ? raceBannerInfoV373.name : options.banner).trim() !== "";
+    }
+
     function raceEventBannerV373(options) {
       if (!options.banner) return "";
       const name = options.banner === "1" ? raceBannerInfoV373.name : options.banner;
       if (!String(name || "").trim()) return "";
       const side = options.position === "bottom" ? "right" : "left";
-      return `<div class="ovl-ev side-${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
+      return `<div class="ovl-ev side-${side}" style="--ev-scale:${options.scale}" data-scale="${options.scale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
     }
 
     function raceTowerV317(target, group, laneCount, options, mode) {
@@ -12781,7 +12786,11 @@ function normalizePlayerForFinal(player, extra = {}) {
       const title = isFinalBoard ? "FINAL" : group.name || "";
       const state = mode === "result" ? "CLASSIFICATION" : hasTiming ? `RESULT${laps ? ` · ${laps} LAPS` : ""}` : settled ? "RESULT" : "STARTING GRID";
       const top = `<div class="ovl-rc-top"><b>${escapeHtml(title)}</b><small>${escapeHtml(stageLabel)}</small></div>`;
-      const sub = `<div class="ovl-rc-sub"><span>${escapeHtml(state)}</span><span>${escapeHtml(target.tournamentName || "")}</span></div>`;
+      // v376: the event bar already names the tournament, so the tower shows which heat this is instead.
+      const heatIndex = (target.groups || []).indexOf(group);
+      const heatText = isFinalBoard ? "FINAL" : heatIndex >= 0 && (target.groups || []).length > 1 ? `HEAT ${heatIndex + 1}/${target.groups.length}` : "";
+      const subRight = raceBannerShownV376(options) ? heatText : target.tournamentName || "";
+      const sub = `<div class="ovl-rc-sub"><span>${escapeHtml(state)}</span><span>${escapeHtml(subRight)}</span></div>`;
       const stageBest = raceStageFastestV317(target, laneCount);
       const foot = stageBest ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(stageBest.name)}</strong><span>${escapeHtml(raceTimeV317(stageBest.ms))}</span><small>${escapeHtml(stageBest.group)}</small></div>` : "";
       return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${foot}`;
@@ -12880,7 +12889,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           return `<div class="ovl-rc-heat${item === group ? " is-now" : ""}"><h4>${escapeHtml(item.name || "")}</h4>${lines}</div>`;
         }).join("");
         const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "");
-        const top = `<div class="ovl-rc-top"><b>${escapeHtml(stageLabel)}</b><small>대진표</small></div><div class="ovl-rc-sub"><span>${escapeHtml(groups.length)} HEATS</span><span>${escapeHtml(target.tournamentName || "")}</span></div>`;
+        const top = `<div class="ovl-rc-top"><b>${escapeHtml(stageLabel)}</b><small>대진표</small></div><div class="ovl-rc-sub"><span>${escapeHtml(groups.length)} HEATS</span><span>${escapeHtml(raceBannerShownV376(options) ? "" : target.tournamentName || "")}</span></div>`;
         const foot = stageBest ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(stageBest.name)}</strong><span>${escapeHtml(raceTimeV317(stageBest.ms))}</span><small>${escapeHtml(stageBest.group)}</small></div>` : "";
         app.innerHTML = raceWrapV317(options, `board|${target.title}|${groups.length}`, `${top}<div class="ovl-rc-board" style="--rc-cols:${cols}">${heats}</div>${foot}`);
         fitBroadcastOverlayV309(options);
@@ -12944,6 +12953,28 @@ function normalizePlayerForFinal(player, extra = {}) {
       const natural = card.scrollWidth || card.offsetWidth || 0;
       const fit = natural ? Math.min(1, available / natural) : 1;
       wrap.style.setProperty("--ovl-scale", String(Math.max(0.2, Math.min(options.scale, options.scale * fit))));
+      fitRaceEventBannerV376(card);
+    }
+
+    // v376: on a small canvas (a phone app's web widget, 640x360) a tall 5-lane tower reached down into the event bar
+    // and hid the last lanes. Move the bar to the other side, then shrink it, until it clears the tower.
+    function fitRaceEventBannerV376(card) {
+      const bar = app.querySelector(".ovl-ev");
+      if (!bar || !card) return;
+      const base = Number(bar.dataset.scale) || 1;
+      const home = bar.dataset.side === "right" ? "side-right" : "side-left";
+      bar.classList.remove("side-left", "side-right");
+      bar.classList.add(home);
+      bar.style.setProperty("--ev-scale", String(base));
+      const overlaps = () => {
+        const a = card.getBoundingClientRect();
+        const b = bar.getBoundingClientRect();
+        return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
+      };
+      if (!overlaps()) return;
+      const flip = bar.classList.contains("side-left") ? ["side-left", "side-right"] : ["side-right", "side-left"];
+      bar.classList.replace(flip[0], flip[1]);
+      for (let next = base * 0.9; overlaps() && next >= Math.max(0.4, base * 0.4); next *= 0.9) bar.style.setProperty("--ev-scale", String(next));
     }
 
     function stopBroadcastOverlayWatchV301() {

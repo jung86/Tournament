@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 375,
-    label: "BUILD v375 TODAY POINTS",
-    title: "MINI4WD TOURNAMENT MAKER - v375 TODAY POINTS",
+    version: 376,
+    label: "BUILD v376 OBS OVERLAY POLISH",
+    title: "MINI4WD TOURNAMENT MAKER - v376 OBS OVERLAY POLISH",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 375,
-      app: 375,
+      build: 376,
+      app: 376,
       css: 364,
       operatorMobileCss: 358,
       og: 51
