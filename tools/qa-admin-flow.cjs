@@ -722,6 +722,17 @@ async function inspectMembersV331(page, failures, viewport) {
   if (teamEdit.nick !== "새번개" || teamEdit.nickKept !== "새번개" || teamEdit.nickButtons !== 3) failures.push(`v359 member nickname edit ${JSON.stringify(teamEdit)}`);
   if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v345-members-${viewport.width}.png`), fullPage: false }); }
+  // v368: admins open a "회원 추가" form from the member card.
+  const addForm = await page.evaluate(() => {
+    const button = document.querySelector("#memberCardV331 button[onclick^='openAddMemberV368']");
+    if (button) button.click();
+    const box = document.getElementById("addMemberV368");
+    return { button: !!button, fields: box ? ["realName", "nickname", "team", "pin"].filter(name => box.querySelector(`[name=${name}]`)).length : 0 };
+  });
+  if (!addForm.button || addForm.fields !== 4) failures.push(`v368 add member form ${JSON.stringify(addForm)}`);
+  if (process.env.MINI4WD_QA_SHOT_DIR) await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v368-add-member-${viewport.width}.png`), fullPage: false });
+  await page.evaluate(() => document.querySelector("#addMemberV368 [data-close]")?.click());
+  if (await page.evaluate(() => !!document.getElementById("addMemberV368"))) failures.push("v368 add member form did not close");
   await page.evaluate(() => resetMemberPinV331(1001));
   await page.waitForTimeout(100);
   const resets = await page.evaluate(() => Object.keys(window.__qaFirebaseStore.memberResets || {}).sort().join(","));

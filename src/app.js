@@ -9027,7 +9027,7 @@ function parseBooleanCell(value, defaultValue = false) {
       }).join("");
       const joinUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "join/";
       return `<section class="card ui-panel-v212 member-card-v331" id="memberCardV331">
-        <div class="db-panel-title"><div><h2>가입 회원</h2><div class="meta">${memberLoadedV331 ? `${members.length}명` : "불러오는 중"} · 공통 회원번호 · 가입 주소 ${escapeHtml(joinUrl)}</div></div><div class="db-actions"><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button>${admin ? "" : ""}</div></div>
+        <div class="db-panel-title"><div><h2>가입 회원</h2><div class="meta">${memberLoadedV331 ? `${members.length}명` : "불러오는 중"} · 공통 회원번호 · 가입 주소 ${escapeHtml(joinUrl)}</div></div><div class="db-actions"><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button>${admin ? `<button type="button" onclick="openAddMemberV368()">+ 회원 추가</button>` : ""}</div></div>
         <div class="hint">회원은 대회 참가자에 <b>#회원번호</b>로 넣어요. 오늘 참석을 누른 회원만 대회를 시작할 수 있어요.${admin ? "" : " 본명은 관리자만 봐요."}</div>
         ${rows ? `<div class="member-table-wrap-v331"><table class="member-table-v331"><thead><tr><th>회원번호</th><th>닉네임</th><th>팀명</th>${admin ? "<th>본명</th>" : ""}<th>가족</th>${admin ? "<th>관리</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="hint">아직 가입한 회원이 없어요.</div>`}
       </section>`;
@@ -9072,6 +9072,109 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     // v345: admins can fix a signed-up member's team name (members/{no}/team; empty removes it).
+    // v368: admins register a member for someone on the spot. A throwaway Firebase app signs up the new
+    // member's own login (same as the sign-up site), so the admin stays signed in and the rules need no change.
+    async function createMemberAccountV368(input) {
+      const realName = String(input.realName || "").replace(/\s+/g, " ").trim().slice(0, 30);
+      const nickname = String(input.nickname || "").replace(/\s+/g, " ").trim().slice(0, 20);
+      const team = String(input.team || "").replace(/\s+/g, " ").trim().slice(0, 20);
+      const pin = String(input.pin || "").trim() || "0000";
+      if (!realName) throw new Error("본명을 써 주세요.");
+      if (!nickname) throw new Error("닉네임을 써 주세요.");
+      if (!/^\d{4}$/.test(pin)) throw new Error("비밀번호는 숫자 4자리로 써 주세요.");
+      const chars = "abcdefghijkmnpqrstuvwxyz23456789";
+      const bytes = new Uint8Array(16);
+      crypto.getRandomValues(bytes);
+      const email = `p${Array.from(bytes, b => chars[b % chars.length]).join("")}@members.mtm-join.invalid`;
+      const app = firebase.initializeApp(input.config || FIREBASE_CONFIG, `adminAddMemberV368_${Date.now()}`);
+      try {
+        const auth = app.auth();
+        const db = app.database();
+        if (input.emulator) { auth.useEmulator("http://127.0.0.1:9099"); db.useEmulator("127.0.0.1", 9000); }
+        await auth.setPersistence(firebase.auth.Auth.Persistence.NONE);
+        const cred = await auth.createUserWithEmailAndPassword(email, `mtm-${pin}-pin`);
+        const uid = cred.user.uid;
+        let no = 0;
+        for (let attempt = 0; attempt < 8 && !no; attempt += 1) {
+          const result = await db.ref("memberSeq").transaction(current => (Number(current) >= 1001 ? Number(current) : 1000) + 1);
+          const candidate = Number(result.snapshot.val());
+          try {
+            await db.ref(`members/${candidate}`).set({ nickname, ownerUid: uid, ...(team ? { team } : {}), createdAt: firebase.database.ServerValue.TIMESTAMP });
+            no = candidate;
+          } catch (error) {
+            if (!String(error?.code || error?.message || "").toUpperCase().includes("PERMISSION")) throw error;
+          }
+        }
+        if (!no) throw new Error("회원번호를 받지 못했어요. 다시 해 주세요.");
+        await db.ref(`memberPrivate/${no}`).set({ realName });
+        await db.ref(`memberLogin/${no}`).set({ email });
+        await db.ref(`memberAccounts/${uid}`).set({ primaryNo: no, nos: { [no]: true } });
+        await auth.signOut().catch(() => {});
+        return { no, nickname, pin };
+      } finally {
+        app.delete().catch(() => {});
+      }
+    }
+
+    function openAddMemberV368() {
+      if (!isAdminUser()) return;
+      document.getElementById("addMemberV368")?.remove();
+      if (!document.getElementById("addMemberStyleV368")) {
+        const style = document.createElement("style");
+        style.id = "addMemberStyleV368";
+        style.textContent = `.add-member-v368{position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.add-member-card-v368{background:#fff;color:#111827;border-radius:16px;padding:18px;width:min(380px,100%);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.3);font-family:inherit}
+.add-member-card-v368 h3{margin:0;font-size:18px}.add-member-card-v368 .hint{font-size:13px;color:#4b5563}
+.add-member-card-v368 label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:#374151}
+.add-member-card-v368 input{min-height:44px;font-size:16px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;width:100%;box-sizing:border-box}
+.add-member-err-v368{color:#b91c1c;font-size:13px;min-height:1em}.add-member-no-v368{font-size:40px;font-weight:900;color:#1d4ed8}
+.add-member-actions-v368{display:flex;gap:8px;justify-content:flex-end}html body #addMemberV368 .add-member-actions-v368 button{min-height:44px!important;padding:8px 16px!important;border-radius:10px!important;font-weight:800!important;border:1px solid #1d4ed8!important;background:#1d4ed8!important;color:#fff!important;cursor:pointer}
+html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!important;color:#1d4ed8!important}.add-member-actions-v368 button:disabled{opacity:.6}`;
+        document.head.appendChild(style);
+      }
+      const box = document.createElement("div");
+      box.id = "addMemberV368";
+      box.className = "add-member-v368";
+      box.innerHTML = `<form class="add-member-card-v368" novalidate>
+        <h3>회원 추가</h3>
+        <div class="hint">가입 사이트에서 가입한 것과 똑같이 회원번호가 나와요.</div>
+        <label>본명<input name="realName" class="mini-input" maxlength="30" autocomplete="off" /></label>
+        <label>닉네임<input name="nickname" class="mini-input" maxlength="20" autocomplete="off" /></label>
+        <label>팀명 (없으면 비워 두세요)<input name="team" class="mini-input" maxlength="20" autocomplete="off" /></label>
+        <label>비밀번호 숫자 4자리 (비우면 0000)<input name="pin" class="mini-input" inputmode="numeric" maxlength="4" autocomplete="off" /></label>
+        <div class="add-member-err-v368" role="alert"></div>
+        <div class="add-member-actions-v368"><button type="button" class="ghost" data-close>닫기</button><button type="submit">추가</button></div>
+      </form>`;
+      document.body.appendChild(box);
+      const form = box.querySelector("form");
+      const err = box.querySelector(".add-member-err-v368");
+      box.addEventListener("click", event => { if (event.target === box || event.target.closest("[data-close]")) box.remove(); });
+      form.pin.addEventListener("input", () => { form.pin.value = form.pin.value.replace(/\D/g, "").slice(0, 4); });
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        const submit = form.querySelector("button[type=submit]");
+        if (submit.disabled) return;
+        submit.disabled = true;
+        submit.textContent = "추가 중…";
+        err.textContent = "";
+        try {
+          const done = await createMemberAccountV368({ realName: form.realName.value, nickname: form.nickname.value, team: form.team.value, pin: form.pin.value });
+          form.innerHTML = `<h3>추가됐어요 ✓</h3><div class="add-member-no-v368">#${done.no}</div><div><b>${escapeHtml(done.nickname)}</b></div>
+            <div class="hint">가입 사이트 로그인: 회원번호 <b>${done.no}</b> + 비밀번호 <b>${escapeHtml(done.pin)}</b></div>
+            <div class="add-member-actions-v368"><button type="button" class="ghost" data-again>한 명 더</button><button type="button" data-close>닫기</button></div>`;
+          form.querySelector("[data-again]").addEventListener("click", openAddMemberV368);
+          refreshMemberViewsV331();
+        } catch (error) {
+          console.warn("admin add member failed", error);
+          const message = String(error?.message || "");
+          err.textContent = /[가-힣]/.test(message) ? message : "추가하지 못했어요. 인터넷을 확인하고 다시 해 주세요.";
+          submit.disabled = false;
+          submit.textContent = "추가";
+        }
+      });
+      setTimeout(() => form.realName.focus(), 0);
+    }
+
     // v359: admins can fix a signed-up member's nickname (members/{no}/nickname, 1-20 chars).
     async function editMemberNickV359(no) {
       const db = initFirebase();

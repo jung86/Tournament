@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 367,
-    label: "BUILD v367 9강 BYE HEAT",
-    title: "MINI4WD TOURNAMENT MAKER - v367 9강 BYE HEAT",
+    version: 368,
+    label: "BUILD v368 ADMIN ADD MEMBER",
+    title: "MINI4WD TOURNAMENT MAKER - v368 ADMIN ADD MEMBER",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 367,
-      app: 367,
+      build: 368,
+      app: 368,
       css: 364,
       operatorMobileCss: 358,
       og: 51
