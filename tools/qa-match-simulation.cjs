@@ -1001,6 +1001,33 @@ async function runViewport(browser, viewport) {
         }
         assert(count === 3, `9강 ${total}명 round final should have 3 players, got ${count}`);
       }
+      // v366: the real draw must keep the planned group count. In later rounds the rematch/team scoring once
+      // left a group empty (6 players → 3+3+0), so a round final had only 2 players and 9강 could not continue.
+      await forceEndTournament();
+      await wait(200);
+      for (const total of [13, 14, 15, 18]) {
+        await reset("crow", 3, total, { excludeFinalists: false });
+        for (const roundIndex of [0, 1, 2]) {
+          if (!state.qualifierRounds[roundIndex].stages.length) startQualifierRound(roundIndex);
+          await ensureLease(`qa-crow-draw-${total}-${roundIndex}`);
+          for (let guard = 0; guard < 8 && !isConfirmableRoundFinalStageV228(lastStage(roundIndex)); guard += 1) {
+            const stage = lastStage(roundIndex);
+            const planned = getPlannedGroupCountV280(stage.groups.length, 3, 2);
+            await selectFirstInEachGroup(roundIndex);
+            createNextStage(roundIndex);
+            await wait(60);
+            assert(lastStage(roundIndex).groups.length === planned, `9강 ${total}명 R${roundIndex + 1} drew ${lastStage(roundIndex).groups.length} groups instead of ${planned}`);
+          }
+          const finalists = lastStage(roundIndex).groups.flatMap(actualSlots).length;
+          assert(finalists === 3, `9강 ${total}명 R${roundIndex + 1} round final has ${finalists} players`);
+          await selectFirstNInFinalStage(roundIndex, 3);
+          confirmRoundFinalist(roundIndex);
+          await wait(80);
+        }
+        await forceEndTournament();
+        await wait(200);
+      }
+      await reset("crow", 3, 9);
       historyBefore = historyCount();
       for (const roundIndex of [1, 0, 2]) {
         startQualifierRound(roundIndex);

@@ -56,6 +56,7 @@
 
 ## Recent durable changes
 
+- 2026-12-11 v366: 9강 실제 추첨(buildCandidateGroups)이 팀·재대결 점수 때문에 조 하나를 비워(6명 → 3+3+0) 계획한 조 수보다 적게 뽑아 2·3라운드 결승이 2명이 되던 문제를 balanceCrowGroupsV366(crow만, 조 인원 차 1 이하로 맞춤)로 막았다. qa:match가 13·14·15·18명 3라운드 실제 추첨까지 검사한다.
 - 2026-12-11 v365: 토너먼트(9강, crow)는 라운드 결승에 3명이 남아야 1~3위를 뽑는다. calculateGroupCountV280이 crow이고 강제 조 수가 없으면 pickCrowGroupCountV365로 기본 조 수에 가장 가까우면서 3명 결승까지 이어지는 조 수를 고른다(3레인 100명: 34→12→6→3→결승 3명). 4·5·10·11명은 조당 1명 진출로는 3명 결승이 안 돼 기본값 그대로다. qa:match가 6~150명 연쇄를 검사한다.
 - 2026-12-10 v340: 가입 사이트 "내 가족"의 사람마다 "오늘 닉네임" 버튼(그 폰의 localStorage mtmTodayNick_{no}_{KST 날짜}, 오늘만)이 있고, 내 QR과 경기장 참석 칸이 그 값을 자동으로 쓴다. app.js는 바뀌지 않았다.
 - 2026-12-10 v341: 홈 화면/브라우저 아이콘을 사용자가 준 "미니카 아테네 경기장" 로고로 교체(관리자 사이트는 아래에 "관리자" 띠를 붙인 admin-* 아이콘). icons/ (favicon-32, icon-192, icon-512, icon-maskable-512, apple-touch-icon 180), 루트 manifest.webmanifest와 join/manifest.webmanifest(display browser). 기존 바로가기는 지우고 다시 추가해야 새 아이콘이 보인다.

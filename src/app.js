@@ -651,6 +651,7 @@ function shuffle(array) {
         groups[ranked[0].index].push(player);
       });
 
+      if (!fixedGroupCount && isCrowModeSafeV365()) balanceCrowGroupsV366(groups);
       const activeGroups = fixedGroupCount ? groups : groups.filter(group => group.length > 0);
 
       if (!fixedGroupCount && !forced && activeGroups.length > 1) {
@@ -665,6 +666,36 @@ function shuffle(array) {
       }
 
       return activeGroups;
+    }
+
+    // v366: 9강 depends on the planned group count (v365), but the team/rematch scoring above could
+    // fill some groups and leave one empty (6 players → 3+3+0), which dropped a group and ended the
+    // round in a 2-player final. Even the sizes out, moving whoever costs the least score.
+    function balanceCrowGroupsV366(groups) {
+      for (let guard = 0; guard < 200; guard += 1) {
+        let small = 0;
+        let large = 0;
+        groups.forEach((group, index) => {
+          if (group.length < groups[small].length) small = index;
+          if (group.length > groups[large].length) large = index;
+        });
+        if (groups[large].length - groups[small].length <= 1) return;
+        let pick = 0;
+        let pickScore = Infinity;
+        groups[large].forEach((player, index) => {
+          const temp = groups.map((group, groupIndex) => {
+            if (groupIndex === large) return group.filter((_, i) => i !== index);
+            if (groupIndex === small) return [...group, player];
+            return group;
+          });
+          const score = scoreGroups(temp);
+          if (score < pickScore) {
+            pick = index;
+            pickScore = score;
+          }
+        });
+        groups[small].push(groups[large].splice(pick, 1)[0]);
+      }
     }
 
     function generateStage(players, qualifierIndex, stageIndex, stageName, fixedGroupCount = null) {

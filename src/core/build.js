@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 365,
-    label: "BUILD v365 NINE-PLAYER ROUND FINAL",
-    title: "MINI4WD TOURNAMENT MAKER - v365 NINE-PLAYER ROUND FINAL",
+    version: 366,
+    label: "BUILD v366 EVEN 9강 HEATS",
+    title: "MINI4WD TOURNAMENT MAKER - v366 EVEN 9강 HEATS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 365,
-      app: 365,
+      build: 366,
+      app: 366,
       css: 364,
       operatorMobileCss: 358,
       og: 51
