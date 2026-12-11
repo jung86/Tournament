@@ -4003,7 +4003,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             ${renderOperatorSubheadV230({ title: "안내와 기록" })}
             <div class="operator-tool-primary-row-v230"><button class="primary manual-open-button" onclick="openUsageManual()">안내 열기</button></div>
             <div class="finalist-grid operator-tool-grid-v224 operator-tool-grid-v227">
-              <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&banner=1")}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
+              <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
               <div class="finalist-item"><b>기본 모양 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=basic")}" onclick="this.select()" title="화면 아래 한 줄 막대 모양의 OBS 브라우저 소스 주소" /></div>
               <div class="finalist-item"><b>핸드폰 방송 도우미</b><br><a class="mini-input" style="display:block;text-decoration:none" href="${escapeAttr(`${location.origin}${location.pathname.replace(/[^/]*$/, "")}stream.html?venue=${encodeURIComponent(currentVenueName() || state.tournament.venue || "")}`)}" target="_blank" rel="noopener" title="고프로와 핸드폰(PRISM)만으로 유튜브 방송하는 방법과 주소 만들기">고프로+핸드폰 방송 열기</a></div>
               ${renderTimingSettingsV312()}
@@ -12504,8 +12504,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : 1,
         showTitle: params.get("title") !== "0",
         showTeam: params.get("team") !== "0",
-        // v373: &banner=1 shows an F1-style event bar with the tournament name; &banner=문구 shows that text.
-        banner: (() => { const raw = String(params.get("banner") || "").trim(); return !raw || raw === "0" ? "" : raw; })(),
+        // v374: the F1-style event bar is on by default (tournament name); &banner=문구 shows that text, &banner=0 hides it.
+        banner: (() => { const raw = String(params.get("banner") || "").trim(); return raw === "0" ? "" : raw || "1"; })(),
         style: params.get("style") === "basic" ? "basic" : "race",
         board: params.get("board") === "1",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.

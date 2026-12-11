@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 373,
-    label: "BUILD v373 F1 EVENT BAR",
-    title: "MINI4WD TOURNAMENT MAKER - v373 F1 EVENT BAR",
+    version: 374,
+    label: "BUILD v374 EVENT BAR DEFAULT",
+    title: "MINI4WD TOURNAMENT MAKER - v374 EVENT BAR DEFAULT",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 373,
-      app: 373,
+      build: 374,
+      app: 374,
       css: 364,
       operatorMobileCss: 358,
       og: 51
