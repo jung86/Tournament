@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 369,
-    label: "BUILD v369 MEMBER INSPECTION",
-    title: "MINI4WD TOURNAMENT MAKER - v369 MEMBER INSPECTION",
+    version: 370,
+    label: "BUILD v370 VIEWER HTTPS FALLBACK",
+    title: "MINI4WD TOURNAMENT MAKER - v370 VIEWER HTTPS FALLBACK",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 369,
-      app: 369,
+      build: 370,
+      app: 370,
       css: 364,
       operatorMobileCss: 358,
       og: 51

@@ -4985,6 +4985,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
         </button>
       `;
     }
+    const VIEWER_LONG_POLL_KEY_V370 = "mini4wdViewerLongPollV370";
+
     function initFirebase() {
       if (firebaseDb) return firebaseDb;
       try {
@@ -4994,6 +4996,10 @@ function setBroadcastStage(roundIndex, stageIndex) {
         }
         firebaseApp = firebase.apps && firebase.apps.length ? firebase.app() : firebase.initializeApp(FIREBASE_CONFIG);
         firebaseDb = firebase.database();
+        // v370: a viewer whose Wi-Fi blocked the realtime socket switches to plain HTTPS polling.
+        try {
+          if (isPublicViewerRoute() && localStorage.getItem(VIEWER_LONG_POLL_KEY_V370) === "1") firebaseDb.INTERNAL?.forceLongPolling?.();
+        } catch (error) {}
         firebaseOnline = true;
         refreshFirebaseServerTimeOffsetV279(firebaseDb).catch(() => false);
         return firebaseDb;
@@ -12311,6 +12317,16 @@ function normalizePlayerForFinal(player, extra = {}) {
         });
       });
 
+      // v370: with no approved venue listed (or none readable), still show running tournaments so TV can open them.
+      if (!venueMap.size) {
+        tournaments.forEach(item => {
+          const key = venueKey(item);
+          const venueName = String(item?.venueName || item?.venueId || "").trim();
+          if (!key || key === "all" || !venueName || venueMap.has(key) || effectiveLiveStatus(item) !== "running") return;
+          venueMap.set(key, { venueId: item.venueId || key, venueName, approved: true, source: "running-live" });
+        });
+      }
+
       const liveByVenue = new Map();
       tournaments.forEach(item => {
         const key = venueKey(item);
@@ -13234,6 +13250,18 @@ function normalizePlayerForFinal(player, extra = {}) {
         document.body.classList.add("tv-mode");
         app.innerHTML = `<div class="tv-wrap"><div class="tv-empty"><div class="tv-brand-line"><small>MINI4WD TOURNAMENT MAKER</small></div><strong>라이브 연결중</strong></div></div>`;
       }
+      setTimeout(async () => {
+        const params = getHashParams();
+        if ((params.get("t") || params.get("tournamentId")) || (params.get("view") || "") !== safeView) return;
+        const raw = await readPublicOverRestV370(PUBLIC_LIVE_PATH, `?orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=${PUBLIC_LIVE_RECENT_LIMIT}`);
+        const again = getHashParams();
+        if ((again.get("t") || again.get("tournamentId")) || (again.get("view") || "") !== safeView) return;
+        const latest = raw ? findLatestPublicLiveEntryV267(raw) : null;
+        if (latest?.id) {
+          try { localStorage.setItem(VIEWER_LONG_POLL_KEY_V370, "1"); } catch (error) {}
+          location.hash = `view=${safeView}&t=${encodeURIComponent(latest.id)}`;
+        }
+      }, 4000);
       db.ref(PUBLIC_LIVE_PATH).orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT).get()
         .then(snapshot => {
           const params = getHashParams();
@@ -13432,6 +13460,43 @@ function stopLiveLobbyRealtimeV50() {
       bind("history", PUBLIC_HISTORY_PATH, ref => ref.orderByChild("createdAt").limitToLast(PUBLIC_HISTORY_RECENT_LIMIT));
       bind("venues", PUBLIC_VENUES_PATH);
       if (typeof PUBLIC_VENUE_DIRECTORY_PATH !== "undefined") bind("directory", PUBLIC_VENUE_DIRECTORY_PATH);
+      // v370: some Wi-Fi blocks the realtime socket, so the lobby stays empty. If nothing arrived after
+      // a few seconds, read the same public paths over plain HTTPS, and make the next viewer page
+      // (TV 보기, 새로고침) connect by HTTPS polling instead of the socket.
+      setTimeout(() => {
+        const hasData = ["live", "history", "venues", "directory"].some(key => cache[key] && Object.keys(cache[key]).length);
+        if (hasData || !document.querySelector(".live-lobby-shell-v89, .live-lobby-page-v89")) return;
+        if (!document.body.classList.contains("live-lobby-page-v89")) return;
+        try { localStorage.setItem(VIEWER_LONG_POLL_KEY_V370, "1"); } catch (error) {}
+        loadLobbyOverRestV370(cache, draw);
+      }, 5000);
+    }
+
+    async function readPublicOverRestV370(path, query = "") {
+      const base = String(FIREBASE_CONFIG?.databaseURL || "").replace(/\/$/, "");
+      if (!base || typeof fetch !== "function") return null;
+      try {
+        const response = await fetch(`${base}/${path}.json${query}`, { cache: "no-store" });
+        if (!response.ok) return null;
+        return await response.json();
+      } catch (error) {
+        console.warn(`public https read failed: ${path}`, error);
+        return null;
+      }
+    }
+
+    async function loadLobbyOverRestV370(cache, draw) {
+      const read = async (key, path, query = "") => {
+        const value = await readPublicOverRestV370(path, query);
+        if (value && typeof value === "object" && !(cache[key] && Object.keys(cache[key]).length)) cache[key] = value;
+      };
+      await Promise.all([
+        read("live", PUBLIC_LIVE_PATH, `?orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=${PUBLIC_LIVE_RECENT_LIMIT}`),
+        read("history", PUBLIC_HISTORY_PATH, `?orderBy=${encodeURIComponent('"createdAt"')}&limitToLast=${PUBLIC_HISTORY_RECENT_LIMIT}`),
+        read("venues", PUBLIC_VENUES_PATH),
+        read("directory", PUBLIC_VENUE_DIRECTORY_PATH)
+      ]);
+      if (document.body.classList.contains("live-lobby-page-v89")) draw();
     }
 
     function watchFirebaseState(viewType) {
@@ -13461,6 +13526,8 @@ function stopLiveLobbyRealtimeV50() {
       };
       let received = false;
       let lastAppliedUpdatedAt = 0;
+      let restFeedingV370 = false;
+      let lastRestApplyV370 = 0;
       __publicLiveWatchFallbackTimer = setTimeout(() => {
         if (received || !currentPublicLiveWatchMatchesRoute()) return;
         if (viewType === "tv-live") {
@@ -13505,8 +13572,19 @@ function stopLiveLobbyRealtimeV50() {
         db.ref(`${PUBLIC_LIVE_PATH}/${tournamentId}/state`),
         db.ref(`${PUBLIC_LIVE_PATH}/${tournamentId}`)
       ];
+      const watchStartedAtV370 = Date.now();
       const pollLivePayloadV268 = () => {
         if (!currentPublicLiveWatchMatchesRoute()) return;
+        // v370: socket blocked (some Wi-Fi) → nothing arrives; keep the screen fed over plain HTTPS.
+        if (Date.now() - watchStartedAtV370 > 4000 && (!received || Date.now() - lastRestApplyV370 > 2400)) {
+          if (!received) { try { localStorage.setItem(VIEWER_LONG_POLL_KEY_V370, "1"); } catch (error) {} }
+          if (!received || restFeedingV370) {
+            restFeedingV370 = true;
+            readPublicOverRestV370(`${PUBLIC_LIVE_PATH}/${tournamentId}`).then(raw => {
+              if (raw && currentPublicLiveWatchMatchesRoute()) { lastRestApplyV370 = Date.now(); applyLivePayload(raw); }
+            });
+          }
+        }
         const updatedRef = db.ref(`${PUBLIC_LIVE_PATH}/${tournamentId}/updatedAt`);
         const liveRef = db.ref(`${PUBLIC_LIVE_PATH}/${tournamentId}`);
         updatedRef.get()

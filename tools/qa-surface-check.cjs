@@ -255,6 +255,11 @@ async function installLocalRouteStubs(page) {
       route.fulfill({ status: 200, contentType: "application/javascript; charset=utf-8", body: firebaseStub });
       return;
     }
+    // v370: viewer HTTPS fallback reads the same public paths over REST; the stub has no such data.
+    if (/firebasedatabase\.app\/.*\.json/.test(url)) {
+      route.fulfill({ status: 200, contentType: "application/json; charset=utf-8", body: "null" });
+      return;
+    }
     if (url.startsWith(`http://127.0.0.1:${port}/`)) {
       route.continue();
       return;
