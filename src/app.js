@@ -1359,7 +1359,9 @@ function shuffle(array) {
     }
     try { window.forceEndTournament = forceEndTournament; } catch (error) {}
 
-    async function prepareNewTournamentFromFinished() {
+    async function prepareNewTournamentFromFinished(options = {}) {
+      const skipConfirmV359 = options?.skipConfirm === true;
+      const skipRecordV359 = options?.skipRecord === true;
       ensureStateDefaults();
       if (state.tournament.status === "running") {
         alert("진행 중 대회는 먼저 종료하세요.");
@@ -1369,7 +1371,7 @@ function shuffle(array) {
         alert("종료 상태가 아직 서버에 저장되지 않았습니다. 먼저 '종료 저장 재시도'를 완료하세요.");
         return;
       }
-      if (!confirm("현재 화면을 새 대회 준비 상태로 전환할까요?\n기존 종료 기록은 결과 기록에 유지됩니다.")) return;
+      if (!skipConfirmV359 && !confirm("현재 화면을 새 대회 준비 상태로 전환할까요?\n기존 종료 기록은 결과 기록에 유지됩니다.")) return;
       if (state.tournament.status === "finished" || state.tournament.status === "archived") {
         const finishedTournamentId = getWritableTournamentIdV278(state);
         const finishedRegistryGeneration = String(state.tournament?.activeRegistryGeneration || "");
@@ -1378,7 +1380,7 @@ function shuffle(array) {
         // private attempt is retained only as an audit record and must never
         // become a result-history entry through the manual rollover path.
         const terminalConflictRetired = state.tournament?.terminalSyncConflictV278?.reason === "divergent-terminal-public";
-        if (!terminalConflictRetired) saveTournamentRecord();
+        if (!terminalConflictRetired && !skipRecordV359) saveTournamentRecord();
         await releaseActiveTournamentForVenue("finished-clear", finishedTournamentId, finishedRegistryGeneration, finishedVenueId);
         if (typeof window.releaseOperationLeaseV178 === "function") {
           try {
@@ -3141,8 +3143,33 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
     window.openEmergencyAdjustV355 = openEmergencyAdjustV355;
 
+    /* v359: 이미 종료된 잘못된 대회는 저장된 결과 기록을 지우고(관리자만, 서버 규칙도 관리자만 삭제 허용) 새 대회 준비로 넘어간다. */
+    async function deleteFinishedTournamentV359() {
+      ensureStateDefaults();
+      if (!["finished", "archived"].includes(state.tournament?.status || "")) return false;
+      if (!isAdminUser()) { alert("종료된 대회 기록은 관리자 계정만 지울 수 있어요."); return false; }
+      if (state.tournament.finishSyncPending) { alert("종료 상태가 아직 서버에 저장되지 않았습니다. 먼저 '종료 저장 재시도'를 완료하세요."); return false; }
+      const name = state.tournament.name || "(이름 없는 대회)";
+      if (!confirm(`[1/2] 종료된 "${name}" 대회를 지울까요?\n결과 기록과 시즌 랭킹에서도 빠지고, 화면은 새 대회 준비로 넘어가요.\n선수 명단은 그대로 남아요.`)) return false;
+      const id = getWritableTournamentIdV278(state) || state.tournament.recordId || "";
+      const venueId = currentVenueId();
+      if (!id) { alert("이 대회의 기록 번호를 찾지 못해 지우지 않았어요."); return false; }
+      const deleted = await deleteAdminTournamentRecord(id, venueId, { confirmText: "[2/2] 지우면 되돌릴 수 없어요. 정말 지울까요?", afterDelete: () => {} });
+      if (!deleted) return false;
+      try { logTournamentAction("종료 대회 삭제", name); } catch (error) {}
+      await prepareNewTournamentFromFinished({ skipConfirm: true, skipRecord: true });
+      alert("대회를 지웠어요. 선수 명단은 남아 있어서 바로 다시 만들 수 있어요.");
+      return true;
+    }
+    window.deleteFinishedTournamentV359 = deleteFinishedTournamentV359;
+
     /* v358: 잘못 만든 진행 중 대회를 지우는 칸. 기존 강제 종료(대진·결과·점수를 지우고 기록 없이 끝냄)를 그대로 쓴다. */
     function renderDeleteTournamentCardV358() {
+      const finishedV359 = ["finished", "archived"].includes(state.tournament?.status || "");
+      if (finishedV359) {
+        if (!isAdminUser()) return "";
+        return `<section class="card delete-tournament-card-v358" id="deleteTournamentCardV358"><h2>잘못 만든 대회 지우기</h2><p class="hint">이미 끝난 대회예요. 지우면 결과 기록과 시즌 랭킹에서도 빠지고, 새 대회 준비 화면으로 넘어가요. 선수 명단은 그대로 남아요.</p><button class="danger" style="width:100%; margin-top:8px;" onclick="deleteFinishedTournamentV359()">이 대회 지우기</button></section>`;
+      }
       if (state.tournament?.status !== "running" || !state.tournament?.liveId || !canOperate()) return "";
       return `<section class="card delete-tournament-card-v358" id="deleteTournamentCardV358"><h2>잘못 만든 대회 지우기</h2><p class="hint">대진·결과·점수를 모두 지우고 기록에도 남기지 않아요. 선수 명단은 그대로 남아서 바로 다시 만들 수 있어요.</p><button class="danger" style="width:100%; margin-top:8px;" onclick="forceEndTournament()">이 대회 지우기</button></section>`;
     }
