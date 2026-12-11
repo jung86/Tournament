@@ -3847,6 +3847,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
           <div class="operator-controller-actions-v226 ${secondaryActions.length >= 4 ? "is-many-v362" : ""}" role="group" aria-label="운영 보조 작업">
             ${secondaryActions.map(action => `<button type="button" class="${escapeAttr(action.className)}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>`).join("")}
           </div>
+          ${state.tournament?.status === "running" && canOperate() && currentStage ? renderEntryShowTimeSettingV364() : ""}
           <div class="operator-controller-group-size-v226">${renderGroupSizeControl()}</div>
         </div>
       </div>`;
@@ -3924,7 +3925,6 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <div class="finalist-grid operator-tool-grid-v224 operator-tool-grid-v227">
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
               <div class="finalist-item"><b>기본 모양 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=basic")}" onclick="this.select()" title="화면 아래 한 줄 막대 모양의 OBS 브라우저 소스 주소" /></div>
-              ${renderEntryShowTimeSettingV364()}
               <div class="finalist-item"><b>핸드폰 방송 도우미</b><br><a class="mini-input" style="display:block;text-decoration:none" href="${escapeAttr(`${location.origin}${location.pathname.replace(/[^/]*$/, "")}stream.html?venue=${encodeURIComponent(currentVenueName() || state.tournament.venue || "")}`)}" target="_blank" rel="noopener" title="고프로와 핸드폰(PRISM)만으로 유튜브 방송하는 방법과 주소 만들기">고프로+핸드폰 방송 열기</a></div>
               ${renderTimingSettingsV312()}
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
@@ -11696,7 +11696,7 @@ function normalizePlayerForFinal(player, extra = {}) {
     function renderEntryShowTimeSettingV364() {
       const current = getEntryShowSecondsV364();
       const label = value => value === 0 ? "내릴 때까지" : value >= 60 ? `${value / 60}분` : `${value}초`;
-      return `<div class="finalist-item entry-show-time-v364"><b>엔트리 방송 시간</b><br><select class="mini-input" onchange="setSetting('entryShowSeconds', Number(this.value))" title="경기 화면의 엔트리 방송 버튼을 눌렀을 때 대진표가 떠 있는 시간">${ENTRY_SHOW_CHOICES_V364.map(value => `<option value="${value}" ${value === current ? "selected" : ""}>${label(value)}</option>`).join("")}</select></div>`;
+      return `<label class="entry-show-time-v364"><span>엔트리 방송 시간</span><select class="mini-input" onchange="setSetting('entryShowSeconds', Number(this.value))" title="엔트리 방송 버튼을 눌렀을 때 대진표가 떠 있는 시간">${ENTRY_SHOW_CHOICES_V364.map(value => `<option value="${value}" ${value === current ? "selected" : ""}>${label(value)}</option>`).join("")}</select></label>`;
     }
     function publicEntryShowV363(sourceState) {
       const show = sourceState?.entryShowV363;

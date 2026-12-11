@@ -23815,3 +23815,17 @@ html body.surface-operator:not(.tv-mode) .operator-page-body-v227 .delete-tourna
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
+
+/* v364: entry broadcast duration, next to the entry button on the match screen */
+html body.surface-operator:not(.tv-mode) .operator-controller-grid-v226 .entry-show-time-v364 {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #334155;
+}
+html body.surface-operator:not(.tv-mode) .operator-controller-grid-v226 .entry-show-time-v364 span { flex: none; white-space: nowrap; }
+html body.surface-operator:not(.tv-mode) .operator-controller-grid-v226 .entry-show-time-v364 select { flex: 1; min-width: 0; max-width: 220px; }
