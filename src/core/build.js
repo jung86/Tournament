@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 355,
-    label: "BUILD v355 QUICK PLAYER DROP ADD",
-    title: "MINI4WD TOURNAMENT MAKER - v355 QUICK PLAYER DROP ADD",
+    version: 356,
+    label: "BUILD v356 DELETE ANY RECORD",
+    title: "MINI4WD TOURNAMENT MAKER - v356 DELETE ANY RECORD",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 355,
-      app: 355,
+      build: 356,
+      app: 356,
       css: 354,
       operatorMobileCss: 331,
       og: 51

@@ -10476,9 +10476,9 @@ function exportTournamentCsv() {
       const kind = recordKindV350(record);
       const kindBtn = (to, label) => `<button type="button" class="ghost" data-app-action="set-dashboard-record-kind" data-kind="${to}" ${ids}>${label}</button>`;
       const admin = isAdminUser() && record.id
-        ? `<div class="dr-admin-v345">${kind === "normal" ? kindBtn("trophy", "🏆 상패전으로") + `<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button>`
+        ? `<div class="dr-admin-v345">${kind === "normal" ? kindBtn("trophy", "🏆 상패전으로")
           : kind === "trophy" ? kindBtn("grand", "👑 왕중왕전으로") + kindBtn("normal", "일반으로")
-          : kindBtn("trophy", "🏆 상패전으로") + kindBtn("normal", "일반으로")}</div>`
+          : kindBtn("trophy", "🏆 상패전으로") + kindBtn("normal", "일반으로")}<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button></div>`
         : "";
       return `<details class="dr-row-v345"><summary><span class="dr-date-v345">${escapeHtml(recordDateTextV345(record))}</span><span class="dr-name-v345">${kind === "grand" ? `<span class="dr-crown-v350">👑</span>` : ""}${escapeHtml(record.tournamentName || "(이름 없는 대회)")}</span><b class="dr-win-v345">🥇 ${escapeHtml(winner)}</b></summary><div class="dr-more-info-v345">${extra}${admin}</div></details>`;
     }
@@ -10499,7 +10499,7 @@ function exportTournamentCsv() {
         ? `아직 상패전 기록이 없어요. 대회를 만들 때 "🏆 상패전"을 고르면 여기에 나와요.`
         : kind === "grand" ? `아직 왕중왕전 기록이 없어요. 대회를 만들 때 "👑 왕중왕전"을 고르면 여기에 나와요.`
         : "일반 경기 기록이 없어요.";
-      const hint = kind === "normal" && isAdminUser() && normals.length ? `<p class="dr-hint-v345">줄을 누르면 "삭제" 버튼이 나와요. 지우기 전에 한 번 더 물어봐요.</p>` : "";
+      const hint = isAdminUser() && list.length ? `<p class="dr-hint-v345">줄을 누르면 "삭제" 버튼이 나와요. 지우기 전에 한 번 더 물어봐요.</p>` : "";
       return `<section class="card ui-panel-v212 dashboard-results-v345 is-${kind === "grand" ? "trophy is-grand" : kind}">
         <div class="dr-head-v345"><h3>대회 결과</h3><div class="dr-tabs-v345" role="group" aria-label="대회 종류">${tabs}</div></div>
         ${hint}
@@ -10520,9 +10520,9 @@ function exportTournamentCsv() {
     function deleteDashboardRecordV345(id, venueId) {
       const record = (window.__dashboardRecords || []).find(item => item && item.id === id);
       if (!record) return false;
-      if (isTrophyRecordV345(record)) { alert("상패전 기록은 여기서 지울 수 없어요. 먼저 \"일반으로 바꾸기\"를 누르세요."); return false; }
       const podium = recordPodiumV345(record);
-      const text = `이 일반 경기 기록을 삭제할까요?\n\n${record.tournamentName || "(이름 없는 대회)"}\n${[recordDateTextV345(record), record.venueName || ""].filter(Boolean).join(" · ")}${podium.first.length ? `\n우승: ${podium.first.join(", ")}` : ""}\n\n지우면 되돌릴 수 없고, 시즌 랭킹·통계에서도 빠집니다.`;
+      const kindLabel = isGrandRecordV350(record) ? "왕중왕전" : isTrophyRecordV345(record) ? "상패전" : "일반 경기";
+      const text = `이 ${kindLabel} 기록을 삭제할까요?\n\n${record.tournamentName || "(이름 없는 대회)"}\n${[recordDateTextV345(record), record.venueName || ""].filter(Boolean).join(" · ")}${podium.first.length ? `\n우승: ${podium.first.join(", ")}` : ""}\n\n지우면 되돌릴 수 없고, 시즌 랭킹·통계에서도 빠집니다.`;
       return deleteAdminTournamentRecord(id, venueId || record.venueId || "", { confirmText: text, afterDelete: () => removeDashboardRecordLocallyV345(id) });
     }
 
@@ -10596,7 +10596,7 @@ function exportTournamentCsv() {
         "#app .dr-win-v345{flex:none;font-size:20px;color:#0f172a}",
         "#app .dr-more-info-v345{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:0 2px 12px 56px;font-size:16px;color:#334155}",
         "#app .dr-sub-v345{width:100%;font-size:13px;color:#64748b}",
-        "#app .dr-admin-v345{display:flex;gap:6px;width:100%}",
+        "#app .dr-admin-v345{display:flex;flex-wrap:wrap;gap:6px;width:100%}",
         "#app .dr-admin-v345 button{width:auto!important;min-height:36px!important;padding:0 12px!important;font-size:13px!important;white-space:nowrap!important}",
         "#app .dr-empty-v345{padding:12px 2px;font-size:16px;color:#64748b;border-top:1px solid #e2e8f0}",
         "#app .dr-more-v345{margin-top:8px;width:100%;min-height:40px}",
