@@ -3128,12 +3128,25 @@ function setBroadcastStage(roundIndex, stageIndex) {
       renderOperator();
     }
 
+    /* v355: 경기 화면의 "선수 빼기·추가" 버튼 → 기타 탭 맨 위의 참가자 조정 칸으로 바로 이동 */
+    function openEmergencyAdjustV355() {
+      if (!canOperate()) return;
+      if (isOperatorSectionTabsV323()) setOperatorMobileSectionV323("tools");
+      requestAnimationFrame(() => {
+        const card = document.getElementById("emergencyAdjustCardV355");
+        if (!card) return;
+        const top = card.getBoundingClientRect().top + window.scrollY - 12;
+        window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+      });
+    }
+    window.openEmergencyAdjustV355 = openEmergencyAdjustV355;
+
     function renderEmergencyAdjustPanel() {
       const isRunning = state.tournament?.status === "running";
       const players = getAllStagePlayers();
       const withdrawn = getWithdrawnPlayerIdSet();
       const options = players.map(player => `<option value="${escapeAttr(player.id)}">${escapeHtml(player.name)}${player.team ? " / " + escapeHtml(player.team) : ""}${withdrawn.has(String(player.id)) ? " · 제외됨" : ""}</option>`).join("");
-      return `<section class="card emergency-adjust-card-v99"><h2>참가자 조정</h2><div class="emergency-adjust-grid-v99"><div><label>추가 선수명</label><input class="mini-input" id="emergencyAddName" placeholder="현장 추가 선수" /></div><div><label for="emergencyAddTeam">팀명</label><input class="mini-input" id="emergencyAddTeam" placeholder="선택" /></div></div><button class="primary" style="width:100%; margin-top:8px;" onclick="emergencyAddParticipant()">경기 명단에 추가</button><div style="margin-top:12px;"><label>제외 선수</label><select class="mini-input" id="emergencyWithdrawPlayer"><option value="">선수 선택</option>${options}</select></div><button class="danger" style="width:100%; margin-top:8px;" onclick="emergencyWithdrawParticipant()">이후 경기에서 제외</button>${withdrawn.size ? `<p class="hint" style="margin-top:8px;">제외 처리: ${Array.from(withdrawn).length}명</p>` : ""}</section>`;
+      return `<section class="card emergency-adjust-card-v99" id="emergencyAdjustCardV355"><h2>선수 빼기·추가</h2><div class="emergency-adjust-grid-v99"><div><label for="emergencyAddName">추가할 선수</label><input class="mini-input" id="emergencyAddName" placeholder="이름 또는 #회원번호" /></div><div><label for="emergencyAddTeam">팀명</label><input class="mini-input" id="emergencyAddTeam" placeholder="선택" /></div></div><button class="primary" style="width:100%; margin-top:8px;" onclick="emergencyAddParticipant()">경기 명단에 추가</button><div style="margin-top:12px;"><label for="emergencyWithdrawPlayer">빠지는 선수 (차량 고장 등)</label><select class="mini-input" id="emergencyWithdrawPlayer"><option value="">선수 선택</option>${options}</select></div><button class="danger" style="width:100%; margin-top:8px;" onclick="emergencyWithdrawParticipant()">이후 경기에서 제외</button>${withdrawn.size ? `<p class="hint" style="margin-top:8px;">제외 처리: ${Array.from(withdrawn).length}명</p>` : ""}</section>`;
     }
 
     function setUiSurfaceV149(surface) {
@@ -3778,6 +3791,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const secondaryActions = [];
       if (currentStage) {
         secondaryActions.push({ label: "재추첨", onClick: `redrawCurrentStageV311(${roundIndex})`, className: "ghost" });
+        if (state.tournament?.status === "running" && canOperate()) secondaryActions.push({ label: "선수 빼기·추가", onClick: "openEmergencyAdjustV355()", className: "ghost" });
         if (isRevivalMode() && currentStage.type !== "revival" && currentStage.name !== "라운드 결승") {
           secondaryActions.push({ label: "패자부활전", onClick: `createRevivalStage(${roundIndex})`, className: "ghost" });
         }
@@ -3867,6 +3881,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return `<section class="operator-page ui-panel-v211 ui-panel-v224 operator-side-panel-v227 operator-tools-panel-v224 operator-tools-panel-v227 operator-static-panel-v236" id="operatorOpsAreaV183">
         ${renderUiPanelHeadV224({ title: "기타" })}
         <div class="operator-page-body operator-page-body-v224 operator-page-body-v227">
+          ${renderEmergencyAdjustPanel()}
           <section class="operator-tools-summary-v224 operator-tools-summary-v227 operator-unified-section-v230">
             ${renderOperatorSubheadV230({ title: "안내와 기록" })}
             <div class="operator-tool-primary-row-v230"><button class="primary manual-open-button" onclick="openUsageManual()">안내 열기</button></div>
@@ -3878,7 +3893,6 @@ function setBroadcastStage(roundIndex, stageIndex) {
               <div class="finalist-item download-mini operator-download-actions-v224 operator-download-actions-v227"><b>기록 저장</b><div class="operator-download-button-row-v243"><button onclick="exportTournamentCsv()">결과표</button><button onclick="exportTournamentJson()">전체 기록</button></div></div>
             </div>
           </section>
-          ${renderEmergencyAdjustPanel()}
           ${renderOperationPanel()}
         </div>
       </section>`;

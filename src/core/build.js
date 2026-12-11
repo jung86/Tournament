@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 354,
-    label: "BUILD v354 READABLE WARNINGS",
-    title: "MINI4WD TOURNAMENT MAKER - v354 READABLE WARNINGS",
+    version: 355,
+    label: "BUILD v355 QUICK PLAYER DROP ADD",
+    title: "MINI4WD TOURNAMENT MAKER - v355 QUICK PLAYER DROP ADD",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 354,
-      app: 354,
+      build: 355,
+      app: 355,
       css: 354,
       operatorMobileCss: 331,
       og: 51
