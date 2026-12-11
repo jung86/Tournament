@@ -12638,6 +12638,13 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-total { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 3px; background: #f5b82e; color: #1b1b1b; font-size: 14px; font-weight: 900; white-space: nowrap; }
       .ovl-rc-live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff2d2d; animation: rcBlinkV318 1s steps(2) infinite; vertical-align: 1px; }
       @keyframes rcBlinkV318 { 50% { opacity: .2; } }
+      /* v376: the leader on the final lap gets a gold sweep and a FINAL LAP badge on the live timing tower. */
+      .ovl-rc-row.is-last-lap { overflow: hidden; background: linear-gradient(90deg, rgba(255,196,0,.34), rgba(255,196,0,.08) 70%, transparent); box-shadow: inset 5px 0 0 #ffc400; animation: rcLastLapGlowV376 1.2s ease-in-out infinite; }
+      .ovl-rc-row.is-last-lap::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.38) 50%, transparent 65%); transform: translateX(-100%); animation: rcLastLapShineV376 1.6s linear infinite; }
+      .ovl-rc-row.is-last-lap .ovl-rc-pos { color: #111; background: #ffc400; border-radius: 3px; }
+      .ovl-rc-lastlap { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 3px; background: #ffc400; color: #111; font-size: 14px; font-weight: 900; font-style: italic; letter-spacing: .04em; white-space: nowrap; animation: rcBlinkV318 .8s steps(2) infinite; }
+      @keyframes rcLastLapGlowV376 { 50% { box-shadow: inset 5px 0 0 #ffc400, inset 0 0 22px rgba(255,196,0,.45); } }
+      @keyframes rcLastLapShineV376 { to { transform: translateX(100%); } }
       .ovl-rc-foot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: linear-gradient(90deg, #6a1fb0, #8f2bd6); font-size: 15px; font-weight: 800; white-space: nowrap; }
       .ovl-rc-foot b { font-size: 12px; letter-spacing: .14em; opacity: .9; }
       .ovl-rc-foot span { font-variant-numeric: tabular-nums; }
@@ -12833,7 +12840,10 @@ function normalizePlayerForFinal(player, extra = {}) {
         else if (row.co) val = `<span class="ovl-rc-out">OUT</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
         else val = row.laps ? `<em>L${escapeHtml(row.laps)}</em> ${escapeHtml(raceTimeV317(row.lastLapMs))}` : `<em>START</em>`;
         if (row.bestMs && best && row.bestMs === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.bestMs))}</span>`;
-        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
+        // v376: the leader who has started the last lap (e.g. lap 3 of 3) gets the FINAL LAP effect until the flag.
+        const lastLap = index === 0 && !live.waiting && !live.done && !row.finished && !row.co && Number(live.laps) > 0 && (Number(row.laps) || 0) >= Number(live.laps) - 1;
+        if (lastLap) val = `<span class="ovl-rc-lastlap">🏁 FINAL LAP</span> ${val}`;
+        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}${lastLap ? " is-last-lap" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
       const status = live.waiting ? "READY" : live.done ? "CHEQUERED FLAG" : `LAP ${lapNow}/${live.laps || "-"}`;
       const top = `<div class="ovl-rc-top"><b>${escapeHtml(live.groupName || "LIVE")}</b><small>LIVE</small></div>`;
