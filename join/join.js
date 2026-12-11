@@ -474,17 +474,21 @@
     return { name: `${year} 시즌`, start: `${year}-01-01`, end: `${year}-12-31` };
   }
 
-  async function loadRecords(force) {
-    if (ui.records && !force) return;
+  // First load: only this season's records (enough for points and rank). "지난 기록도 보기" loads the rest once.
+  async function loadRecords(force, all = false) {
+    if (ui.records && !force && !(all && !ui.recordsAll)) return;
     ui.recordsLoading = true;
     ui.recordsError = "";
     render();
     try {
-      const [history, settings] = await Promise.all([
-        db.ref("publicHistory").orderByChild("createdAt").limitToLast(2000).get().then(s => arr(s.val()).filter(item => Array.isArray(item.rows) || (item.rows && typeof item.rows === "object"))),
-        db.ref("seasonSettings").get().then(s => s.val()).catch(() => null)
-      ]);
+      const settings = ui.seasonSettings || await db.ref("seasonSettings").get().then(s => s.val()).catch(() => null);
+      const season = currentSeason(settings);
+      // createdAt is an ISO time; a day early covers KST tournaments that ended just after midnight.
+      const from = new Date(Date.parse(`${season.start}T00:00:00Z`) - 864e5).toISOString();
+      const query = all ? db.ref("publicHistory").orderByChild("createdAt").limitToLast(2000) : db.ref("publicHistory").orderByChild("createdAt").startAt(from);
+      const history = await query.get().then(s => arr(s.val()).filter(item => Array.isArray(item.rows) || (item.rows && typeof item.rows === "object")));
       ui.records = history.map(item => ({ ...item, rows: arr(item.rows) }));
+      ui.recordsAll = all;
       ui.seasonSettings = settings;
     } catch (error) {
       console.warn("records load failed", error);
@@ -568,8 +572,9 @@
     if (ui.recordsError) return `${title}<div class="err">${esc(ui.recordsError)}</div><button type="button" class="btn g" data-act="reload-records">다시 불러오기</button>`;
     if (!ui.records) return `${title}<div class="loading">기록 불러오는 중…</div>`;
     const s = memberStats(member.no);
+    const olderBtn = ui.recordsAll ? "" : `<button type="button" class="btn g" data-act="older-records" ${ui.recordsLoading ? "disabled" : ""}>${ui.recordsLoading ? "불러오는 중…" : "지난 시즌 기록도 보기"}</button>`;
     if (!s.total) {
-      return `${title}<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>아직 기록이 없어요</b><div class="muted" style="margin-top:6px">대회에 <b style="color:#eee9df">#${member.no}</b>로 나가면<br>대회가 끝난 뒤 여기에 성적이 쌓여요.</div></div>`;
+      return `${title}<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>${ui.recordsAll ? "아직 기록이 없어요" : "이번 시즌 기록이 없어요"}</b><div class="muted" style="margin-top:6px">대회에 <b style="color:#eee9df">#${member.no}</b>로 나가면<br>대회가 끝난 뒤 여기에 성적이 쌓여요.<br>이름만 적고 나가면 안 쌓여요.</div></div>${olderBtn}`;
     }
     const list = ui.statsMore ? s.events : s.events.slice(0, 10);
     const rows = list.map(item => `<div class="ev ev-${item.tier}"><div class="ev-main"><b>${esc(item.name)}</b><span>${esc(item.day.slice(5).replace("-", "."))} · ${esc(item.venue)}${item.grand ? " · 👑 왕중왕전" : item.trophy ? " · 🏆 상패전" : ""}</span></div><div class="ev-res"><b>${TIER_LABEL[item.tier]}</b>${item.inSeason ? `<span>+${item.points}점</span>` : ""}</div></div>`).join("");
@@ -579,7 +584,7 @@
         <div class="season-row"><div><span class="big">${s.seasonPoints}</span>점</div><div class="rank">${s.rank ? `전체 <b>${s.rank}위</b><span>/ ${s.ranked}명</span>` : "<span>아직 순위 없음</span>"}</div></div>
         <a class="link" href="../#view=season">시즌 랭킹 전체 보기 →</a></div>
       <div class="stat-grid">
-        <div><b>${s.total}</b><span>대회</span></div>
+        <div><b>${s.total}</b><span>${ui.recordsAll ? "대회" : "시즌 대회"}</span></div>
         <div><b>${s.champion}</b><span>우승</span></div>
         <div><b>${s.podium}</b><span>3위 안</span></div>
         <div><b>${s.heats ? `${heatRate}%` : "-"}</b><span>조 진출률</span></div>
@@ -587,7 +592,8 @@
       ${s.heats ? `<div class="hint c">조 경기 ${s.heats}번 중 ${s.heatWins}번 진출 · 결승 ${s.finals}번</div>` : ""}
       <label>대회 기록</label>
       <div class="card ev-list">${rows}</div>
-      ${!ui.statsMore && s.events.length > 10 ? `<button type="button" class="btn g" data-act="stats-more">${s.events.length - 10}개 더 보기</button>` : ""}`;
+      ${!ui.statsMore && s.events.length > 10 ? `<button type="button" class="btn g" data-act="stats-more">${s.events.length - 10}개 더 보기</button>` : ""}
+      ${olderBtn}`;
   }
 
   /* running order: find my heat in today's running tournaments */
@@ -629,16 +635,28 @@
   }
 
   async function loadLives() {
+    const before = ui.view === "family" ? liveBanner() + navBar() : "";
     try {
       // Only running tournaments (status is indexed), so a phone left open does not pull finished ones every 20 seconds.
       const snap = await db.ref("publicLive").orderByChild("status").equalTo("running").limitToLast(10).get();
       const now = Date.now();
       ui.lives = arr(snap.val()).filter(item => item && (item.status === "running" || item.state?.tournament?.status === "running") && (!Number(item.updatedAt) || now - Number(item.updatedAt) < LIVE_MAX_AGE_MS));
+      // A v357+ operator sends memberNo for members. Then a slot without one is a guest: never match it by nickname.
+      ui.lives.forEach(live => {
+        const slots = [];
+        const st = live.state || {};
+        arr(st.qualifierRounds).forEach(round => arr(round.stages).forEach(stage => arr(stage.groups).forEach(group => slots.push(...arr(group.slots)))));
+        if (st.finalRace) [...arr(st.finalRace.groups), st.finalRace.group].filter(Boolean).forEach(group => slots.push(...arr(group.slots)));
+        if (slots.some(slot => slot.memberNo != null)) slots.forEach(slot => { if (slot.memberNo == null) slot.memberNo = 0; });
+      });
     } catch (error) {
       console.warn("live load failed", error);
       ui.lives = ui.lives || [];
     }
-    if ((ui.view === "family" || ui.view === "live") && !ui.qrNo) render();
+    if (ui.qrNo) return;
+    if (ui.view === "live") return render();
+    // On 내 가족 the 자녀 추가 form may be half typed: redraw only when the banner changed and nobody is typing.
+    if (ui.view === "family" && liveBanner() + navBar() !== before && !(document.activeElement && root.contains(document.activeElement) && document.activeElement.matches("input")) && !Array.from(root.querySelectorAll('form[data-form="child"] input[name="realName"], form[data-form="child"] input[name="nickname"]')).some(input => input.value)) render();
   }
   let liveTimer = 0;
   function syncLivePolling() {
@@ -934,8 +952,9 @@
       if (target.dataset.menu === "stats") return openStats(0);
       return go(target.dataset.menu);
     }
-    if (target.dataset.act === "reload-records") return loadRecords(true);
+    if (target.dataset.act === "reload-records") return loadRecords(true, ui.recordsAll);
     if (target.dataset.act === "stats-more") { ui.statsMore = true; return render(); }
+    if (target.dataset.act === "older-records") return loadRecords(true, true);
     if (target.dataset.act === "install") { if (window.mtmInstallV342) window.mtmInstallV342.prompt().then(outcome => { if (outcome === "accepted") ui.installed = true; render(); }); return; }
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));

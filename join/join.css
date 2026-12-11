@@ -106,3 +106,4 @@ label{display:block;font-size:14px;color:#cfc8bb;margin:16px 0 6px;font-weight:7
 .live-banner{display:flex;align-items:center;gap:8px;width:100%;margin-top:12px;padding:12px;border-radius:14px;border:1px solid #4d7fd8;background:linear-gradient(160deg,#122441,#121e18);color:#eee9df;text-align:left;cursor:pointer;font-size:14px}
 .live-banner .lb-text{flex:1;min-width:0}.live-banner .lb-go{font-size:22px;color:#9ab9f3}
 .live-banner.now{border-color:#f8d56b;background:rgba(248,213,107,.14)}
+label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
