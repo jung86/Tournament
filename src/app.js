@@ -9157,6 +9157,7 @@ function parseBooleanCell(value, defaultValue = false) {
       return player.team ? `${label}/${player.team}` : label;
     }
     function rosterInListV383(player) {
+      if (linkedMemberNoV384(player)) return memberInListV382(linkedMemberNoV384(player));
       const no = playerNoOfV329(player);
       const name = String(player.nickname || player.name || "").trim();
       return parseQuickListV315(state.inputText).entries.some(entry => (no && Number(entry.no) === no) || (!entry.no && entry.name === name && String(entry.team || "") === String(player.team || "")));
@@ -9164,9 +9165,82 @@ function parseBooleanCell(value, defaultValue = false) {
     function rosterByKeyV383(key) {
       return venueRosterV383().find(player => rosterRecordKey(player) === key) || null;
     }
+    /* v384: a registered player can be linked to the same person's member number. The roster keeps
+       memberNo, and seasonSettings/links ("venueId__rosterNo" -> member no) makes past records add up
+       under the member everywhere the season ranking is shown. Admins only (season settings are admin-written). */
+    function linkedMemberNoV384(player) {
+      const n = Number(player?.memberNo);
+      return isMemberNoV331(n) && memberCacheV331[n] ? n : 0;
+    }
+    function linkCandidatesV384(player) {
+      return Object.entries(memberCacheV331 || {}).map(([no, item]) => ({ no: Number(no), ...item }))
+        .filter(item => isMemberNoV331(item.no) && sameNameV383(item.nickname, player.nickname || player.name) && (!item.team || !player.team || sameNameV383(item.team, player.team)));
+    }
+    function memberLinkedRosterV384(no) {
+      return venueRosterV383().filter(player => linkedMemberNoV384(player) === Number(no));
+    }
+    async function saveRosterLinkV384(player, memberNo) {
+      const db = initFirebase();
+      if (!db || !isAdminUser()) throw new Error("관리자 계정에서만 연결할 수 있어요.");
+      const rosterNo = playerNoOfV329(player);
+      const venueId = String(player.venueId || currentVenueId());
+      if (!rosterNo) throw new Error("번호가 없는 선수예요. 선수 명단에서 번호를 받은 뒤 연결하세요.");
+      const key = seasonLinkKeyV384(venueId, rosterNo);
+      const settings = await db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null);
+      if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`links/${key}`]: memberNo || null, updatedAt: Date.now() });
+      else if (memberNo) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], links: { [key]: memberNo }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+      const roster = loadRoster();
+      let changed = null;
+      const next = roster.map(item => {
+        if (rosterRecordKey(item) !== rosterRecordKey(player)) return item;
+        changed = normalizeRosterPlayer({ ...item, memberNo: memberNo || null });
+        return changed;
+      });
+      if (changed) { saveRoster(next); persistAdminRosterPlayer(changed); }
+    }
+    async function linkRosterV384(key) {
+      const player = rosterByKeyV383(key);
+      if (!player) return showError("선수를 찾지 못했어요.");
+      const candidates = linkCandidatesV384(player);
+      const hint = candidates.length ? `같은 이름 회원: ${candidates.map(item => `#${item.no} ${item.nickname || ""}`).join(", ")}` : "같은 이름 회원이 없어요. 회원번호를 직접 넣어 주세요.";
+      const answer = prompt(`${player.nickname || player.name} 선수를 연결할 회원번호\n${hint}\n연결하면 지난 기록이 그 회원 기록으로 합쳐져요.`, candidates.length === 1 ? String(candidates[0].no) : "");
+      if (answer === null) return;
+      const no = Number(String(answer).replace(/[^0-9]/g, ""));
+      if (!isMemberNoV331(no) || !memberCacheV331[no]) return showError("없는 회원번호예요.");
+      try { await saveRosterLinkV384(player, no); } catch (error) { console.warn("roster link failed", error); return showError(String(error?.message || "연결하지 못했어요.")); }
+      refreshMembersPageV382();
+    }
+    async function unlinkRosterV384(key) {
+      const player = rosterByKeyV383(key);
+      if (!player || !linkedMemberNoV384(player)) return;
+      if (!confirm(`${player.nickname || player.name} 선수와 #${linkedMemberNoV384(player)} 회원의 연결을 끊을까요? 지난 기록은 다시 따로 계산돼요.`)) return;
+      try { await saveRosterLinkV384(player, 0); } catch (error) { console.warn("roster unlink failed", error); return showError(String(error?.message || "연결을 끊지 못했어요.")); }
+      refreshMembersPageV382();
+    }
+    async function autoLinkRosterV384() {
+      if (!isAdminUser()) return showError("관리자 계정에서만 연결할 수 있어요.");
+      const taken = new Set(venueRosterV383().map(linkedMemberNoV384).filter(Boolean));
+      const plan = [];
+      venueRosterV383().forEach(player => {
+        if (linkedMemberNoV384(player) || !playerNoOfV329(player)) return;
+        const candidates = linkCandidatesV384(player).filter(item => !taken.has(item.no));
+        if (candidates.length !== 1) return;
+        taken.add(candidates[0].no);
+        plan.push({ player, no: candidates[0].no });
+      });
+      if (!plan.length) return alert("이름이 딱 맞는 회원이 있는 등록 선수가 없어요. 필요한 선수는 하나씩 '회원 연결'을 눌러 주세요.");
+      if (!confirm(`이름이 같은 ${plan.length}명을 회원과 연결할까요?\n\n${plan.slice(0, 15).map(item => `#${playerNoOfV329(item.player)} ${item.player.nickname || item.player.name} → 회원 #${item.no}`).join("\n")}${plan.length > 15 ? "\n…" : ""}\n\n지난 기록은 회원 기록으로 합쳐져요.`)) return;
+      let done = 0;
+      for (const item of plan) {
+        try { await saveRosterLinkV384(item.player, item.no); done += 1; } catch (error) { console.warn("auto link failed", error); }
+      }
+      refreshMembersPageV382();
+      alert(`${done}명을 연결했어요.`);
+    }
     function joinRosterV383(key) {
       const player = rosterByKeyV383(key);
       if (!player) return showError("선수를 찾지 못했어요.");
+      if (linkedMemberNoV384(player)) return joinMemberV382(linkedMemberNoV384(player));
       if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 이미 시작됐어요. 경기 화면의 '선수 빼기·추가'로 넣어 주세요.");
       if (!rosterInListV383(player)) {
         const lines = parseQuickListV315(state.inputText).entries.map(entry => entry.line);
@@ -9179,6 +9253,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function leaveRosterV383(key) {
       const player = rosterByKeyV383(key);
       if (!player) return;
+      if (linkedMemberNoV384(player)) return leaveMemberV382(linkedMemberNoV384(player));
       if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 이미 시작됐어요. 경기 화면의 '선수 빼기·추가'를 쓰세요.");
       const no = playerNoOfV329(player);
       const name = String(player.nickname || player.name || "").trim();
@@ -9212,7 +9287,13 @@ function parseBooleanCell(value, defaultValue = false) {
           ? `<button type="button" class="ghost mp-leave-v382" onclick="leaveRosterV383(${escapeAttr(JSON.stringify(key))})" ${draft ? "" : "disabled"}>참가 취소</button>`
           : `<button type="button" class="mp-join-v382" onclick="joinRosterV383(${escapeAttr(JSON.stringify(key))})" ${draft ? "" : "disabled"}>검차 OK · 경기 참가</button>`;
         const source = showSource ? `<span class="mp-src-v383 is-roster">등록</span>` : "";
-        return `<li class="mp-card-v382 ${joined ? "is-joined" : "is-none"}"><div class="mp-main-v382"><span class="mp-no-v382 is-roster-v383">${no ? `#${no}` : "-"}</span><div class="mp-name-v382"><b>${source}${player.favorite ? "★ " : ""}${escapeHtml(player.nickname || player.name || "")}</b><small>${escapeHtml(player.team || "팀 없음")}${real}</small></div>${joined ? `<span class="mp-badge-v382 is-joined">✅ 경기 참가</span>` : ""}</div><div class="mp-acts-v382">${main}</div></li>`;
+        const linked = linkedMemberNoV384(player);
+        const candidates = linked ? [] : linkCandidatesV384(player);
+        const linkInfo = linked
+          ? `<span class="mp-link-v384">🔗 회원 #${linked} ${escapeHtml(memberCacheV331[linked]?.nickname || "")}과 연결 · 기록 합쳐짐</span>`
+          : candidates.length ? `<span class="mp-link-v384 is-hint">같은 이름 회원 ${candidates.map(item => `#${item.no}`).join(", ")} 있음</span>` : "";
+        const tools = isAdminUser() && no ? `<div class="mp-tools-v382">${linked ? `<button type="button" class="ghost" onclick="unlinkRosterV384(${escapeAttr(JSON.stringify(key))})">연결 끊기</button>` : `<button type="button" class="ghost mp-linkbtn-v384" onclick="linkRosterV384(${escapeAttr(JSON.stringify(key))})">🔗 회원 연결</button>`}</div>` : "";
+        return `<li class="mp-card-v382 ${joined ? "is-joined" : "is-none"}"><div class="mp-main-v382"><span class="mp-no-v382 is-roster-v383">${no ? `#${no}` : "-"}</span><div class="mp-name-v382"><b>${source}${player.favorite ? "★ " : ""}${escapeHtml(player.nickname || player.name || "")}</b><small>${escapeHtml(player.team || "팀 없음")}${real}</small>${linkInfo}</div>${joined ? `<span class="mp-badge-v382 is-joined">✅ 경기 참가</span>` : ""}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
     }
     // v383: 전체 shows members and registered players in one list; a registered player with the same
     // nickname (and team, when both have one) as a member is shown once, as the member.
@@ -9225,7 +9306,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function allPeopleV383() {
       const allMembers = Object.entries(memberCacheV331 || {}).map(([no, item]) => ({ no: Number(no), ...item })).filter(item => isMemberNoV331(item.no));
       const members = membersFilteredV382();
-      const roster = rosterFilteredV383().filter(player => !rosterDuplicatesMemberV383(player, allMembers));
+      const roster = rosterFilteredV383().filter(player => !linkedMemberNoV384(player) && !rosterDuplicatesMemberV383(player, allMembers));
       const rankMember = item => ({ waiting: 0, joined: 1, none: 2 })[memberStatusV382(item.no)];
       const items = members.map(item => ({ kind: "member", item, rank: rankMember(item) }))
         .concat(roster.map(player => ({ kind: "roster", item: player, rank: rosterInListV383(player) ? 1 : 2 })));
@@ -9341,9 +9422,11 @@ function parseBooleanCell(value, defaultValue = false) {
           : `<button type="button" class="mp-join-v382" onclick="joinMemberV382(${item.no})" ${draft ? "" : "disabled"}>검차 OK · 경기 참가</button>`;
         const real = admin && memberRealNamesV331[item.no]?.realName ? `<span>${escapeHtml(memberRealNamesV331[item.no].realName)}</span>` : "";
         const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 자녀</span>` : "";
+        const linkedRoster = memberLinkedRosterV384(item.no);
+        const linkNote = linkedRoster.length ? `<span class="mp-link-v384">🔗 등록 선수 ${linkedRoster.map(player => `#${playerNoOfV329(player)}`).join(", ")} 기록 합쳐짐</span>` : "";
         const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
         const source = showSource ? `<span class="mp-src-v383 is-member">가입</span>` : "";
-        return `<li class="mp-card-v382 is-${status}"><div class="mp-main-v382"><span class="mp-no-v382">#${item.no}</span><div class="mp-name-v382"><b>${source}${escapeHtml(nick)}</b><small>${escapeHtml(item.team || "팀 없음")}${real}${family}</small></div>${badge}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
+        return `<li class="mp-card-v382 is-${status}"><div class="mp-main-v382"><span class="mp-no-v382">#${item.no}</span><div class="mp-name-v382"><b>${source}${escapeHtml(nick)}</b><small>${escapeHtml(item.team || "팀 없음")}${real}${family}</small>${linkNote}</div>${badge}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
     }
     function renderMembersTodayV382() {
       const draft = String(state.tournament?.status || "draft") === "draft";
@@ -9376,7 +9459,7 @@ function parseBooleanCell(value, defaultValue = false) {
           <input id="mpSearchV382" type="search" class="mini-input" aria-label="회원 검색" placeholder="🔍 번호 · 닉네임 · 팀${admin || rosterTab ? " · 본명" : ""}으로 찾기" value="${escapeAttr(membersSearchV382)}" oninput="setMembersSearchV382(this.value)" autocomplete="off" />
           ${renderMembersTabsV383()}
           <div class="mp-search-acts-v382">${rosterTab
-            ? `<button type="button" onclick="openDbPage()">+ 선수 등록</button>`
+            ? `<button type="button" onclick="openDbPage()">+ 선수 등록</button>${admin ? `<button type="button" class="ghost" onclick="autoLinkRosterV384()">🔗 같은 이름 자동 연결</button>` : ""}`
             : `${admin ? `<button type="button" onclick="openAddMemberV368()">+ 회원 등록</button>` : `<button type="button" onclick="openDbPage()">+ 선수 등록</button>`}<button type="button" class="ghost" onclick="openMemberScanV338()">📷 회원 QR 찍기</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button>`}</div>
         </section>
         ${renderMembersCurrentListV383()}
@@ -9435,6 +9518,9 @@ function parseBooleanCell(value, defaultValue = false) {
         `${S} .mp-empty-v382{padding:24px;text-align:center;background:#fff;border-radius:12px;border:1px dashed #cbd5e1}`,
         `${S} .mp-foot-v382 button{width:100%!important;min-height:40px!important;border-radius:10px!important;font-size:13px!important}`,
         `${S} .mp-tabs-v383{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}`,
+        `${S} .mp-link-v384{display:block;margin-top:2px;font-size:12px;font-weight:800;color:#0f766e}`,
+        `${S} .mp-link-v384.is-hint{color:#b45309}`,
+        `${S} .mp-tools-v382 .mp-linkbtn-v384{border-color:#0f766e!important;color:#0f766e!important}`,
         `${S} .mp-src-v383{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:900;vertical-align:2px}`,
         `${S} .mp-src-v383.is-member{background:#dbeafe;color:#1d4ed8}`,
         `${S} .mp-src-v383.is-roster{background:#ede9fe;color:#6d28d9}`,
@@ -13529,7 +13615,12 @@ function normalizePlayerForFinal(player, extra = {}) {
       const seasons = (Array.isArray(raw?.seasons) ? raw.seasons : Object.values(raw?.seasons || {}))
         .filter(item => item && String(item.name || "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(String(item.start || "")) && /^\d{4}-\d{2}-\d{2}$/.test(String(item.end || "")))
         .map(item => ({ name: String(item.name).trim().slice(0, 40), start: String(item.start), end: String(item.end) }));
+      const links = {};
+      Object.entries(raw?.links || {}).forEach(([key, value]) => {
+        if (/^[A-Za-z0-9가-힣_-]{1,80}__\d{1,6}$/.test(key) && isMemberNoV331(value)) links[key] = Number(value);
+      });
       return {
+        links,
         points: {
           champion: num(points.champion, SEASON_DEFAULT_POINTS_V306.champion),
           runnerUp: num(points.runnerUp, SEASON_DEFAULT_POINTS_V306.runnerUp),
@@ -13558,7 +13649,11 @@ function normalizePlayerForFinal(player, extra = {}) {
       return [...custom, ...years.map(year => ({ id: `year:${year}`, label: `${year} 시즌`, start: `${year}-01-01`, end: `${year}-12-31` }))];
     }
 
-    function seasonPlayerKeyV306(row, record = null) {
+    // v384: a venue-registered player linked to a member ("venueId__no" -> member no) adds up as that member.
+    function seasonLinkKeyV384(venueId, no) {
+      return `${String(venueId || "")}__${Number(no)}`;
+    }
+    function seasonPlayerKeyV306(row, record = null, links = null) {
       const name = String(row?.선수명 || row?.닉네임 || "").trim();
       if (!name) return "";
       // v329: a roster number (per venue) keeps one player together even when the nickname changes.
@@ -13566,7 +13661,11 @@ function normalizePlayerForFinal(player, extra = {}) {
       // v331: a member number is shared by every venue, so members add up across venues.
       if (Number.isInteger(no) && no > 0 && (row?.회원 === true || String(row?.선수ID || "") === `m${no}`)) return `member#${no}`;
       const venueId = String(record?.venueId || normalizeKey(record?.venueName || "") || "");
-      if (Number.isInteger(no) && no > 0 && venueId) return `no:${venueId}#${no}`;
+      if (Number.isInteger(no) && no > 0 && venueId) {
+        const linked = Number(links?.[seasonLinkKeyV384(venueId, no)]);
+        if (isMemberNoV331(linked)) return `member#${linked}`;
+        return `no:${venueId}#${no}`;
+      }
       return `${normalizeKey(name)}|${normalizeKey(row?.팀명 || "")}`;
     }
 
@@ -13578,7 +13677,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const best = new Map();
         (record.rows || []).forEach(row => {
           if (!row || row.결과 === "빈 레인") return;
-          const key = seasonPlayerKeyV306(row, record);
+          const key = seasonPlayerKeyV306(row, record, settings?.links);
           if (!key) return;
           const result = String(row.결과 || "");
           const tier = result === "최종우승" ? "champion"
@@ -13591,7 +13690,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         });
         best.forEach(({ tier, row }, key) => {
           const rowName = String(row.선수명 || row.닉네임 || "").trim();
-          const item = players.get(key) || { key, no: Number(row.선수번호) > 0 ? Number(row.선수번호) : 0, name: rowName, team: String(row.팀명 || "").trim(), names: [], points: 0, events: 0, champion: 0, finalist: 0, venues: new Set() };
+          const item = players.get(key) || { key, no: key.startsWith("member#") ? Number(key.slice(7)) : Number(row.선수번호) > 0 ? Number(row.선수번호) : 0, name: rowName, team: String(row.팀명 || "").trim(), names: [], points: 0, events: 0, champion: 0, finalist: 0, venues: new Set() };
           // v329: show the latest nickname; keep the others as aliases.
           if (rowName && !item.names.includes(rowName)) item.names.push(rowName);
           if (rowName && seasonRecordDateV306(record) >= (item.lastDay || "")) { item.lastDay = seasonRecordDateV306(record); item.name = rowName; item.team = String(row.팀명 || "").trim() || item.team; }
@@ -13707,7 +13806,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!db || !isAdminUser()) { alert("관리자만 저장할 수 있습니다."); return false; }
       const clean = normalizeSeasonSettingsV306(next);
       try {
-        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+        // v384: keep the roster-to-member links that live next to the season settings.
+        const live = await db.ref(`${SEASON_SETTINGS_PATH}/links`).get().then(snapshot => snapshot.val()).catch(() => null);
+        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, ...(live ? { links: live } : {}), updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
         seasonViewV306.settings = clean;
         renderSeasonPageV306();
         return true;

@@ -773,6 +773,38 @@ async function inspectMembersV331(page, failures, viewport) {
     setMembersTabV383("members");
     return { on, rosterCards, memberTab, joined, allHas, lightning, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
   });
+  // v384: linking a registered player to a member makes their past records count as the member.
+  const link = await page.evaluate(async () => {
+    const keepRoster = loadRoster();
+    const keepPrompt = window.prompt;
+    const keepConfirm = window.confirm;
+    const keepSettings = window.__qaFirebaseStore.seasonSettings;
+    window.__qaFirebaseStore.seasonSettings = { points: { champion: 10, runnerUp: 7, third: 5, finalist: 3, participant: 1 }, updatedAt: 1 };
+    const venueId = currentVenueId();
+    saveRoster(keepRoster.concat([{ id: "qa-link-v384", no: 77, nickname: "코너킹", team: "A팀", venueId, active: true }]));
+    const player = loadRoster().find(item => item.id === "qa-link-v384");
+    const rosterNo = playerNoOfV329(player);
+    window.prompt = () => "1003";
+    await linkRosterV384(rosterRecordKey(player));
+    const stored = window.__qaFirebaseStore.seasonSettings?.links?.[`${venueId}__${rosterNo}`];
+    const linkedNo = loadRoster().find(item => item.id === "qa-link-v384")?.memberNo;
+    const settings = normalizeSeasonSettingsV306(window.__qaFirebaseStore.seasonSettings);
+    const key = seasonPlayerKeyV306({ 선수명: "코너킹", 선수번호: rosterNo }, { venueId }, settings.links);
+    const ranking = computeSeasonRankingV306([
+      { venueId, endedAtISO: "2026-03-01T10:00:00Z", rows: [{ 선수명: "코너킹", 선수번호: rosterNo, 결과: "최종우승" }] },
+      { venueId, endedAtISO: "2026-04-01T10:00:00Z", rows: [{ 선수명: "코너킹", 선수번호: 1003, 회원: true, 결과: "결승진출" }] }
+    ], settings);
+    window.confirm = () => true;
+    await unlinkRosterV384(rosterRecordKey(loadRoster().find(item => item.id === "qa-link-v384")));
+    const afterUnlink = window.__qaFirebaseStore.seasonSettings?.links?.[`${venueId}__${rosterNo}`];
+    window.prompt = keepPrompt;
+    window.confirm = keepConfirm;
+    window.__qaFirebaseStore.seasonSettings = keepSettings;
+    saveRoster(keepRoster);
+    const rows = Array.isArray(ranking) ? ranking : (ranking?.rows || ranking?.players || []);
+    return { rosterNo, stored, linkedNo, key, people: rows.length, first: rows[0] ? { key: rows[0].key, events: rows[0].events } : null, afterUnlink: afterUnlink === undefined || afterUnlink === null };
+  });
+  if (link.stored !== 1003 || link.linkedNo !== 1003 || link.key !== "member#1003" || link.people !== 1 || link.first?.events !== 2 || !link.afterUnlink) failures.push(`v384 roster member link ${JSON.stringify(link)}`);
   if (!/등록 선수/.test(tabs.on) || tabs.rosterCards !== 1 || !/가입 회원\s*0/.test(tabs.memberTab) || !tabs.joined || !tabs.allHas || tabs.lightning !== 1 || tabs.overflow) failures.push(`v383 member tabs ${JSON.stringify(tabs)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v382-members-${viewport.width}.png`), fullPage: false });
   await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });

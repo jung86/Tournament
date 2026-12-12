@@ -457,7 +457,12 @@
     const no = Number(row?.선수번호);
     if (Number.isInteger(no) && no > 0 && row?.회원 === true) return `member#${no}`;
     const venueId = String(record?.venueId || normKey(record?.venueName || ""));
-    if (Number.isInteger(no) && no > 0 && venueId) return `no:${venueId}#${no}`;
+    if (Number.isInteger(no) && no > 0 && venueId) {
+      // A venue-registered player linked to a member (seasonSettings/links) counts as that member.
+      const linked = Number(ui.seasonSettings?.links?.[`${venueId}__${no}`]);
+      if (Number.isInteger(linked) && linked >= 1001) return `member#${linked}`;
+      return `no:${venueId}#${no}`;
+    }
     return `${normKey(name)}|${normKey(row?.팀명 || "")}`;
   }
   function seasonPoints(raw) {
