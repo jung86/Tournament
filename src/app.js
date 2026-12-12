@@ -9679,9 +9679,11 @@ function parseBooleanCell(value, defaultValue = false) {
         const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 자녀</span>` : "";
         const linkedRoster = memberLinkedRosterV384(item.no);
         const linkNote = linkedRoster.length ? `<span class="mp-link-v384">🔗 등록 선수 ${linkedRoster.map(player => `#${playerNoOfV329(player)}`).join(", ")} 기록 합쳐짐</span>` : "";
-        const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
+        const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost mp-mergebtn-v387" onclick="mergeMemberV387(${item.no})">합치기</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
+        const twins = admin ? memberTwinsV387(item.no) : [];
+        const twinNote = twins.length ? `<span class="mp-twin-v387">⚠ 같은 본명 ${twins.map(no => `#${no}`).join(", ")} · 같은 사람이면 합치기</span>` : "";
         const source = showSource ? `<span class="mp-src-v383 is-member">가입</span>` : "";
-        return `<li class="mp-card-v382 is-${status}"><div class="mp-main-v382"><span class="mp-no-v382">#${item.no}</span><div class="mp-name-v382"><b>${source}${escapeHtml(nick)}</b><small>${escapeHtml(item.team || "팀 없음")}${real}${family}</small>${linkNote}</div>${badge}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
+        return `<li class="mp-card-v382 is-${status}"><div class="mp-main-v382"><span class="mp-no-v382">#${item.no}</span><div class="mp-name-v382"><b>${source}${escapeHtml(nick)}</b><small>${escapeHtml(item.team || "팀 없음")}${real}${family}</small>${linkNote}${twinNote}</div>${badge}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
     }
     function renderMembersTodayV382() {
       const draft = String(state.tournament?.status || "draft") === "draft";
@@ -9773,6 +9775,8 @@ function parseBooleanCell(value, defaultValue = false) {
         `${S} .mp-empty-v382{padding:24px;text-align:center;background:#fff;border-radius:12px;border:1px dashed #cbd5e1}`,
         `${S} .mp-foot-v382 button{width:100%!important;min-height:40px!important;border-radius:10px!important;font-size:13px!important}`,
         `${S} .mp-tabs-v383{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}`,
+        `${S} .mp-twin-v387{display:block;margin-top:2px;font-size:12px;font-weight:800;color:#b45309}`,
+        `${S} .mp-tools-v382 .mp-mergebtn-v387{border-color:#b45309!important;color:#b45309!important}`,
         `${S} .mp-link-v384{display:block;margin-top:2px;font-size:12px;font-weight:800;color:#0f766e}`,
         `${S} .mp-link-v384.is-hint{color:#b45309}`,
         `${S} .mp-tools-v382 .mp-linkbtn-v384{border-color:#0f766e!important;color:#0f766e!important}`,
@@ -9853,6 +9857,91 @@ function parseBooleanCell(value, defaultValue = false) {
         showError("회원을 삭제하지 못했어요.");
       }
     }
+
+    /* v387: 같은 사람이 회원번호를 두 개 가진 경우 관리자가 하나로 합친다. 없앨 번호 → 남길 번호를 seasonSettings/merges에 적어
+       지난 기록과 시즌 포인트가 남길 번호로 합쳐지게 하고, 없앨 번호의 회원 정보는 지운다(경기 기록 자체는 그대로 남음). */
+    function memberRealNameKeyV387(no) {
+      return normalizeKey(String(memberRealNamesV331[no]?.realName || "").replace(/\s+/g, ""));
+    }
+
+    function memberTwinsV387(no) {
+      const key = memberRealNameKeyV387(no);
+      if (!key) return [];
+      return Object.keys(memberCacheV331 || {}).map(Number)
+        .filter(other => other !== Number(no) && isMemberNoV331(other) && memberRealNameKeyV387(other) === key)
+        .sort((a, b) => a - b);
+    }
+
+    function memberLabelV387(no) {
+      const m = memberCacheV331[no] || {};
+      const real = memberRealNamesV331[no]?.realName || "";
+      return `#${no} ${m.nickname || ""}${m.team ? ` (${m.team})` : ""}${real ? ` ${real}` : ""}`.trim();
+    }
+
+    async function mergeMemberV387(no) {
+      if (!isAdminUser()) return showError("관리자 계정에서만 합칠 수 있어요.");
+      no = Number(no);
+      const twins = memberTwinsV387(no);
+      const hint = twins.length ? `같은 본명 회원: ${twins.map(memberLabelV387).join(", ")}` : "같은 사람의 다른 회원번호를 넣어 주세요.";
+      const answer = prompt(`${memberLabelV387(no)}\n이 회원과 합칠 다른 회원번호를 넣어 주세요.\n${hint}`, twins.length === 1 ? String(twins[0]) : "");
+      if (answer === null) return;
+      const other = Number(String(answer).replace(/[^0-9]/g, ""));
+      if (!isMemberNoV331(other) || other === no || !memberCacheV331[other]) return showError("합칠 회원번호를 찾지 못했어요.");
+      const low = Math.min(no, other), high = Math.max(no, other);
+      const keepAnswer = prompt(`어느 번호를 남길까요?\n${memberLabelV387(low)}\n${memberLabelV387(high)}\n남길 번호를 넣어 주세요. 다른 번호의 기록은 남길 번호로 합쳐지고, 그 번호는 목록에서 빠져요.`, String(low));
+      if (keepAnswer === null) return;
+      const keep = Number(String(keepAnswer).replace(/[^0-9]/g, ""));
+      if (keep !== low && keep !== high) return showError(`#${low} 또는 #${high} 중에서 골라 주세요.`);
+      const drop = keep === low ? high : low;
+      try {
+        await mergeMembersV387(drop, keep);
+        alert(`합쳤어요. #${drop}의 기록은 이제 #${keep} 기록으로 계산돼요.`);
+      } catch (error) {
+        showError(error?.message || "회원을 합치지 못했어요.");
+      }
+    }
+
+    async function mergeMembersV387(drop, keep, { skipConfirm = false } = {}) {
+      const db = initFirebase();
+      if (!db || !isAdminUser()) throw new Error("관리자 계정에서만 합칠 수 있어요.");
+      const dropMember = memberCacheV331[drop];
+      const keepMember = memberCacheV331[keep];
+      if (!dropMember || !keepMember) throw new Error("회원 정보를 찾지 못했어요.");
+      const children = Object.keys(dropMember.children || {});
+      if (children.length) throw new Error(`#${drop}에 자녀 회원(${children.map(c => `#${c}`).join(", ")})이 있어요. 자녀가 있는 번호는 남길 번호로 골라 주세요.`);
+      if (!skipConfirm && !confirm(`#${drop}을(를) #${keep}(으)로 합칠까요?\n\n· #${drop}의 지난 기록과 시즌 포인트가 #${keep}에 더해져요.\n· #${drop} 회원 정보와 로그인은 지워져요. 이 사람은 앞으로 #${keep}으로 로그인해요.\n· 되돌리려면 #${drop}으로 다시 가입해야 해요.`)) return false;
+      const settings = await db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null);
+      const now = Date.now();
+      if (settings?.points) {
+        const updates = { [`merges/${drop}`]: keep, updatedAt: now };
+        Object.entries(settings.merges || {}).forEach(([key, value]) => { if (Number(value) === drop) updates[`merges/${key}`] = keep; });
+        Object.entries(settings.links || {}).forEach(([key, value]) => { if (Number(value) === drop) updates[`links/${key}`] = keep; });
+        if (settings.merges?.[keep]) updates[`merges/${keep}`] = null;
+        await db.ref(SEASON_SETTINGS_PATH).update(updates);
+      } else {
+        await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], merges: { [drop]: keep }, updatedAt: now, updatedBy: String(currentAuthUser?.uid || "") });
+      }
+      const memberUpdates = { [`members/${drop}`]: null, [`memberPrivate/${drop}`]: null, [`memberLogin/${drop}`]: null };
+      if (dropMember.parentNo) memberUpdates[`members/${dropMember.parentNo}/children/${drop}`] = null;
+      if (!keepMember.team && dropMember.team) memberUpdates[`members/${keep}/team`] = dropMember.team;
+      await db.ref().update(memberUpdates);
+      // Registered players on this device that pointed at the removed number now point at the kept one.
+      const roster = loadRoster();
+      let touched = false;
+      const next = roster.map(item => {
+        if (Number(item?.memberNo) !== drop) return item;
+        touched = true;
+        const changed = normalizeRosterPlayer({ ...item, memberNo: keep });
+        try { persistAdminRosterPlayer(changed); } catch (error) {}
+        return changed;
+      });
+      if (touched) saveRoster(next);
+      try { logTournamentAction("회원 합치기", `#${drop} → #${keep}`); } catch (error) {}
+      try { refreshMembersPageV382(); } catch (error) {}
+      return true;
+    }
+    window.mergeMemberV387 = mergeMemberV387;
+    window.mergeMembersV387 = mergeMembersV387;
 
     // v345: admins can fix a signed-up member's team name (members/{no}/team; empty removes it).
     // v368: admins register a member for someone on the spot. A throwaway Firebase app signs up the new
@@ -13874,8 +13963,14 @@ function normalizePlayerForFinal(player, extra = {}) {
       Object.entries(raw?.links || {}).forEach(([key, value]) => {
         if (/^[A-Za-z0-9가-힣_-]{1,80}__\d{1,6}$/.test(key) && isMemberNoV331(value)) links[key] = Number(value);
       });
+      // v387: merged members (seasonSettings/merges/{removedNo} = keptNo) add up as the kept member.
+      const merges = {};
+      Object.entries(raw?.merges || {}).forEach(([key, value]) => {
+        if (isMemberNoV331(Number(key)) && isMemberNoV331(value) && Number(key) !== Number(value)) merges[key] = Number(value);
+      });
       return {
         links,
+        merges,
         points: {
           champion: num(points.champion, SEASON_DEFAULT_POINTS_V306.champion),
           runnerUp: num(points.runnerUp, SEASON_DEFAULT_POINTS_V306.runnerUp),
@@ -13908,17 +14003,23 @@ function normalizePlayerForFinal(player, extra = {}) {
     function seasonLinkKeyV384(venueId, no) {
       return `${String(venueId || "")}__${Number(no)}`;
     }
-    function seasonPlayerKeyV306(row, record = null, links = null) {
+    function memberMergeTargetV387(no, merges = null) {
+      let current = Number(no);
+      for (let i = 0; i < 10 && merges && isMemberNoV331(Number(merges[current])); i++) current = Number(merges[current]);
+      return current;
+    }
+
+    function seasonPlayerKeyV306(row, record = null, links = null, merges = null) {
       const name = String(row?.선수명 || row?.닉네임 || "").trim();
       if (!name) return "";
       // v329: a roster number (per venue) keeps one player together even when the nickname changes.
       const no = Number(row?.선수번호);
       // v331: a member number is shared by every venue, so members add up across venues.
-      if (Number.isInteger(no) && no > 0 && (row?.회원 === true || String(row?.선수ID || "") === `m${no}`)) return `member#${no}`;
+      if (Number.isInteger(no) && no > 0 && (row?.회원 === true || String(row?.선수ID || "") === `m${no}`)) return `member#${memberMergeTargetV387(no, merges)}`;
       const venueId = String(record?.venueId || normalizeKey(record?.venueName || "") || "");
       if (Number.isInteger(no) && no > 0 && venueId) {
         const linked = Number(links?.[seasonLinkKeyV384(venueId, no)]);
-        if (isMemberNoV331(linked)) return `member#${linked}`;
+        if (isMemberNoV331(linked)) return `member#${memberMergeTargetV387(linked, merges)}`;
         return `no:${venueId}#${no}`;
       }
       return `${normalizeKey(name)}|${normalizeKey(row?.팀명 || "")}`;
@@ -13932,7 +14033,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const best = new Map();
         (record.rows || []).forEach(row => {
           if (!row || row.결과 === "빈 레인") return;
-          const key = seasonPlayerKeyV306(row, record, settings?.links);
+          const key = seasonPlayerKeyV306(row, record, settings?.links, settings?.merges);
           if (!key) return;
           const result = String(row.결과 || "");
           const tier = result === "최종우승" ? "champion"
@@ -14063,7 +14164,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       try {
         // v384: keep the roster-to-member links that live next to the season settings.
         const live = await db.ref(`${SEASON_SETTINGS_PATH}/links`).get().then(snapshot => snapshot.val()).catch(() => null);
-        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, ...(live ? { links: live } : {}), updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+        const liveMerges = await db.ref(`${SEASON_SETTINGS_PATH}/merges`).get().then(snapshot => snapshot.val()).catch(() => null);
+        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, ...(live ? { links: live } : {}), ...(liveMerges ? { merges: liveMerges } : {}), updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
         seasonViewV306.settings = clean;
         renderSeasonPageV306();
         return true;

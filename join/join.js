@@ -451,16 +451,23 @@
     return result === "최종우승" ? "champion" : result === "준우승" ? "runnerUp" : result === "3위" ? "third"
       : ["결승참가", "최종결승진출", "결승진출"].includes(result) ? "finalist" : "participant";
   }
+  // Two member numbers of one person (seasonSettings/merges/{removed} = kept) add up as the kept number.
+  function mergedNo(no) {
+    let current = Number(no);
+    const merges = ui.seasonSettings?.merges || {};
+    for (let i = 0; i < 10 && Number.isInteger(Number(merges[current])) && Number(merges[current]) >= 1001; i++) current = Number(merges[current]);
+    return current;
+  }
   function rowKey(row, record) {
     const name = String(row?.선수명 || "").trim();
     if (!name) return "";
     const no = Number(row?.선수번호);
-    if (Number.isInteger(no) && no > 0 && row?.회원 === true) return `member#${no}`;
+    if (Number.isInteger(no) && no > 0 && row?.회원 === true) return `member#${mergedNo(no)}`;
     const venueId = String(record?.venueId || normKey(record?.venueName || ""));
     if (Number.isInteger(no) && no > 0 && venueId) {
       // A venue-registered player linked to a member (seasonSettings/links) counts as that member.
       const linked = Number(ui.seasonSettings?.links?.[`${venueId}__${no}`]);
-      if (Number.isInteger(linked) && linked >= 1001) return `member#${linked}`;
+      if (Number.isInteger(linked) && linked >= 1001) return `member#${mergedNo(linked)}`;
       return `no:${venueId}#${no}`;
     }
     return `${normKey(name)}|${normKey(row?.팀명 || "")}`;

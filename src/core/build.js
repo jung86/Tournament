@@ -52,14 +52,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 386,
-    label: "BUILD v386 YT MARKS",
-    title: "MINI4WD TOURNAMENT MAKER - v386 YT MARKS",
+    version: 387,
+    label: "BUILD v387 MEMBER MERGE",
+    title: "MINI4WD TOURNAMENT MAKER - v387 MEMBER MERGE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 386,
-      app: 386,
+      build: 387,
+      app: 387,
       css: 364,
       operatorMobileCss: 358,
       og: 51
