@@ -12825,7 +12825,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!String(name || "").trim()) return "";
       // v380: the bar sits bottom-centre by default; &bar=left or &bar=right puts it in a corner.
       const side = ["left", "right", "center"].includes(options.barSide) ? options.barSide : (options.position === "bottom" ? "right" : "center");
-      return `<div class="ovl-ev side-${side}" style="--ev-scale:${options.scale}" data-scale="${options.scale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
+      // v380: the centred bar is drawn 1.4x larger than the corner bar.
+      const evScale = side === "center" ? Math.round(options.scale * 1.4 * 100) / 100 : options.scale;
+      return `<div class="ovl-ev side-${side}" style="--ev-scale:${evScale}" data-scale="${evScale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
     }
 
     function raceTowerV317(target, group, laneCount, options, mode) {
