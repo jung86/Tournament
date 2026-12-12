@@ -7366,6 +7366,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function accountBadge(context = "dashboard") {
       if (!currentAuthUser) return "";
       ensureDashboardMenuStyleV353();
+      ensurePageLookStyleV385();
       const btn = (icon, label, onClick, tone = "") => `<button type="button" class="ghost ${tone}" onclick="${escapeAttr(onClick)}"><span class="dn-ic-v353" aria-hidden="true">${icon}</span>${escapeHtml(label)}</button>`;
       const buttons = [
         btn("←", "뒤로", "goBack()"),
@@ -7376,6 +7377,64 @@ function parseBooleanCell(value, defaultValue = false) {
       return `<nav class="account-strip dashboard-account-strip-v207 dashboard-nav-v353" aria-label="기록 화면 이동">
         <div class="dashboard-account-buttons-v207 dashboard-nav-row-v353"><div class="ui-action-group-v211 dashboard-nav-group-v353">${buttons}</div></div>
       </nav>`;
+    }
+
+    /* v385: 기록·관리 화면을 회원관리/홈 메뉴와 같은 모양으로 맞춘다. 빨강·파랑 얇은 머리띠, 흰 둥근 카드, 같은 버튼 모양.
+       글씨·버튼 기능은 그대로 두고 겉모양만 바꾼다. */
+    function ensurePageLookStyleV385() {
+      if (document.getElementById("pageLookStyleV385")) return;
+      const style = document.createElement("style");
+      style.id = "pageLookStyleV385";
+      const B = 'html body[class*="surface-"]:not(.surface-tv-live):not(.tv-mode) #app';
+      const H = `${B} header.header.app-titlebar-v132.unified-titlebar-v173:is(.dashboard-titlebar-v132,.admin-titlebar-v177)`;
+      const T = `${B} nav.toolbar.admin-unified-toolbar-v145.ui-actionbar-v211`;
+      const N = `${B} nav.account-strip.dashboard-nav-v353`;
+      style.textContent = [
+        `${H}{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;min-height:0!important;margin:0 0 12px!important;padding:12px 14px!important;border:0!important;border-radius:14px!important;background:linear-gradient(100deg,#e10600 0 60%,#1d4ed8 60%)!important;box-shadow:0 4px 12px rgba(15,23,42,.12)!important;overflow:hidden!important}`,
+        `${H}::before,${H}::after{display:none!important;content:none!important}`,
+        `${H} .header-copy{display:flex!important;flex-direction:column!important;gap:6px!important;padding:0!important;margin:0!important;max-width:none!important;width:100%!important}`,
+        `${H} .header-logo,${H} .eyebrow{display:none!important}`,
+        `${H} .brand-line{display:contents!important}`,
+        `${H} .header-copy>h1,${H} h1{--c-fg:#fff;order:1;margin:0!important;padding:0!important;font-size:22px!important;line-height:1.2!important;font-weight:900!important;font-style:italic!important;color:#fff!important;text-shadow:none!important}`,
+        `${H} .unified-header-kicker-v173{order:0;align-self:flex-start;margin:0!important;padding:3px 10px!important;min-height:0!important;height:auto!important;line-height:16px!important;width:auto!important;border:0!important;border-radius:999px!important;background:#facc15!important;color:#111!important;font-size:12px!important;font-weight:900!important;letter-spacing:.04em!important;box-shadow:none!important}`,
+        `${H} .desc{order:2;margin:0!important;font-size:13px!important;line-height:1.4!important;color:rgba(255,255,255,.9)!important}`,
+        `${H} .unified-header-meta-v173{order:3;display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:6px!important;margin:2px 0 0!important;padding:0!important}`,
+        `${H} .unified-header-stat-v173{display:flex!important;flex-direction:column!important;align-items:flex-start!important;min-width:0!important;min-height:0!important;margin:0!important;padding:6px 10px!important;border:1px solid rgba(255,255,255,.45)!important;border-radius:10px!important;background:rgba(255,255,255,.16)!important;box-shadow:none!important;backdrop-filter:none!important}`,
+        `${H} .unified-header-stat-v173 span{font-size:11px!important;font-weight:800!important;color:rgba(255,255,255,.85)!important}`,
+        `${H} .unified-header-stat-v173 strong{font-size:17px!important;font-weight:900!important;color:#fff!important}`,
+        `${H}.admin-titlebar-v177 .unified-header-meta-v173{display:none!important}`,
+        `${T},${N}{display:flex!important;flex-direction:column!important;gap:8px!important;margin:0 0 12px!important;padding:10px 6px!important;border:1px solid #e2e8f0!important;border-radius:14px!important;background:#fff!important;box-shadow:none!important;overflow:visible!important}`,
+        `${N}::after{display:none!important;content:none!important}`,
+        `${T} .admin-toolbar-buttons-v204{display:flex!important;flex-direction:column!important;gap:6px!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}`,
+        `${T} .admin-toolbar-row-v204{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:6px!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}`,
+        `${T} .admin-toolbar-tools-v212{grid-template-columns:1fr!important}`,
+        `${T} button,${N} button{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:100%!important;min-width:0!important;min-height:42px!important;margin:0!important;padding:0 8px!important;border-radius:10px!important;border:1px solid #e2e8f0!important;background:#f8fafc!important;color:#334155!important;font-size:14px!important;font-weight:800!important;white-space:nowrap!important;box-shadow:none!important;transform:none!important}`,
+        `${T} .admin-toolbar-nav-v212 button{background:#fff!important}`,
+        `${T} button.primary{border:2px solid #1d4ed8!important;background:#eff6ff!important;color:#1d4ed8!important;font-weight:900!important}`,
+        `${T} > .ui-action-group-v211.ui-action-account-v211.admin-account-group-v212{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;align-items:center!important;gap:8px!important;width:100%!important;margin:2px 0 0!important;padding:8px 0 0!important;border:0!important;border-top:1px dashed #e2e8f0!important;background:none!important;box-shadow:none!important}`,
+        `${T} .admin-account-group-v212 .pill.admin-account-pill-v204{grid-column:1!important;grid-row:1!important;align-self:center!important;margin:0!important;line-height:1.3!important;min-height:0!important;height:auto!important;flex:1 1 auto!important;min-width:0!important;width:auto!important;max-width:none!important;display:block!important;padding:0!important;border:0!important;background:none!important;font-size:13px!important;font-weight:700!important;color:#64748b!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;text-align:left!important}`,
+        `${T} .admin-account-group-v212 button.ghost.admin-logout-v204{grid-column:2!important;grid-row:1!important;align-self:center!important;flex:none!important;width:auto!important;min-height:36px!important;padding:0 14px!important;background:#fff!important}`,
+        `${N} .dashboard-nav-row-v353,${N} .dashboard-nav-group-v353{display:grid!important;grid-auto-flow:column!important;grid-auto-columns:minmax(0,1fr)!important;gap:6px!important;width:100%!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important}`,
+        `${N} button.dn-gold-v353{border:2px solid #1d4ed8!important;background:#1d4ed8!important;color:#fff!important}`,
+        `${N} button.dn-red-v353{border:1px solid #fecaca!important;background:#fff1f2!important;color:#b91c1c!important}`,
+        `${N} .dn-ic-v353{margin-right:4px!important}`,
+        `${B} .admin-overview-v186{gap:8px!important;margin:0 0 12px!important}`,
+        `${B} .admin-overview-item-v186{padding:10px 12px!important;border:1px solid #e2e8f0!important;border-left-width:1px!important;border-radius:12px!important;background:#fff!important;box-shadow:none!important}`,
+        `${B} .admin-overview-item-v186 strong{font-size:20px!important;font-weight:900!important}`,
+        `${B} .admin-overview-item-v186.tone-warn{border-color:#f59e0b!important;background:#fffbeb!important}`,
+        `${B} .admin-overview-item-v186.tone-danger{border-color:#fca5a5!important;background:#fef2f2!important}`,
+        `${B} .admin-overview-item-v186.tone-admin{border-color:#bfdbfe!important;background:#eff6ff!important}`,
+        `${B} :is(.admin-shell-v212,.dashboard-shell-v212) .card.ui-panel-v212{border:1px solid #e2e8f0!important;border-radius:14px!important;box-shadow:none!important;background:#fff!important}`,
+        `${B} :is(.admin-shell-v212,.dashboard-shell-v212) .card.ui-panel-v212 h2{font-size:18px!important;font-weight:900!important}`,
+        `${B} .dashboard-shell-v212 .dashboard-empty-v353{border:2px dashed #cbd5e1!important;background:#fff!important}`,
+        `${B} .dashboard-period-v353 button{border-radius:10px!important;border:2px solid #e2e8f0!important;background:#f8fafc!important;color:#334155!important}`,
+        `${B} .dashboard-period-v353 button.is-on{border-color:#1d4ed8!important;background:#eff6ff!important;color:#1d4ed8!important}`,
+        `${B} .dashboard-account-foot-v353{border-radius:14px!important;border-color:#e2e8f0!important}`,
+        `${B} :is(.admin-shell-v212,.dashboard-shell-v212){max-width:1100px!important;margin-left:auto!important;margin-right:auto!important}`,
+        `@media (min-width:900px){${T} .admin-toolbar-buttons-v204{display:grid!important;grid-template-columns:3fr 3fr 1.2fr!important;gap:10px!important}}`,
+        `@media (max-width:380px){${N} .dn-ic-v353{display:none!important}${H} .unified-header-meta-v173{grid-template-columns:repeat(2,minmax(0,1fr))!important}}`
+      ].join("\n");
+      document.head.appendChild(style);
     }
 
     function renderDashboardAccountFootV353() {
@@ -7525,6 +7584,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function renderAdminUnifiedToolbarV145(activeView = "users") {
+      ensurePageLookStyleV385();
       const refreshAction = activeView === "matches" ? "renderAdminMatchDataPage()" : "renderAdminPage()";
       return `<nav class="toolbar admin-unified-toolbar-v145 admin-command-bar-v204 ui-actionbar-v211 ui-commandbar-v212 admin-commandbar-v212" aria-label="관리자 작업">
         <div class="admin-toolbar-buttons-v204 ui-commandbar-groups-v212">
