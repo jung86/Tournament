@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 377,
-    label: "BUILD v377 HEAT WINNER SPLASH",
-    title: "MINI4WD TOURNAMENT MAKER - v377 HEAT WINNER SPLASH",
+    version: 378,
+    label: "BUILD v378 F1 ENTRY BOARD",
+    title: "MINI4WD TOURNAMENT MAKER - v378 F1 ENTRY BOARD",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 377,
-      app: 377,
+      build: 378,
+      app: 378,
       css: 364,
       operatorMobileCss: 358,
       og: 51
