@@ -52,14 +52,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 385,
-    label: "BUILD v385 PAGE LOOK",
-    title: "MINI4WD TOURNAMENT MAKER - v385 PAGE LOOK",
+    version: 386,
+    label: "BUILD v386 YT MARKS",
+    title: "MINI4WD TOURNAMENT MAKER - v386 YT MARKS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 385,
-      app: 385,
+      build: 386,
+      app: 386,
       css: 364,
       operatorMobileCss: 358,
       og: 51

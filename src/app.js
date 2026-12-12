@@ -4001,8 +4001,202 @@ function setBroadcastStage(roundIndex, stageIndex) {
       document.head.appendChild(style);
     }
 
+    /* v386: 유튜브 결승 지점 표시. 관리자 핸드폰에서 "방송 시작"을 누르고, 결승 같은 장면에서 "🎬 지금 표시"를 누르면
+       그 시각을 이 기기에 저장한다(서버 규칙은 건드리지 않음). 방송이 끝나고 유튜브 주소를 넣으면 표시한 지점으로 바로 가는 링크를 만든다.
+       유튜브 다시보기 시간은 방송 시작부터 세므로, 표시 시각 - 방송 시작 시각 - 앞당김(10초)으로 계산한다. */
+    const YT_MARKS_KEY_V386 = "mini4wd.ytMarksV386";
+    const YT_MARK_LEAD_SEC_V386 = 10;
+    let ytStageLabelV386 = "";
+
+    function loadYtMarksV386() {
+      try {
+        const data = JSON.parse(localStorage.getItem(YT_MARKS_KEY_V386) || "null");
+        if (data && typeof data === "object") return { startAt: Number(data.startAt) || 0, url: String(data.url || ""), marks: Array.isArray(data.marks) ? data.marks.filter(m => m && Number(m.at)) : [] };
+      } catch (error) {}
+      return { startAt: 0, url: "", marks: [] };
+    }
+
+    function saveYtMarksV386(data) {
+      try { localStorage.setItem(YT_MARKS_KEY_V386, JSON.stringify(data)); } catch (error) {}
+    }
+
+    function ytVideoIdV386(url = "") {
+      const text = String(url || "").trim();
+      if (/^[\w-]{11}$/.test(text)) return text;
+      const m = text.match(/(?:youtu\.be\/|[?&]v=|\/live\/|\/shorts\/|\/embed\/)([\w-]{11})/);
+      return m ? m[1] : "";
+    }
+
+    function ytOffsetSecV386(data, mark) {
+      return Math.max(0, Math.round((Number(mark.at) - Number(data.startAt)) / 1000) - YT_MARK_LEAD_SEC_V386);
+    }
+
+    function ytClockV386(sec) {
+      const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+      const p = n => String(n).padStart(2, "0");
+      return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
+    }
+
+    function ytMarkLinkV386(data, mark) {
+      const id = ytVideoIdV386(data.url);
+      return id ? `https://youtu.be/${id}?t=${ytOffsetSecV386(data, mark)}` : "";
+    }
+
+    function ytMarkActionsV386() {
+      if (!canOperate()) return [];
+      const data = loadYtMarksV386();
+      if (!data.startAt) return [{ label: "📡 방송 시작", onClick: "startYtBroadcastV386()", className: "ghost yt-mark-btn-v386" }];
+      return [
+        { label: "🎬 지금 표시", onClick: "markYtMomentV386()", className: "ghost yt-mark-btn-v386 is-live" },
+        { label: `🔗 링크${data.marks.length ? ` ${data.marks.length}` : ""}`, onClick: "openYtMarksV386()", className: "ghost yt-links-btn-v386" }
+      ];
+    }
+
+    function startYtBroadcastV386() {
+      const data = loadYtMarksV386();
+      if (data.startAt && data.marks.length && !confirm("방송 시작을 다시 누르면 지금까지 표시한 지점이 지워져요. 새로 시작할까요?")) return;
+      saveYtMarksV386({ startAt: Date.now(), url: data.startAt ? "" : data.url, marks: [] });
+      showYtToastV386("📡 방송 시작 시각을 기억했어요. 결승 때 🎬 지금 표시를 눌러 주세요.");
+      rerenderAfterYtV386();
+    }
+
+    function markYtMomentV386() {
+      const data = loadYtMarksV386();
+      if (!data.startAt) return startYtBroadcastV386();
+      const label = [ytStageLabelV386, state.tournament?.name || ""].filter(Boolean).join(" · ") || "표시";
+      const mark = { at: Date.now(), label };
+      data.marks.push(mark);
+      saveYtMarksV386(data);
+      showYtToastV386(`🎬 ${ytClockV386(ytOffsetSecV386(data, mark))} 지점을 표시했어요`);
+      rerenderAfterYtV386();
+    }
+
+    function rerenderAfterYtV386() {
+      const host = document.querySelector(".operator-controller-actions-v226:not(.operator-risky-actions-v381)");
+      if (!host) return;
+      host.querySelectorAll(".yt-mark-btn-v386,.yt-links-btn-v386").forEach(el => el.remove());
+      host.insertAdjacentHTML("beforeend", ytMarkActionsV386().map(action => `<button type="button" class="${escapeAttr(action.className)}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>`).join(""));
+    }
+
+    function showYtToastV386(text) {
+      ensureYtStyleV386();
+      let el = document.getElementById("ytToastV386");
+      if (!el) { el = document.createElement("div"); el.id = "ytToastV386"; document.body.appendChild(el); }
+      el.textContent = text;
+      el.classList.add("is-on");
+      clearTimeout(showYtToastV386.timer);
+      showYtToastV386.timer = setTimeout(() => el.classList.remove("is-on"), 2600);
+    }
+
+    function openYtMarksV386() {
+      ensureYtStyleV386();
+      closeYtMarksV386();
+      const wrap = document.createElement("div");
+      wrap.id = "ytSheetV386";
+      wrap.innerHTML = `<div class="yt-back-v386" onclick="closeYtMarksV386()"></div><section class="yt-panel-v386" role="dialog" aria-label="유튜브 표시 지점">${renderYtMarksBodyV386()}</section>`;
+      document.body.appendChild(wrap);
+    }
+
+    function closeYtMarksV386() {
+      document.getElementById("ytSheetV386")?.remove();
+    }
+
+    function refreshYtMarksV386() {
+      const panel = document.querySelector("#ytSheetV386 .yt-panel-v386");
+      if (panel) panel.innerHTML = renderYtMarksBodyV386();
+    }
+
+    function renderYtMarksBodyV386() {
+      const data = loadYtMarksV386();
+      const hasId = !!ytVideoIdV386(data.url);
+      const start = data.startAt ? new Date(data.startAt) : null;
+      const startText = start ? `${start.getMonth() + 1}/${start.getDate()} ${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}` : "-";
+      const rows = data.marks.map((mark, i) => {
+        const sec = ytOffsetSecV386(data, mark);
+        const link = ytMarkLinkV386(data, mark);
+        return `<li class="yt-row-v386"><span class="yt-time-v386">${ytClockV386(sec)}</span><span class="yt-label-v386">${escapeHtml(mark.label || "표시")}</span>${link ? `<a class="yt-open-v386" href="${escapeAttr(link)}" target="_blank" rel="noopener">보기</a>` : ""}<button type="button" class="ghost yt-del-v386" onclick="deleteYtMarkV386(${i})" aria-label="지우기">✕</button></li>`;
+      }).join("");
+      return `<header class="yt-head-v386"><b>🎬 유튜브 표시 지점</b><button type="button" class="ghost" onclick="closeYtMarksV386()">닫기</button></header>
+        <p class="yt-hint-v386">방송 시작 ${escapeHtml(startText)} · 표시 ${data.marks.length}개 · 표시한 순간보다 ${YT_MARK_LEAD_SEC_V386}초 앞에서 시작해요</p>
+        <label class="yt-url-label-v386" for="ytUrlV386">방송이 끝나면 유튜브 영상 주소를 붙여 넣으세요</label>
+        <input id="ytUrlV386" class="mini-input" type="url" inputmode="url" placeholder="https://youtube.com/live/..." value="${escapeAttr(data.url)}" oninput="setYtUrlV386(this.value)" />
+        ${data.url && !hasId ? `<p class="yt-warn-v386">유튜브 영상 주소가 아닌 것 같아요.</p>` : ""}
+        ${rows ? `<ol class="yt-list-v386">${rows}</ol>` : `<p class="yt-empty-v386">아직 표시한 지점이 없어요. 결승 때 🎬 지금 표시를 눌러 주세요.</p>`}
+        <div class="yt-acts-v386">
+          ${rows && hasId ? `<button type="button" class="primary" onclick="copyYtLinksV386()">링크 모두 복사</button>` : ""}
+          <button type="button" class="ghost" onclick="startYtBroadcastV386(); refreshYtMarksV386()">방송 새로 시작</button>
+        </div>
+        <p class="yt-note-v386">이 핸드폰에만 저장돼요. 몇 초 차이가 날 수 있어요.</p>`;
+    }
+
+    function setYtUrlV386(value) {
+      const data = loadYtMarksV386();
+      data.url = String(value || "").trim();
+      saveYtMarksV386(data);
+      clearTimeout(setYtUrlV386.timer);
+      setYtUrlV386.timer = setTimeout(() => {
+        const input = document.getElementById("ytUrlV386");
+        const pos = input ? input.selectionStart : null;
+        refreshYtMarksV386();
+        const again = document.getElementById("ytUrlV386");
+        if (again && document.activeElement !== again && pos !== null) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (error) {} }
+      }, 400);
+    }
+
+    function deleteYtMarkV386(index) {
+      const data = loadYtMarksV386();
+      if (!data.marks[index]) return;
+      data.marks.splice(index, 1);
+      saveYtMarksV386(data);
+      refreshYtMarksV386();
+      rerenderAfterYtV386();
+    }
+
+    function copyYtLinksV386() {
+      const data = loadYtMarksV386();
+      const text = data.marks.map(mark => `${ytClockV386(ytOffsetSecV386(data, mark))} ${mark.label || ""}\n${ytMarkLinkV386(data, mark)}`).join("\n\n");
+      const done = () => showYtToastV386("링크를 복사했어요. 카톡이나 유튜브 댓글에 붙여 넣으세요.");
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(() => prompt("아래 내용을 복사하세요", text));
+      else prompt("아래 내용을 복사하세요", text);
+    }
+
+    function ensureYtStyleV386() {
+      if (document.getElementById("ytStyleV386")) return;
+      const style = document.createElement("style");
+      style.id = "ytStyleV386";
+      style.textContent = [
+        "#app button.yt-mark-btn-v386.is-live{border:2px solid #e10600!important;background:#fff1f2!important;color:#b91c1c!important;font-weight:900!important}",
+        "#app button.yt-links-btn-v386{border-color:#1d4ed8!important;color:#1d4ed8!important}",
+        "#ytToastV386{position:fixed;left:50%;top:16px;z-index:10060;transform:translate(-50%,-20px);max-width:92vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:10px 16px;border-radius:999px;background:#111827;color:#fff;font-weight:800;font-size:14px;opacity:0;pointer-events:none;transition:.2s}",
+        "#ytToastV386.is-on{opacity:1;transform:translate(-50%,0)}",
+        "#ytSheetV386{position:fixed;inset:0;z-index:10040;display:flex;align-items:flex-end;justify-content:center}",
+        "#ytSheetV386 .yt-back-v386{position:absolute;inset:0;background:rgba(15,23,42,.45)}",
+        "#ytSheetV386 .yt-panel-v386{position:relative;width:100%;max-width:560px;max-height:86vh;overflow:auto;box-sizing:border-box;padding:16px 16px 22px;border-radius:18px 18px 0 0;background:#fff;color:#0f172a;display:flex;flex-direction:column;gap:10px}",
+        "#ytSheetV386 .yt-head-v386{display:flex;align-items:center;gap:8px}",
+        "#ytSheetV386 .yt-head-v386 b{font-size:18px;font-weight:900;white-space:nowrap}",
+        "#ytSheetV386 .yt-head-v386 button{flex:none!important;margin-left:auto!important;width:auto!important;min-height:36px!important;padding:0 16px!important;border-radius:999px!important}",
+        "#ytSheetV386 .yt-hint-v386,#ytSheetV386 .yt-note-v386,#ytSheetV386 .yt-empty-v386{margin:0;font-size:13px;color:#64748b}",
+        "#ytSheetV386 .yt-url-label-v386{font-size:14px;font-weight:800}",
+        "#ytSheetV386 #ytUrlV386{width:100%;box-sizing:border-box;min-height:48px;font-size:16px;padding:8px 12px;border:2px solid #1d4ed8;border-radius:12px}",
+        "#ytSheetV386 .yt-warn-v386{margin:0;font-size:13px;font-weight:800;color:#b45309}",
+        "#ytSheetV386 .yt-list-v386{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}",
+        "#ytSheetV386 .yt-row-v386{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px}",
+        "#ytSheetV386 .yt-time-v386{font-weight:900;font-size:16px;color:#e10600;font-variant-numeric:tabular-nums}",
+        "#ytSheetV386 .yt-label-v386{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}",
+        "#ytSheetV386 .yt-open-v386{padding:6px 12px;border-radius:999px;background:#e10600;color:#fff;font-weight:900;font-size:13px;text-decoration:none}",
+        "#ytSheetV386 .yt-del-v386{width:34px!important;min-height:34px!important;padding:0!important;border-radius:999px!important}",
+        "#ytSheetV386 .yt-acts-v386{display:flex;flex-wrap:wrap;gap:8px}",
+        "#ytSheetV386 .yt-acts-v386 button{flex:1 1 auto;min-height:46px;border-radius:12px;font-weight:900}"
+      ].join("\n");
+      document.head.appendChild(style);
+    }
+
+    Object.assign(window, { startYtBroadcastV386, markYtMomentV386, openYtMarksV386, closeYtMarksV386, refreshYtMarksV386, setYtUrlV386, deleteYtMarkV386, copyYtLinksV386 });
+
     function renderOperatorControlConsoleV226(round, roundIndex, isMobileOperatorView = false) {
-      const { currentStage } = getOperatorControlContextV246(round);
+      const { currentStage, stageLabel } = getOperatorControlContextV246(round);
+      ytStageLabelV386 = currentStage ? stageLabel : "";
+      ensureYtStyleV386();
       const hideMobileReadyConsoleV240 = isMobileOperatorView && !currentStage;
       const isPointFinalStage = isPointFinalDecisionStage(currentStage);
       const canConfirmFinalist = isConfirmableRoundFinalStageV228(currentStage);
@@ -4029,6 +4223,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       } else {
         secondaryActions.push({ label: "회원관리", onClick: "openMembersPageV382()", className: "ghost" });
       }
+      secondaryActions.push(...ytMarkActionsV386());
 
       return `<div class="operator-control-console-v226 operator-overview-controls-v246 ${hideMobileReadyConsoleV240 ? "operator-ready-console-v240" : ""}" aria-label="운영 컨트롤러" data-has-stage="${currentStage ? "true" : "false"}" ${hideMobileReadyConsoleV240 ? `hidden aria-hidden="true"` : ""}>
         <div class="operator-controller-grid-v226">
