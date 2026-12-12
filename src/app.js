@@ -12509,7 +12509,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         style: params.get("style") === "basic" ? "basic" : "race",
         board: params.get("board") === "1",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
-        resultSeconds: (() => { const raw = params.get("result"); if (raw == null || raw === "") return 10; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })()
+        resultSeconds: (() => { const raw = params.get("result"); if (raw == null || raw === "") return 10; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })(),
+        // v377: seconds the winner's name stays big in the middle of the screen when a heat ends; &winner=0 turns it off.
+        winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
       };
     }
 
@@ -12534,6 +12536,54 @@ function normalizePlayerForFinal(player, extra = {}) {
     let overlayResultShowV307 = null;
     let overlayResultTimerV307 = null;
     let overlayLastPayloadV307 = null;
+    let overlayWinnerTimerV377 = null;
+
+    // v377: when a heat ends, its winner's name pops up big in the middle of the screen for a few seconds.
+    function overlayWinnerSplashV377(show) {
+      if (!show || !(show.winnerUntil > Date.now())) return "";
+      const { target, group } = show;
+      const isPoints = target.stageType === "points";
+      const laneCount = Number(target.laneCount || 3) || 3;
+      const { rows } = raceHeatRowsV317(group, laneCount, isPoints);
+      let winners = rows.filter(row => row.won);
+      if (!winners.length && isPoints) {
+        const top = Math.max(...rows.map(row => row.score ?? -Infinity));
+        winners = Number.isFinite(top) ? rows.filter(row => row.score === top) : [];
+      }
+      if (!winners.length) return "";
+      ensureWinnerSplashStyleV377();
+      const isFinalBoard = target.isFinal && (target.groups || []).length === 1;
+      const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "");
+      const head = isFinalBoard ? "CHAMPION" : winners.length > 1 ? "QUALIFIED" : "WINNER";
+      const where = [stageLabel, isFinalBoard ? "" : group.name || ""].filter(Boolean).join(" · ");
+      const names = winners.slice(0, 3).map(row => `<div class="ovl-win-name"><b>${escapeHtml(row.player.name || "")}</b>${row.player.team ? `<small>${escapeHtml(row.player.team)}</small>` : ""}${isPoints && row.score != null ? `<em>${escapeHtml(row.score)}P</em>` : ""}</div>`).join("");
+      // Re-renders during the splash keep the entrance animation's progress instead of replaying it.
+      const elapsed = Math.max(0, (Date.now() - (Number(show.winnerAt) || Date.now())) / 1000);
+      return `<div class="ovl-win${isFinalBoard ? " is-champ" : ""}${winners.length > 1 ? " is-multi" : ""}" style="--win-t:${elapsed.toFixed(2)}s"><div class="ovl-win-card"><div class="ovl-win-head"><span>${escapeHtml(head)}</span>${where ? `<small>${escapeHtml(where)}</small>` : ""}</div><div class="ovl-win-names">${names}</div><div class="ovl-win-flag"></div></div></div>`;
+    }
+
+    function ensureWinnerSplashStyleV377() {
+      if (document.getElementById("winner-style-v377")) return;
+      const style = document.createElement("style");
+      style.id = "winner-style-v377";
+      style.textContent = `
+      .ovl-win { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; font-family: "Titillium Web", "Noto Sans KR", "Pretendard", Arial, sans-serif; }
+      .ovl-win-card { position: relative; min-width: min(760px, 86vw); max-width: 92vw; padding: 0 0 18px; background: linear-gradient(180deg, rgba(16,16,20,.96), rgba(28,28,36,.94)); color: #fff; clip-path: polygon(28px 0, 100% 0, calc(100% - 28px) 100%, 0 100%); box-shadow: 0 24px 60px rgba(0,0,0,.6); animation: winInV377 .55s calc(0s - var(--win-t, 0s)) cubic-bezier(.2,.9,.25,1.2) both; text-align: center; }
+      .ovl-win-head { display: flex; align-items: baseline; justify-content: center; gap: 14px; padding: 12px 40px; background: linear-gradient(90deg, #c80500, #ff1a12 50%, #c80500); }
+      .ovl-win-head span { font-size: 30px; font-weight: 900; font-style: italic; letter-spacing: .14em; }
+      .ovl-win-head small { font-size: 20px; font-weight: 800; opacity: .9; white-space: nowrap; }
+      .ovl-win.is-champ .ovl-win-head { background: linear-gradient(90deg, #b8860b, #ffd24a 50%, #b8860b); color: #1b1300; }
+      .ovl-win-names { display: flex; flex-direction: column; gap: 6px; padding: 18px 96px 6px; }
+      .ovl-win-name { display: flex; align-items: baseline; justify-content: center; gap: 16px; }
+      .ovl-win-name b { font-size: clamp(40px, 6.2vw, 96px); line-height: 1.05; font-weight: 900; font-style: italic; letter-spacing: .01em; color: #fff; text-shadow: 0 0 24px rgba(255,210,74,.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 78vw; animation: winNameV377 .7s calc(.15s - var(--win-t, 0s)) cubic-bezier(.2,.9,.25,1) both; }
+      .ovl-win.is-multi .ovl-win-name b { font-size: clamp(30px, 4vw, 60px); }
+      .ovl-win-name small { font-size: clamp(16px, 1.6vw, 26px); font-weight: 800; color: #c4c4cf; white-space: nowrap; }
+      .ovl-win-name em { font-style: normal; font-size: clamp(16px, 1.6vw, 26px); font-weight: 900; padding: 2px 10px; border-radius: 4px; background: #f5b82e; color: #1b1b1b; }
+      .ovl-win-flag { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; background: repeating-conic-gradient(#f4f4f4 0 25%, #111 0 50%) 0 0 / 12px 12px; }
+      @keyframes winInV377 { from { opacity: 0; transform: scale(.6) skewX(-8deg); } to { opacity: 1; transform: none; } }
+      @keyframes winNameV377 { from { opacity: 0; transform: translateX(-60px); letter-spacing: .3em; } to { opacity: 1; transform: none; } }`;
+      document.head.appendChild(style);
+    }
 
     function overlayGroupFinishedV307(group, target) {
       const active = (group?.slots || []).filter(slot => slot && !slot.isEmptyLane);
@@ -12561,8 +12611,12 @@ function normalizePlayerForFinal(player, extra = {}) {
       const fresh = finished.filter(group => !overlayResultSeenV307.has(overlayResultKeyV307(target, group)));
       keys.forEach(key => overlayResultSeenV307.add(key));
       if (!fresh.length || !options.resultSeconds) return;
-      overlayResultShowV307 = { target, group: fresh[fresh.length - 1], until: Date.now() + options.resultSeconds * 1000 };
+      overlayResultShowV307 = { target, group: fresh[fresh.length - 1], until: Date.now() + options.resultSeconds * 1000, winnerAt: Date.now(), winnerUntil: Date.now() + Math.min(options.winnerSeconds, options.resultSeconds) * 1000 };
       clearTimeout(overlayResultTimerV307);
+      clearTimeout(overlayWinnerTimerV377);
+      if (options.winnerSeconds > 0 && options.winnerSeconds < options.resultSeconds) {
+        overlayWinnerTimerV377 = setTimeout(() => renderBroadcastOverlayV301(overlayLastPayloadV307), options.winnerSeconds * 1000 + 50);
+      }
       overlayResultTimerV307 = setTimeout(() => {
         overlayResultShowV307 = null;
         renderBroadcastOverlayV301(overlayLastPayloadV307);
@@ -12864,7 +12918,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
         const { target, group } = overlayResultShowV307;
         const laneCount = Number(target.laneCount || 3) || 3;
-        app.innerHTML = raceWrapV317(options, `result|${overlayResultKeyV307(target, group)}`, raceTowerV317(target, group, laneCount, options, "result"));
+        app.innerHTML = raceWrapV317(options, `result|${overlayResultKeyV307(target, group)}`, raceTowerV317(target, group, laneCount, options, "result")) + overlayWinnerSplashV377(overlayResultShowV307);
         fitBroadcastOverlayV309(options);
         return;
       }
@@ -12916,7 +12970,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       }
       if (options.style === "race") return renderRaceOverlayV317(payload || overlayLastPayloadV307, message, options);
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
-        app.innerHTML = renderOverlayResultCardV307(overlayResultShowV307, options);
+        app.innerHTML = renderOverlayResultCardV307(overlayResultShowV307, options) + overlayWinnerSplashV377(overlayResultShowV307);
         fitBroadcastOverlayV309(options);
         return;
       }
