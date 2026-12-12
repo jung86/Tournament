@@ -52,14 +52,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 387,
-    label: "BUILD v387 MEMBER MERGE",
-    title: "MINI4WD TOURNAMENT MAKER - v387 MEMBER MERGE",
+    version: 388,
+    label: "BUILD v388 NO BAR",
+    title: "MINI4WD TOURNAMENT MAKER - v388 NO BAR",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 387,
-      app: 387,
+      build: 388,
+      app: 388,
       css: 364,
       operatorMobileCss: 358,
       og: 51

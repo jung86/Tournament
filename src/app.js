@@ -13308,7 +13308,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         showTitle: params.get("title") !== "0",
         showTeam: params.get("team") !== "0",
         // v374: the F1-style event bar is on by default (tournament name); &banner=문구 shows that text, &banner=0 hides it.
-        banner: (() => { const raw = String(params.get("banner") || "").trim(); return raw === "0" ? "" : raw || "1"; })(),
+        // v388: the bottom bar is off by default; &banner=1 brings back the tournament-name bar, &banner=문구 shows that text.
+        banner: (() => { const raw = String(params.get("banner") || "").trim(); return raw === "0" ? "" : raw; })(),
         style: params.get("style") === "basic" ? "basic" : "race",
         board: params.get("board") === "1",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
