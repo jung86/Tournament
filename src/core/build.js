@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 379,
-    label: "BUILD v379 DNF LABEL",
-    title: "MINI4WD TOURNAMENT MAKER - v379 DNF LABEL",
+    version: 380,
+    label: "BUILD v380 CENTER EVENT BAR",
+    title: "MINI4WD TOURNAMENT MAKER - v380 CENTER EVENT BAR",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 379,
-      app: 379,
+      build: 380,
+      app: 380,
       css: 364,
       operatorMobileCss: 358,
       og: 51

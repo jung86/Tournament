@@ -12518,6 +12518,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
         resultSeconds: (() => { const raw = params.get("result"); if (raw == null || raw === "") return 10; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })(),
         // v377: seconds the winner's name stays big in the middle of the screen when a heat ends; &winner=0 turns it off.
+        // v380: where the event bar sits (center is the default when the tower is on top).
+        barSide: ["left", "right", "center"].includes(params.get("bar")) ? params.get("bar") : "",
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
       };
     }
@@ -12692,6 +12694,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-fl::before { content: "⏱"; font-size: 12px; }
       .ovl-ev { --ovl-edge-v376: clamp(16px, 2.8vw, 54px); position: fixed; bottom: var(--ovl-edge-v376); display: flex; align-items: stretch; height: 62px; max-width: calc((100vw - 2 * var(--ovl-edge-v376)) / var(--ev-scale, 1)); scale: var(--ev-scale, 1); transform-origin: left bottom; filter: drop-shadow(0 10px 22px rgba(0,0,0,.55)); font-family: "Titillium Web", "Noto Sans KR", "Pretendard", Arial, sans-serif; animation: evInV373 .5s cubic-bezier(.2,.8,.2,1) both; }
       .ovl-ev.side-left { left: var(--ovl-edge-v376); } .ovl-ev.side-right { right: var(--ovl-edge-v376); transform-origin: right bottom; }
+      .ovl-ev.side-center { left: 50%; translate: -50% 0; transform-origin: center bottom; }
       .ovl-ev-tag { display: flex; align-items: center; gap: 8px; padding: 0 22px 0 16px; background: linear-gradient(180deg, #ff1a12, #c80500); color: #fff; font-size: 20px; font-weight: 900; font-style: italic; letter-spacing: .08em; clip-path: polygon(0 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
       .ovl-ev-tag i { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: rcBlinkV318 1s steps(2) infinite; }
       .ovl-ev-main { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin-left: -12px; padding: 0 40px 0 30px; background: linear-gradient(90deg, rgba(16,16,20,.96), rgba(30,30,38,.94)); color: #fff; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); box-shadow: inset 0 -3px 0 #e10600; }
@@ -12820,7 +12823,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!options.banner) return "";
       const name = options.banner === "1" ? raceBannerInfoV373.name : options.banner;
       if (!String(name || "").trim()) return "";
-      const side = options.position === "bottom" ? "right" : "left";
+      // v380: the bar sits bottom-centre by default; &bar=left or &bar=right puts it in a corner.
+      const side = ["left", "right", "center"].includes(options.barSide) ? options.barSide : (options.position === "bottom" ? "right" : "center");
       return `<div class="ovl-ev side-${side}" style="--ev-scale:${options.scale}" data-scale="${options.scale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
     }
 
@@ -13026,8 +13030,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       const bar = app.querySelector(".ovl-ev");
       if (!bar || !card) return;
       const base = Number(bar.dataset.scale) || 1;
-      const home = bar.dataset.side === "right" ? "side-right" : "side-left";
-      bar.classList.remove("side-left", "side-right");
+      const home = `side-${["left", "right", "center"].includes(bar.dataset.side) ? bar.dataset.side : "left"}`;
+      bar.classList.remove("side-left", "side-right", "side-center");
       bar.classList.add(home);
       bar.style.setProperty("--ev-scale", String(base));
       const overlaps = () => {
@@ -13036,6 +13040,13 @@ function normalizePlayerForFinal(player, extra = {}) {
         return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
       };
       if (!overlaps()) return;
+      if (home === "side-center") {
+        for (let next = base * 0.9; overlaps() && next >= Math.max(0.4, base * 0.4); next *= 0.9) bar.style.setProperty("--ev-scale", String(next));
+        if (!overlaps()) return;
+        bar.style.setProperty("--ev-scale", String(base));
+        bar.classList.replace("side-center", "side-right");
+        if (!overlaps()) return;
+      }
       const flip = bar.classList.contains("side-left") ? ["side-left", "side-right"] : ["side-right", "side-left"];
       bar.classList.replace(flip[0], flip[1]);
       for (let next = base * 0.9; overlaps() && next >= Math.max(0.4, base * 0.4); next *= 0.9) bar.style.setProperty("--ev-scale", String(next));
