@@ -600,22 +600,31 @@ async function inspectMembersV331(page, failures, viewport) {
     };
     store.memberPrivate = { 1001: { realName: "김보호" }, 1002: { realName: "김꼬마" }, 1003: { realName: "박코너" } };
     store.checkins = { [venueId]: { [day]: { 1001: { ownerUid: "u1", nickname: "번개", at: 1 }, 1003: { ownerUid: "u2", nickname: "오늘코너", at: 2 } } } };
-    Object.keys(localStorage).filter(key => key.startsWith("mini4wdAutoCheckinV335_")).forEach(key => localStorage.removeItem(key));
     state.tournament.status = "draft";
     stopMemberSyncV331();
     ensureMemberSyncV331();
     return venueId;
   });
   await page.waitForFunction(() => memberLoadedV331 && Object.keys(memberCheckinsV331).length === 2, null, { timeout: 5000 });
-  // v335: checked-in members join the draft list by themselves, and a removed member is not added back.
-  const auto = await page.evaluate(() => {
-    const first = state.inputText;
-    state.inputText = parseQuickListV315(state.inputText).entries.filter(entry => entry.no !== 1003).map(entry => entry.line).join("\n");
-    autoAddCheckedInMembersV335();
-    return { first, again: state.inputText };
+  // v382: checking in alone does not add anyone; "검차 OK · 경기 참가" adds the member and marks the car inspected.
+  const join = await page.evaluate(async () => {
+    const venueId = currentVenueId();
+    const day = memberTodayKeyV331();
+    state.inputText = "";
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const untouched = state.inputText;
+    await joinMemberV382(1001);
+    await joinMemberV382(1003);
+    const joined = state.inputText;
+    const inspected = window.__qaFirebaseStore.checkins[venueId][day][1001].inspected;
+    await leaveMemberV382(1003);
+    const afterLeave = state.inputText;
+    const cleared = window.__qaFirebaseStore.checkins[venueId][day][1003].inspected;
+    return { untouched, joined, inspected, afterLeave, cleared: cleared === undefined || cleared === null };
   });
-  if (!/#1001 번개/.test(auto.first) || !/#1003 오늘코너\/A팀/.test(auto.first) || /#1002/.test(auto.first)) failures.push(`v335 auto check-in add: ${auto.first}`);
-  if (/#1003/.test(auto.again)) failures.push(`v335 removed member came back: ${auto.again}`);
+  if (join.untouched !== "") failures.push(`v382 check-in added players by itself: ${join.untouched}`);
+  if (!/#1001 번개/.test(join.joined) || !/#1003 오늘코너\/A팀/.test(join.joined) || join.inspected !== true) failures.push(`v382 join member ${JSON.stringify(join)}`);
+  if (/#1003/.test(join.afterLeave) || !/#1001/.test(join.afterLeave) || !join.cleared) failures.push(`v382 leave member ${JSON.stringify(join)}`);
   const logic = await page.evaluate(() => {
     const keep = state.inputText;
     state.inputText = "#1001\n#1002 오늘닉";
@@ -652,9 +661,9 @@ async function inspectMembersV331(page, failures, viewport) {
       ident: resolvePlayerIdentity({ id: "m1001", name: "번개" }).no,
       season: seasonPlayerKeyV306({ 선수명: "번개", 선수번호: 1001, 회원: true }, { venueId: "a" }),
       venueSeason: seasonPlayerKeyV306({ 선수명: "번개", 선수번호: 3 }, { venueId: "a" }),
-      panelCount: /오늘 참석 회원 2명/.test(panel),
+      panelCount: /오늘 참석 2명/.test(panel),
       panelIn: /#1001 번개 ✓/.test(panel),
-      panelAdd: /addCheckedInMembersV331\(\[1003\]\)/.test(panel)
+      panelAdd: /joinMemberV382\(1003\)/.test(panel)
     };
   });
   if (logic.absent !== "false,true") failures.push(`v331 absent flags ${logic.absent}`);
@@ -722,31 +731,24 @@ async function inspectMembersV331(page, failures, viewport) {
   if (teamEdit.nick !== "새번개" || teamEdit.nickKept !== "새번개" || teamEdit.nickButtons !== 3) failures.push(`v359 member nickname edit ${JSON.stringify(teamEdit)}`);
   if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v345-members-${viewport.width}.png`), fullPage: false }); }
-  // v369: operators tick 검차 for checked-in members.
-  const inspect = await page.evaluate(async () => {
-    const venueId = currentVenueId();
-    const day = memberTodayKeyV331();
-    const before = (renderMemberCheckinPanelV331().match(/검차 (\d+)\/(\d+)/) || [])[0] || "";
-    await toggleInspectionV369(1001);
-    const stored = window.__qaFirebaseStore.checkins[venueId][day][1001].inspected;
-    const after = (renderMemberCheckinPanelV331().match(/검차 (\d+)\/(\d+)/) || [])[0] || "";
-    const holder = document.createElement("div");
-    holder.id = "qaInspectV369";
-    holder.className = "card";
-    holder.style.cssText = "position:fixed;left:0;top:0;right:0;z-index:99999;background:#fff;padding:12px";
-    holder.innerHTML = renderMemberCheckinPanelV331();
-    document.getElementById("app").appendChild(holder);
-    return { before, after, stored };
+  // v382: the 회원관리 page searches members and shows today's participants.
+  const membersPage = await page.evaluate(async () => {
+    state.inputText = "#1001 번개";
+    renderMembersPageV382();
+    const all = document.querySelectorAll("#mpListV382 .mp-card-v382").length;
+    setMembersSearchV382("코너");
+    const found = [...document.querySelectorAll("#mpListV382 .mp-no-v382")].map(el => el.textContent).join(",");
+    setMembersSearchV382("김꼬마");
+    const byRealName = [...document.querySelectorAll("#mpListV382 .mp-no-v382")].map(el => el.textContent).join(",");
+    setMembersSearchV382("");
+    const today = /오늘 경기 참가 1명/.test(document.getElementById("mpTodayV382")?.innerText || "");
+    const joinButtons = document.querySelectorAll("#mpListV382 button[onclick^='joinMemberV382']").length;
+    return { all, found, byRealName, today, joinButtons, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
   });
-  if (inspect.before !== "검차 0/2" || inspect.after !== "검차 1/2" || inspect.stored !== true) failures.push(`v369 inspection ${JSON.stringify(inspect)}`);
-  if (process.env.MINI4WD_QA_SHOT_DIR) await page.locator("#qaInspectV369").screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v369-inspect-${viewport.width}.png`) });
-  const unInspect = await page.evaluate(async () => {
-    document.getElementById("qaInspectV369")?.remove();
-    await toggleInspectionV369(1001);
-    const value = window.__qaFirebaseStore.checkins[currentVenueId()][memberTodayKeyV331()][1001].inspected;
-    return value === undefined || value === null;
-  });
-  if (!unInspect) failures.push("v369 inspection could not be cleared");
+  if (membersPage.all !== 3 || membersPage.found !== "#1003" || membersPage.byRealName !== "#1002" || !membersPage.today || membersPage.joinButtons !== 2) failures.push(`v382 members page ${JSON.stringify(membersPage)}`);
+  if (membersPage.overflow) failures.push(`v382 members page overflows at ${viewport.width}`);
+  if (process.env.MINI4WD_QA_SHOT_DIR) await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v382-members-${viewport.width}.png`), fullPage: false });
+  await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });
   // v368: admins open a "회원 추가" form from the member card.
   const addForm = await page.evaluate(() => {
     const button = document.querySelector("#memberCardV331 button[onclick^='openAddMemberV368']");

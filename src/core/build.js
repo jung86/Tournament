@@ -34,6 +34,7 @@
   const rendererSurfaceHooks = [
     ["renderOperator", "operator"],
     ["renderHomeMenuV326", "home"],
+    ["renderMembersPageV382", "home"],
     ["renderDbPage", "player-management"],
     ["renderAdminPage", "admin-accounts"],
     ["renderAdminMatchDataPage", "admin-matches"],
@@ -51,14 +52,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 381,
-    label: "BUILD v381 EASIER OPERATOR",
-    title: "MINI4WD TOURNAMENT MAKER - v381 EASIER OPERATOR",
+    version: 382,
+    label: "BUILD v382 MEMBER DESK",
+    title: "MINI4WD TOURNAMENT MAKER - v382 MEMBER DESK",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 381,
-      app: 381,
+      build: 382,
+      app: 382,
       css: 364,
       operatorMobileCss: 358,
       og: 51

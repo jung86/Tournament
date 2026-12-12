@@ -3437,7 +3437,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       </section>`;
     }
 
-    const OPERATOR_ROUTE_ICONS_V313 = { "선수": "👥", "선수 명단": "👥", "기록": "📋", "라이브": "📺", "관리": "⚙️", "출력": "🖨️" };
+    const OPERATOR_ROUTE_ICONS_V313 = { "회원": "👥", "회원관리": "👥", "선수": "👥", "선수 명단": "👥", "기록": "📋", "라이브": "📺", "관리": "⚙️", "출력": "🖨️" };
 
     // v313: one-line progress (준비 → 1R … → 결승) so the operator sees where the tournament is.
     function renderOperatorStepsV313() {
@@ -3528,7 +3528,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             ${rows ? `<div class="qp-list-v325">${rows}</div>` : ""}${missingNo}${similar}
             <div class="qp-add-v325 qp-guest-v335"><input id="quickAddV325" class="mini-input" placeholder="손님 이름 (비회원)" aria-label="손님 이름" autocomplete="off" enterkeyhint="done" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();addQuickPlayerV325();}" onpaste="pasteQuickPlayersV325(event)" /><button type="button" class="primary qp-go-v325" onclick="addQuickPlayerV325()">손님 추가</button></div>
             <div class="hint qp-hint-v325">회원은 참석하면 자동으로 들어가요. 손님은 이름/팀으로, 회원번호는 #1024처럼 넣을 수 있어요.</div>
-            <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="openDbPage()">명단에서 고르기</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : (entries.length ? `<button type="button" class="ghost qp-clear-v325" onclick="clearQuickPlayersV325()">전체 지우기</button>` : "")}</div></div>`;
+            <div class="op-quick-actions-v314"><button type="button" class="ghost" onclick="openMembersPageV382()">회원에서 찾기</button>${quickUndoV315 != null ? `<button type="button" class="ghost" onclick="undoQuickPlayersV315()">↩ 되돌리기</button>` : (entries.length ? `<button type="button" class="ghost qp-clear-v325" onclick="clearQuickPlayersV325()">전체 지우기</button>` : "")}</div></div>`;
     }
 
     function setQuickPlayersV325(lines, { keepUndo = false } = {}) {
@@ -3770,13 +3770,13 @@ function setBroadcastStage(roundIndex, stageIndex) {
 
     function renderOperatorCommandBarV224() {
       const navActions = [
-        { label: "선수 명단", onClick: "openDbPage()" },
+        { label: "회원관리", onClick: "openMembersPageV382()" },
         { label: "기록", onClick: "openDashboardPage()" },
         { label: "라이브", onClick: "openLiveLobbyPage()" },
         isAdminUser() ? { label: "관리", onClick: "openAdminPage()" } : null
       ].filter(Boolean).map(action => ({ ...action, className: "ghost op-icon-btn-v313", html: `<button type="button" class="ghost op-icon-btn-v313" data-ic="${escapeAttr(OPERATOR_ROUTE_ICONS_V313[action.label] || "")}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>` }));
       const mobileRouteActions = [
-        { label: "선수", onClick: "openDbPage()" },
+        { label: "회원", onClick: "openMembersPageV382()" },
         { label: "기록", onClick: "openDashboardPage()" },
         { label: "라이브", onClick: "openLiveLobbyPage()" },
         isAdminUser() ? { label: "관리", onClick: "openAdminPage()" } : null
@@ -4027,7 +4027,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         }
         riskyActions.push({ label: "초기화", onClick: `resetQualifierRound(${roundIndex})`, className: "danger" });
       } else {
-        secondaryActions.push({ label: "선수 명단", onClick: "openDbPage()", className: "ghost" });
+        secondaryActions.push({ label: "회원관리", onClick: "openMembersPageV382()", className: "ghost" });
       }
 
       return `<div class="operator-control-console-v226 operator-overview-controls-v246 ${hideMobileReadyConsoleV240 ? "operator-ready-console-v240" : ""}" aria-label="운영 컨트롤러" data-has-stage="${currentStage ? "true" : "false"}" ${hideMobileReadyConsoleV240 ? `hidden aria-hidden="true"` : ""}>
@@ -7264,6 +7264,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function homeMenuGoV326(where) {
       markHomeMenuSeenV326();
       if (where === "db") return openDbPage();
+      if (where === "members") return openMembersPageV382();
       if (where === "dashboard") return openDashboardPage();
       if (where === "live") return openLiveLobbyPage();
       if (where === "admin") return openAdminPage();
@@ -7298,7 +7299,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ? `<button type="button" class="home-big-v326 is-running" onclick="homeMenuGoV326('operator')"><span class="home-ic-v326">▶</span><span class="home-big-text-v326"><b>이어서 하기</b><small>${escapeHtml([state.tournament?.name || "진행 중 대회", round?.title ? `${round.title} 진행 중` : "진행 중", `${players}명`].join(" · "))}</small></span><span class="home-arrow-v326">›</span></button>`
         : `<button type="button" class="home-big-v326" onclick="homeMenuGoV326('operator')"><span class="home-ic-v326">🏁</span><span class="home-big-text-v326"><b>대회 열기</b><small>대회명 · 참가자 · 방식 → 시작</small></span><span class="home-arrow-v326">›</span></button>`;
       const tiles = [
-        { where: "db", ic: "👥", title: "선수 명단", sub: "선수 등록 · 고르기" },
+        { where: "members", ic: "👥", title: "회원관리", sub: "등록 · 검색 · 검차 참가" },
         canViewDashboard() ? { where: "dashboard", ic: "📋", title: "기록", sub: "지난 대회 결과" } : null,
         { where: "live", ic: "📺", title: "라이브", sub: "TV · 방송 화면" },
         { where: "sensor", ic: "⏱️", title: "랩 센서", sub: "센서 연결 · 설정" },
@@ -8829,9 +8830,9 @@ function parseBooleanCell(value, defaultValue = false) {
         ref.on("value", handler, error => console.warn(`${path} read failed`, error));
         memberSyncOffV331.push(() => ref.off("value", handler));
       };
-      watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; autoAddCheckedInMembersV335(); });
+      watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; });
       if (isAdminUser()) watch("memberPrivate", value => { memberRealNamesV331 = value; });
-      if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; autoAddCheckedInMembersV335(); });
+      if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; });
     }
 
     function isMemberNoV331(no) {
@@ -8886,59 +8887,21 @@ function parseBooleanCell(value, defaultValue = false) {
 
     function renderMemberCheckinPanelV331() {
       ensureMemberSyncV331();
+      ensureMembersStyleV382();
       const today = Object.entries(memberCheckinsV331 || {})
-        .map(([no, item]) => ({ no: Number(no), at: Number(item?.at) || 0, nickname: String(item?.nickname || memberCacheV331[no]?.nickname || ""), inspected: item?.inspected === true }))
+        .map(([no, item]) => ({ no: Number(no), at: Number(item?.at) || 0, nickname: String(item?.nickname || memberCacheV331[no]?.nickname || "") }))
         .filter(item => isMemberNoV331(item.no))
         .sort((a, b) => a.at - b.at);
       const inList = new Set(parseQuickListV315(state.inputText).entries.filter(entry => entry.no).map(entry => Number(entry.no)));
       const waiting = today.filter(item => !inList.has(item.no));
+      // v382: a checked-in member joins the list only when the operator presses it after the car inspection.
       const chips = today.map(item => inList.has(item.no)
         ? `<span class="chip-v315 member-chip-v331 is-in">#${item.no} ${escapeHtml(item.nickname)} ✓</span>`
-        : `<button type="button" class="chip-v315 member-chip-v331" onclick="addCheckedInMembersV331([${item.no}])">+ #${item.no} ${escapeHtml(item.nickname)}</button>`).join("");
+        : `<button type="button" class="chip-v315 member-chip-v331 member-wait-v382" onclick="joinMemberV382(${item.no})">🔍 #${item.no} ${escapeHtml(item.nickname)} · 검차 OK 누르기</button>`).join("");
       return `<div class="member-checkin-v331" id="memberCheckinV331">
-        <div class="member-checkin-head-v331"><b>오늘 참석 회원 ${today.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="addCheckedInMembersV331()">${waiting.length}명 다시 넣기</button>` : ""}<button type="button" class="ghost" onclick="openMemberScanV338()">QR 찍어 참석</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
-        ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 경기장 QR을 찍고 참석을 누르면 자동으로 참가자에 들어가요.</div>`}
-        ${today.length ? renderInspectionRowV369(today) : ""}
+        <div class="member-checkin-head-v331"><b>오늘 참석 ${today.length}명 · 경기 참가 ${today.length - waiting.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="joinAllWaitingV382()">대기 ${waiting.length}명 모두 참가</button>` : ""}<button type="button" class="ghost" onclick="openMembersPageV382()">회원관리</button><button type="button" class="ghost" onclick="openMemberScanV338()">QR 찍어 참석</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
+        ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 참석하면 여기 나와요. 검차를 마치고 이름을 누르면 경기 참가 명단에 들어가요.</div>`}
       </div>`;
-    }
-
-    // v369: operators tick 검차 (car inspection) for each checked-in member; stored as checkins/{venue}/{day}/{no}/inspected.
-    function renderInspectionRowV369(today) {
-      ensureInspectionStyleV369();
-      const done = today.filter(item => item.inspected).length;
-      const chips = today.map(item => `<button type="button" class="inspect-chip-v369 ${item.inspected ? "is-ok" : ""}" aria-pressed="${item.inspected ? "true" : "false"}" onclick="toggleInspectionV369(${item.no})">${item.inspected ? "✅" : "⬜"} #${item.no} ${escapeHtml(item.nickname)}</button>`).join("");
-      return `<div class="inspect-v369"><div class="inspect-head-v369"><b>검차 ${done}/${today.length}</b>${done < today.length ? `<span>누르면 검차 완료로 바뀌어요</span>` : `<span class="all-v369">모두 검차 완료</span>`}</div><div class="inspect-chips-v369">${chips}</div></div>`;
-    }
-
-    function ensureInspectionStyleV369() {
-      if (document.getElementById("inspectionStyleV369")) return;
-      const style = document.createElement("style");
-      style.id = "inspectionStyleV369";
-      style.textContent = `#app .inspect-v369{margin-top:10px;padding-top:8px;border-top:1px dashed #cbd5e1}
-#app .inspect-head-v369{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:14px;margin-bottom:6px}
-#app .inspect-head-v369 span{font-size:12px;color:#6b7280}#app .inspect-head-v369 .all-v369{color:#15803d;font-weight:800}
-#app .inspect-chips-v369{display:flex;flex-wrap:wrap;gap:6px}
-#app button.inspect-chip-v369{width:auto!important;flex:0 0 auto!important;min-height:34px!important;padding:4px 12px!important;border-radius:999px!important;border:1px solid #fca5a5!important;background:#fff1f2!important;color:#9f1239!important;font-size:13px!important;font-weight:800!important;cursor:pointer}
-#app button.inspect-chip-v369.is-ok{border-color:#86efac!important;background:#dcfce7!important;color:#166534!important}`;
-      document.head.appendChild(style);
-    }
-
-    async function toggleInspectionV369(no) {
-      const db = initFirebase();
-      const venueId = currentVenueId();
-      const record = memberCheckinsV331[no];
-      if (!db || !venueId || !record) return;
-      const next = record.inspected !== true;
-      record.inspected = next;
-      refreshMemberViewsV331();
-      try {
-        await db.ref(`checkins/${venueId}/${memberTodayKeyV331()}/${no}/inspected`).set(next ? true : null);
-      } catch (error) {
-        record.inspected = !next;
-        refreshMemberViewsV331();
-        console.warn("inspection save failed", error);
-        showError("검차 표시를 저장하지 못했어요.");
-      }
     }
 
     function refreshMemberViewsV331() {
@@ -8950,6 +8913,7 @@ function parseBooleanCell(value, defaultValue = false) {
       }
       const card = document.getElementById("memberCardV331");
       if (card) card.outerHTML = renderMemberCardV331();
+      refreshMembersPageV382();
     }
 
     /* v335: a member who checks in goes into the draft participant list by themselves, once per venue and day.
@@ -8960,37 +8924,6 @@ function parseBooleanCell(value, defaultValue = false) {
       const nickname = String(memberCheckinsV331[no]?.nickname || member.nickname || "");
       const line = `#${no} ${nickname}`.trim();
       return member.team ? `${line}/${member.team}` : line;
-    }
-
-    function autoAddedKeyV335() {
-      return `mini4wdAutoCheckinV335_${currentVenueId()}_${memberTodayKeyV331()}`;
-    }
-
-    function autoAddCheckedInMembersV335() {
-      if (!memberLoadedV331 || String(state.tournament?.status || "draft") !== "draft") return;
-      let done = {};
-      try { done = JSON.parse(localStorage.getItem(autoAddedKeyV335()) || "{}") || {}; } catch (error) { done = {}; }
-      const fresh = Object.keys(memberCheckinsV331 || {}).map(Number).filter(no => memberCacheV331[no] && !done[no]);
-      if (!fresh.length) return;
-      fresh.forEach(no => { done[no] = 1; });
-      safeSetItem(autoAddedKeyV335(), JSON.stringify(done));
-      const current = parseQuickListV315(state.inputText).entries;
-      const inList = new Set(current.filter(entry => entry.no).map(entry => Number(entry.no)));
-      const lines = fresh.filter(no => !inList.has(no))
-        .sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0))
-        .map(memberLineV336);
-      if (!lines.length) return;
-      state.inputText = current.map(entry => entry.line).concat(lines).join("\n");
-      saveLiveState();
-    }
-
-    function addCheckedInMembersV331(nos) {
-      const list = (Array.isArray(nos) ? nos : Object.keys(memberCheckinsV331 || {}).map(Number))
-        .filter(no => memberCheckinsV331[no] && memberCacheV331[no]);
-      if (!list.length) return;
-      const lines = list.sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0))
-        .map(memberLineV336);
-      addQuickPlayersFromTextV325(lines.join("\n"));
     }
 
     function memberCheckinUrlV331(venueId, key, venueName) {
@@ -9200,6 +9133,188 @@ function parseBooleanCell(value, defaultValue = false) {
         setTimeout(tick, 250);
       };
       tick();
+    }
+
+    /* v382: 회원관리 page (#view=members). One search box finds members by number, nickname, team or real name;
+       admins register new members here; and at the inspection table the operator presses "검차 OK · 경기 참가",
+       which checks the member in for today, marks the car inspected and puts them on the draft participant list.
+       Checking in alone (member QR) no longer adds anyone to the list. */
+    let membersSearchV382 = "";
+    function openMembersPageV382() {
+      if (location.hash === "#view=members") { renderMembersPageV382(); return; }
+      location.hash = "view=members";
+    }
+    function memberInListV382(no) {
+      return parseQuickListV315(state.inputText).entries.some(entry => Number(entry.no) === Number(no));
+    }
+    function memberStatusV382(no) {
+      const record = memberCheckinsV331[no];
+      if (memberInListV382(no)) return "joined";
+      if (record) return "waiting";
+      return "none";
+    }
+    async function joinMemberV382(no) {
+      no = Number(no);
+      const member = memberCacheV331[no];
+      if (!member) return showError(`#${no} 회원을 찾지 못했어요.`);
+      const draft = String(state.tournament?.status || "draft") === "draft";
+      if (!draft) return showError("대회가 이미 시작됐어요. 경기 화면의 '선수 빼기·추가'로 넣어 주세요.");
+      try {
+        const result = await checkInMemberByOperatorV338(no);
+        if (!result.ok) return showError(result.message);
+        const db = initFirebase();
+        const venueId = currentVenueId();
+        if (db && venueId) await db.ref(`checkins/${venueId}/${memberTodayKeyV331()}/${no}/inspected`).set(true);
+        memberCheckinsV331[no] = { ...(memberCheckinsV331[no] || { nickname: member.nickname || "", at: Date.now() }), inspected: true };
+      } catch (error) {
+        console.warn("member join failed", error);
+        return showError("참가 저장에 실패했어요. 인터넷을 확인하고 다시 눌러 주세요.");
+      }
+      if (!memberInListV382(no)) {
+        const lines = parseQuickListV315(state.inputText).entries.map(entry => entry.line);
+        lines.push(memberLineV336(no));
+        state.inputText = lines.join("\n");
+        saveLiveState();
+      }
+      refreshMemberViewsV331();
+    }
+    async function joinAllWaitingV382() {
+      const waiting = Object.keys(memberCheckinsV331 || {}).map(Number).filter(no => memberCacheV331[no] && !memberInListV382(no))
+        .sort((a, b) => (memberCheckinsV331[a]?.at || 0) - (memberCheckinsV331[b]?.at || 0));
+      for (const no of waiting) await joinMemberV382(no);
+    }
+    async function leaveMemberV382(no) {
+      no = Number(no);
+      if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 이미 시작됐어요. 경기 화면의 '선수 빼기·추가'를 쓰세요.");
+      state.inputText = parseQuickListV315(state.inputText).entries.filter(entry => Number(entry.no) !== no).map(entry => entry.line).join("\n");
+      saveLiveState();
+      const db = initFirebase();
+      const venueId = currentVenueId();
+      if (memberCheckinsV331[no]) memberCheckinsV331[no] = { ...memberCheckinsV331[no], inspected: false };
+      try { if (db && venueId && memberCheckinsV331[no]) await db.ref(`checkins/${venueId}/${memberTodayKeyV331()}/${no}/inspected`).set(null); } catch (error) { console.warn("inspection clear failed", error); }
+      refreshMemberViewsV331();
+    }
+    function setMembersSearchV382(value) {
+      membersSearchV382 = String(value || "");
+      const list = document.getElementById("mpListV382");
+      if (list) list.outerHTML = renderMembersListV382();
+    }
+    function membersFilteredV382() {
+      const admin = isAdminUser();
+      const q = membersSearchV382.trim().replace(/^#/, "").toLowerCase();
+      const all = Object.entries(memberCacheV331 || {}).map(([no, item]) => ({ no: Number(no), ...item })).filter(item => isMemberNoV331(item.no));
+      const rank = item => ({ waiting: 0, joined: 1, none: 2 })[memberStatusV382(item.no)];
+      return all.filter(item => {
+        if (!q) return true;
+        const hay = [String(item.no), item.nickname, item.team, memberCheckinsV331[item.no]?.nickname, admin ? memberRealNamesV331[item.no]?.realName : ""].map(v => String(v || "").toLowerCase());
+        return hay.some(v => v.includes(q));
+      }).sort((a, b) => rank(a) - rank(b) || (memberCheckinsV331[a.no]?.at || 0) - (memberCheckinsV331[b.no]?.at || 0) || b.no - a.no);
+    }
+    function renderMembersListV382() {
+      const admin = isAdminUser();
+      const draft = String(state.tournament?.status || "draft") === "draft";
+      const rows = membersFilteredV382();
+      const shown = rows.slice(0, 120);
+      const cards = shown.map(item => {
+        const status = memberStatusV382(item.no);
+        const nick = String(memberCheckinsV331[item.no]?.nickname || item.nickname || "");
+        const badge = status === "joined" ? `<span class="mp-badge-v382 is-joined">✅ 경기 참가</span>` : status === "waiting" ? `<span class="mp-badge-v382 is-waiting">🔍 검차 대기</span>` : "";
+        const main = status === "joined"
+          ? `<button type="button" class="ghost mp-leave-v382" onclick="leaveMemberV382(${item.no})" ${draft ? "" : "disabled"}>참가 취소</button>`
+          : `<button type="button" class="mp-join-v382" onclick="joinMemberV382(${item.no})" ${draft ? "" : "disabled"}>검차 OK · 경기 참가</button>`;
+        const real = admin && memberRealNamesV331[item.no]?.realName ? `<span>${escapeHtml(memberRealNamesV331[item.no].realName)}</span>` : "";
+        const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 자녀</span>` : "";
+        const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
+        return `<li class="mp-card-v382 is-${status}"><div class="mp-main-v382"><span class="mp-no-v382">#${item.no}</span><div class="mp-name-v382"><b>${escapeHtml(nick)}</b><small>${escapeHtml(item.team || "팀 없음")}${real}${family}</small></div>${badge}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
+      }).join("");
+      const more = rows.length > shown.length ? `<p class="mp-hint-v382">${rows.length - shown.length}명 더 있어요. 검색으로 좁혀 보세요.</p>` : "";
+      const empty = !memberLoadedV331 ? "회원 정보를 불러오는 중이에요…" : membersSearchV382.trim() ? "찾는 회원이 없어요. 새 회원이면 '+ 회원 등록'을 눌러요." : "아직 가입한 회원이 없어요.";
+      return `<div id="mpListV382">${cards ? `<ul class="mp-list-v382">${cards}</ul>${more}` : `<p class="mp-empty-v382">${escapeHtml(empty)}</p>`}</div>`;
+    }
+    function renderMembersTodayV382() {
+      const draft = String(state.tournament?.status || "draft") === "draft";
+      const joined = parseQuickListV315(state.inputText).entries.filter(entry => entry.no);
+      const others = parseQuickListV315(state.inputText).entries.filter(entry => !entry.no).length;
+      const waiting = Object.keys(memberCheckinsV331 || {}).map(Number).filter(no => memberCacheV331[no] && !memberInListV382(no));
+      const chips = joined.map(entry => `<span class="mp-chip-v382">#${entry.no} ${escapeHtml(entry.name || "")}</span>`).join("");
+      return `<section class="mp-today-v382" id="mpTodayV382">
+        <div class="mp-today-head-v382"><b>오늘 경기 참가 ${joined.length + others}명</b>${others ? `<small>회원 ${joined.length} · 손님 ${others}</small>` : ""}${waiting.length ? `<span class="mp-wait-v382">검차 대기 ${waiting.length}명</span>` : ""}</div>
+        ${chips ? `<div class="mp-chips-v382">${chips}</div>` : `<p class="mp-hint-v382">아래에서 회원을 찾아 <b>검차 OK · 경기 참가</b>를 누르면 여기에 올라가요.</p>`}
+        <div class="mp-today-acts-v382">${draft && waiting.length > 1 ? `<button type="button" class="ghost" onclick="joinAllWaitingV382()">대기 ${waiting.length}명 모두 참가</button>` : ""}<button type="button" onclick="homeMenuGoV326('operator')">${draft ? "대회 열기로 가기 ›" : "경기 화면으로 ›"}</button></div>
+        ${draft ? "" : `<p class="mp-hint-v382">대회가 진행 중이라 참가 명단은 잠겨 있어요.</p>`}
+      </section>`;
+    }
+    function renderMembersPageV382() {
+      setUiSurfaceV149("home");
+      document.body.classList.remove("tv-mode");
+      ensureMembersStyleV382();
+      ensureMemberSyncV331();
+      const admin = isAdminUser();
+      const venue = currentVenueName();
+      app.innerHTML = `<div class="wrap mp-wrap-v382" id="membersPageV382">
+        <header class="mp-head-v382"><button type="button" class="ghost" onclick="openHomeMenuV326()">‹ 메뉴</button><h1>회원관리</h1>${venue ? `<span>${escapeHtml(venue)}</span>` : ""}</header>
+        ${renderMembersTodayV382()}
+        <section class="mp-search-v382">
+          <input id="mpSearchV382" type="search" class="mini-input" aria-label="회원 검색" placeholder="🔍 번호 · 닉네임 · 팀${admin ? " · 본명" : ""}으로 찾기" value="${escapeAttr(membersSearchV382)}" oninput="setMembersSearchV382(this.value)" autocomplete="off" />
+          <div class="mp-search-acts-v382">${admin ? `<button type="button" onclick="openAddMemberV368()">+ 회원 등록</button>` : ""}<button type="button" class="ghost" onclick="openMemberScanV338()">📷 회원 QR 찍기</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
+        </section>
+        ${renderMembersListV382()}
+        <footer class="mp-foot-v382"><button type="button" class="ghost" onclick="openDbPage()">예전 선수 명부 (경기장 저장 명단) 열기</button></footer>
+      </div>`;
+    }
+    function refreshMembersPageV382() {
+      if (!document.getElementById("membersPageV382")) return;
+      const today = document.getElementById("mpTodayV382");
+      if (today) today.outerHTML = renderMembersTodayV382();
+      const list = document.getElementById("mpListV382");
+      if (list) list.outerHTML = renderMembersListV382();
+    }
+    function ensureMembersStyleV382() {
+      if (document.getElementById("membersStyleV382")) return;
+      const style = document.createElement("style");
+      style.id = "membersStyleV382";
+      const S = "html body #membersPageV382";
+      style.textContent = [
+        `${S}{max-width:760px;margin:0 auto;padding:12px 12px 40px;display:flex;flex-direction:column;gap:12px;color:#0f172a}`,
+        `${S} .mp-head-v382{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:linear-gradient(100deg,#e10600 0 60%,#1d4ed8 60%);color:#fff}`,
+        `${S} .mp-head-v382 h1{--c-fg:#fff;margin:0;font-size:22px;font-weight:900;font-style:italic;color:#fff!important}`,
+        `${S} .mp-head-v382 span{margin-left:auto;padding:3px 10px;border-radius:999px;background:#facc15;color:#111;font-weight:900;font-size:13px}`,
+        `${S} .mp-head-v382 button{width:auto!important;min-height:34px!important;padding:4px 12px!important;border-radius:999px!important;background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.5)!important;color:#fff!important;font-weight:800!important}`,
+        `${S} .mp-today-v382,${S} .mp-search-v382{padding:14px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;display:flex;flex-direction:column;gap:10px}`,
+        `${S} .mp-today-v382{border:2px solid #16a34a;background:#f0fdf4}`,
+        `${S} .mp-today-head-v382{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}`,
+        `${S} .mp-today-head-v382 b{font-size:18px;font-weight:900;color:#166534}`,
+        `${S} .mp-today-head-v382 small{font-size:13px;color:#4b5563}`,
+        `${S} .mp-wait-v382{margin-left:auto;padding:2px 10px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:13px;font-weight:800}`,
+        `${S} .mp-chips-v382{display:flex;flex-wrap:wrap;gap:6px}`,
+        `${S} .mp-chip-v382{padding:4px 10px;border-radius:999px;background:#dcfce7;color:#166534;font-size:13px;font-weight:800}`,
+        `${S} .mp-today-acts-v382,${S} .mp-search-acts-v382{display:flex;flex-wrap:wrap;gap:8px}`,
+        `${S} .mp-today-acts-v382 button,${S} .mp-search-acts-v382 button{flex:1 1 auto;width:auto!important;min-height:42px!important;border-radius:10px!important;font-weight:800!important}`,
+        `${S} #mpSearchV382{width:100%!important;box-sizing:border-box;min-height:52px!important;font-size:18px!important;padding:10px 14px!important;border:2px solid #1d4ed8!important;border-radius:12px!important}`,
+        `${S} .mp-list-v382{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}`,
+        `${S} .mp-card-v382{padding:12px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}`,
+        `${S} .mp-card-v382.is-waiting{border-color:#f59e0b;background:#fffbeb}`,
+        `${S} .mp-card-v382.is-joined{border-color:#86efac;background:#f0fdf4}`,
+        `${S} .mp-main-v382{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}`,
+        `${S} .mp-no-v382{font-size:18px;font-weight:900;color:#1d4ed8}`,
+        `${S} .mp-name-v382{display:flex;flex-direction:column;min-width:0}`,
+        `${S} .mp-name-v382 b{font-size:17px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}`,
+        `${S} .mp-name-v382 small{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;color:#64748b}`,
+        `${S} .mp-badge-v382{padding:2px 8px;border-radius:999px;font-size:12px;font-weight:900;white-space:nowrap}`,
+        `${S} .mp-badge-v382.is-joined{background:#dcfce7;color:#166534}`,
+        `${S} .mp-badge-v382.is-waiting{background:#fef3c7;color:#92400e}`,
+        `${S} .mp-acts-v382 button{width:auto!important;min-height:44px!important;padding:6px 14px!important;border-radius:10px!important;font-weight:900!important;white-space:nowrap}`,
+        `${S} .mp-acts-v382 .mp-join-v382{background:#1d4ed8!important;border:1px solid #1d4ed8!important;color:#fff!important}`,
+        `${S} .mp-acts-v382 button:disabled{opacity:.45}`,
+        `${S} .mp-tools-v382{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;border-top:1px dashed #e2e8f0}`,
+        `${S} .mp-tools-v382 button{width:auto!important;min-height:30px!important;padding:2px 10px!important;border-radius:8px!important;font-size:12px!important;font-weight:700!important}`,
+        `${S} .mp-hint-v382,${S} .mp-empty-v382{margin:0;font-size:13px;color:#64748b}`,
+        `${S} .mp-empty-v382{padding:24px;text-align:center;background:#fff;border-radius:12px;border:1px dashed #cbd5e1}`,
+        `${S} .mp-foot-v382 button{width:100%!important;min-height:40px!important;border-radius:10px!important;font-size:13px!important}`,
+        `#app button.member-wait-v382{border:1px solid #f59e0b!important;background:#fffbeb!important;color:#92400e!important;font-weight:800!important}`,
+        `@media (max-width:420px){${S} .mp-card-v382{grid-template-columns:1fr}${S} .mp-acts-v382 button{width:100%!important}}`
+      ].join("\n");
+      document.head.appendChild(style);
     }
 
     function renderMemberCardV331() {
@@ -11212,6 +11327,7 @@ function flattenPrivateResultLogs(raw = {}) {
         if (view === "admin") { renderAdminPage(); return; }
         if (view === "admin-matches") { renderAdminMatchDataPage(); return; }
         if (view === "db") { renderDbPage(); return; }
+        if (view === "members") { renderMembersPageV382(); return; }
         if (view === "print") { renderPrintView(); return; }
         const pending = localStorage.getItem(PENDING_PARTICIPANTS_KEY);
         if (pending) { state.inputText = pending; localStorage.removeItem(PENDING_PARTICIPANTS_KEY); }
@@ -16275,7 +16391,7 @@ function stopLiveLobbyRealtimeV50() {
         try {
           const view = getHashParams().get("view") || "";
           if (view === "home" || (!view && typeof homeMenuSeenV326 === "function" && !homeMenuSeenV326())) return false;
-          return !["db", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
+          return !["db", "members", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
         } catch (error) {
           return true;
         }

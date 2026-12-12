@@ -1165,7 +1165,7 @@ async function assertNoUiBreakage(page, label, failures) {
     if (dockFrame.count !== 4 || dockFrame.height !== 58 || dockFrame.paddingTop !== 8 || dockFrame.paddingBottom !== 8 || dockFrame.topInset !== 9 || dockFrame.bottomInset !== 9 || dockFrame.insetDelta > 1 || dockFrame.maxButtonInsetDelta > 1) {
       failures.push(`${label}: operator mobile dock vertical frame mismatch ${JSON.stringify(dockFrame)}`);
     }
-    const missingRoutes = ["선수", "기록", "라이브", "관리"].filter(item => !info.operatorMobileTopRouteLabels.includes(item));
+    const missingRoutes = ["회원", "기록", "라이브", "관리"].filter(item => !info.operatorMobileTopRouteLabels.includes(item));
     const missingDock = ["경기", "설정", "기타"].filter(item => !info.operatorMobileDockLabels.includes(item));
     if (missingRoutes.length) failures.push(`${label}: operator mobile top route buttons missing ${missingRoutes.join(", ")} from ${JSON.stringify(info.operatorMobileTopRouteLabels)}`);
     if (missingDock.length) failures.push(`${label}: operator mobile dock buttons missing ${missingDock.join(", ")} from ${JSON.stringify(info.operatorMobileDockLabels)}`);
@@ -7315,7 +7315,10 @@ async function runViewport(browser, meta, viewport) {
 
   if (viewport.width <= 760) {
     await showOperatorPage(page);
-    if (await clickOperatorMobileRoute(page, "선수", failures)) {
+    if (await clickOperatorMobileRoute(page, "회원", failures)) {
+      // v382: the 회원 route opens the 회원관리 page; its footer still opens the venue roster (DB page).
+      await page.waitForFunction(() => !!document.getElementById("membersPageV382"), null, { timeout: 10000 });
+      await page.locator("#membersPageV382 .mp-foot-v382 button").click();
       await page.waitForFunction(() => document.documentElement.getAttribute("data-ui-surface") === "player-management", null, { timeout: 10000 });
       logs.push({ step: "mobile-route-db-click", info: await assertNoUiBreakage(page, "mobile-route-db-click", failures) });
     }
