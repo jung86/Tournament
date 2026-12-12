@@ -9140,6 +9140,116 @@ function parseBooleanCell(value, defaultValue = false) {
        which checks the member in for today, marks the car inspected and puts them on the draft participant list.
        Checking in alone (member QR) no longer adds anyone to the list. */
     let membersSearchV382 = "";
+    // v383: the page shows signed-up members (가입 회원) and venue-registered players (등록 선수) on two tabs.
+    let membersTabV383 = "all";
+    function setMembersTabV383(tab) {
+      membersTabV383 = ["members", "roster"].includes(tab) ? tab : "all";
+      renderMembersPageV382();
+    }
+    function venueRosterV383() {
+      const venueId = currentVenueId();
+      return loadRoster().filter(player => player.active && (!venueId || !player.venueId || String(player.venueId) === venueId));
+    }
+    function rosterLineV383(player) {
+      const no = playerNoOfV329(player);
+      const name = String(player.nickname || player.name || player.realName || "").trim();
+      const label = no ? `#${no} ${name}` : name;
+      return player.team ? `${label}/${player.team}` : label;
+    }
+    function rosterInListV383(player) {
+      const no = playerNoOfV329(player);
+      const name = String(player.nickname || player.name || "").trim();
+      return parseQuickListV315(state.inputText).entries.some(entry => (no && Number(entry.no) === no) || (!entry.no && entry.name === name && String(entry.team || "") === String(player.team || "")));
+    }
+    function rosterByKeyV383(key) {
+      return venueRosterV383().find(player => rosterRecordKey(player) === key) || null;
+    }
+    function joinRosterV383(key) {
+      const player = rosterByKeyV383(key);
+      if (!player) return showError("선수를 찾지 못했어요.");
+      if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 이미 시작됐어요. 경기 화면의 '선수 빼기·추가'로 넣어 주세요.");
+      if (!rosterInListV383(player)) {
+        const lines = parseQuickListV315(state.inputText).entries.map(entry => entry.line);
+        lines.push(rosterLineV383(player));
+        state.inputText = lines.join("\n");
+        saveLiveState();
+      }
+      refreshMembersPageV382();
+    }
+    function leaveRosterV383(key) {
+      const player = rosterByKeyV383(key);
+      if (!player) return;
+      if (String(state.tournament?.status || "draft") !== "draft") return showError("대회가 이미 시작됐어요. 경기 화면의 '선수 빼기·추가'를 쓰세요.");
+      const no = playerNoOfV329(player);
+      const name = String(player.nickname || player.name || "").trim();
+      state.inputText = parseQuickListV315(state.inputText).entries.filter(entry => !((no && Number(entry.no) === no) || (!entry.no && entry.name === name && String(entry.team || "") === String(player.team || "")))).map(entry => entry.line).join("\n");
+      saveLiveState();
+      refreshMembersPageV382();
+    }
+    function rosterFilteredV383() {
+      const q = membersSearchV382.trim().replace(/^#/, "").toLowerCase();
+      return venueRosterV383().filter(player => {
+        if (!q) return true;
+        return [String(playerNoOfV329(player) || ""), player.nickname, player.realName, player.team].some(v => String(v || "").toLowerCase().includes(q));
+      }).sort((a, b) => Number(rosterInListV383(b)) - Number(rosterInListV383(a)) || Number(b.favorite) - Number(a.favorite) || (playerNoOfV329(a) || 9999) - (playerNoOfV329(b) || 9999));
+    }
+    function renderRosterListV383() {
+      const draft = String(state.tournament?.status || "draft") === "draft";
+      const rows = rosterFilteredV383();
+      const shown = rows.slice(0, 120);
+      const cards = shown.map(player => rosterCardHtmlV383(player)).join("");
+      const more = rows.length > shown.length ? `<p class="mp-hint-v382">${rows.length - shown.length}명 더 있어요. 검색으로 좁혀 보세요.</p>` : "";
+      const empty = membersSearchV382.trim() ? "찾는 선수가 없어요." : "이 경기장에 등록한 선수가 없어요. '+ 선수 등록'으로 넣어요.";
+      return `<div id="mpListV382">${cards ? `<ul class="mp-list-v382">${cards}</ul>${more}` : `<p class="mp-empty-v382">${escapeHtml(empty)}</p>`}</div>`;
+    }
+    function rosterCardHtmlV383(player, showSource = false) {
+        const draft = String(state.tournament?.status || "draft") === "draft";
+        const key = rosterRecordKey(player);
+        const joined = rosterInListV383(player);
+        const no = playerNoOfV329(player);
+        const real = player.realName && player.realName !== player.nickname ? `<span>${escapeHtml(player.realName)}</span>` : "";
+        const main = joined
+          ? `<button type="button" class="ghost mp-leave-v382" onclick="leaveRosterV383(${escapeAttr(JSON.stringify(key))})" ${draft ? "" : "disabled"}>참가 취소</button>`
+          : `<button type="button" class="mp-join-v382" onclick="joinRosterV383(${escapeAttr(JSON.stringify(key))})" ${draft ? "" : "disabled"}>검차 OK · 경기 참가</button>`;
+        const source = showSource ? `<span class="mp-src-v383 is-roster">등록</span>` : "";
+        return `<li class="mp-card-v382 ${joined ? "is-joined" : "is-none"}"><div class="mp-main-v382"><span class="mp-no-v382 is-roster-v383">${no ? `#${no}` : "-"}</span><div class="mp-name-v382"><b>${source}${player.favorite ? "★ " : ""}${escapeHtml(player.nickname || player.name || "")}</b><small>${escapeHtml(player.team || "팀 없음")}${real}</small></div>${joined ? `<span class="mp-badge-v382 is-joined">✅ 경기 참가</span>` : ""}</div><div class="mp-acts-v382">${main}</div></li>`;
+    }
+    // v383: 전체 shows members and registered players in one list; a registered player with the same
+    // nickname (and team, when both have one) as a member is shown once, as the member.
+    function sameNameV383(a, b) {
+      return String(a || "").trim().toLowerCase() !== "" && String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+    }
+    function rosterDuplicatesMemberV383(player, members) {
+      return members.some(item => sameNameV383(item.nickname, player.nickname || player.name) && (!item.team || !player.team || sameNameV383(item.team, player.team)));
+    }
+    function allPeopleV383() {
+      const allMembers = Object.entries(memberCacheV331 || {}).map(([no, item]) => ({ no: Number(no), ...item })).filter(item => isMemberNoV331(item.no));
+      const members = membersFilteredV382();
+      const roster = rosterFilteredV383().filter(player => !rosterDuplicatesMemberV383(player, allMembers));
+      const rankMember = item => ({ waiting: 0, joined: 1, none: 2 })[memberStatusV382(item.no)];
+      const items = members.map(item => ({ kind: "member", item, rank: rankMember(item) }))
+        .concat(roster.map(player => ({ kind: "roster", item: player, rank: rosterInListV383(player) ? 1 : 2 })));
+      return items.sort((a, b) => a.rank - b.rank);
+    }
+    function renderAllListV383() {
+      const rows = allPeopleV383();
+      const shown = rows.slice(0, 150);
+      const cards = shown.map(row => row.kind === "member" ? memberCardHtmlV382(row.item, true) : rosterCardHtmlV383(row.item, true)).join("");
+      const more = rows.length > shown.length ? `<p class="mp-hint-v382">${rows.length - shown.length}명 더 있어요. 검색으로 좁혀 보세요.</p>` : "";
+      const empty = membersSearchV382.trim() ? "찾는 사람이 없어요. 새로 오셨으면 '+ 회원 등록'을 눌러요." : "아직 회원도 등록 선수도 없어요.";
+      return `<div id="mpListV382">${cards ? `<ul class="mp-list-v382">${cards}</ul>${more}` : `<p class="mp-empty-v382">${escapeHtml(empty)}</p>`}</div>`;
+    }
+    function renderMembersCurrentListV383() {
+      return membersTabV383 === "roster" ? renderRosterListV383() : membersTabV383 === "members" ? renderMembersListV382() : renderAllListV383();
+    }
+    function renderMembersTabsV383() {
+      const searching = membersSearchV382.trim() !== "";
+      const memberCount = searching ? membersFilteredV382().length : Object.keys(memberCacheV331 || {}).filter(isMemberNoV331).length;
+      const rosterCount = searching ? rosterFilteredV383().length : venueRosterV383().length;
+      const allCount = allPeopleV383().length;
+      const tab = (id, label, count, sub) => `<button type="button" role="tab" aria-selected="${membersTabV383 === id ? "true" : "false"}" class="mp-tab-v383 ${membersTabV383 === id ? "is-on" : ""}" onclick="setMembersTabV383('${id}')"><b>${label} <em>${count}</em></b><small>${sub}</small></button>`;
+      return `<div class="mp-tabs-v383" id="mpTabsV383" role="tablist">${tab("all", "전체", allCount, "한 번에 보기")}${tab("members", "가입 회원", memberCount, "#1001~")}${tab("roster", "등록 선수", rosterCount, "경기장 등록")}</div>`;
+    }
     function openMembersPageV382() {
       if (location.hash === "#view=members") { renderMembersPageV382(); return; }
       location.hash = "view=members";
@@ -9197,7 +9307,9 @@ function parseBooleanCell(value, defaultValue = false) {
     function setMembersSearchV382(value) {
       membersSearchV382 = String(value || "");
       const list = document.getElementById("mpListV382");
-      if (list) list.outerHTML = renderMembersListV382();
+      if (list) list.outerHTML = renderMembersCurrentListV383();
+      const tabs = document.getElementById("mpTabsV383");
+      if (tabs) tabs.outerHTML = renderMembersTabsV383();
     }
     function membersFilteredV382() {
       const admin = isAdminUser();
@@ -9211,11 +9323,16 @@ function parseBooleanCell(value, defaultValue = false) {
       }).sort((a, b) => rank(a) - rank(b) || (memberCheckinsV331[a.no]?.at || 0) - (memberCheckinsV331[b.no]?.at || 0) || b.no - a.no);
     }
     function renderMembersListV382() {
-      const admin = isAdminUser();
-      const draft = String(state.tournament?.status || "draft") === "draft";
       const rows = membersFilteredV382();
       const shown = rows.slice(0, 120);
-      const cards = shown.map(item => {
+      const cards = shown.map(item => memberCardHtmlV382(item)).join("");
+      const more = rows.length > shown.length ? `<p class="mp-hint-v382">${rows.length - shown.length}명 더 있어요. 검색으로 좁혀 보세요.</p>` : "";
+      const empty = !memberLoadedV331 ? "회원 정보를 불러오는 중이에요…" : membersSearchV382.trim() ? "찾는 회원이 없어요. 새 회원이면 '+ 회원 등록'을 눌러요." : "아직 가입한 회원이 없어요.";
+      return `<div id="mpListV382">${cards ? `<ul class="mp-list-v382">${cards}</ul>${more}` : `<p class="mp-empty-v382">${escapeHtml(empty)}</p>`}</div>`;
+    }
+    function memberCardHtmlV382(item, showSource = false) {
+        const admin = isAdminUser();
+        const draft = String(state.tournament?.status || "draft") === "draft";
         const status = memberStatusV382(item.no);
         const nick = String(memberCheckinsV331[item.no]?.nickname || item.nickname || "");
         const badge = status === "joined" ? `<span class="mp-badge-v382 is-joined">✅ 경기 참가</span>` : status === "waiting" ? `<span class="mp-badge-v382 is-waiting">🔍 검차 대기</span>` : "";
@@ -9225,20 +9342,19 @@ function parseBooleanCell(value, defaultValue = false) {
         const real = admin && memberRealNamesV331[item.no]?.realName ? `<span>${escapeHtml(memberRealNamesV331[item.no].realName)}</span>` : "";
         const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 자녀</span>` : "";
         const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
-        return `<li class="mp-card-v382 is-${status}"><div class="mp-main-v382"><span class="mp-no-v382">#${item.no}</span><div class="mp-name-v382"><b>${escapeHtml(nick)}</b><small>${escapeHtml(item.team || "팀 없음")}${real}${family}</small></div>${badge}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
-      }).join("");
-      const more = rows.length > shown.length ? `<p class="mp-hint-v382">${rows.length - shown.length}명 더 있어요. 검색으로 좁혀 보세요.</p>` : "";
-      const empty = !memberLoadedV331 ? "회원 정보를 불러오는 중이에요…" : membersSearchV382.trim() ? "찾는 회원이 없어요. 새 회원이면 '+ 회원 등록'을 눌러요." : "아직 가입한 회원이 없어요.";
-      return `<div id="mpListV382">${cards ? `<ul class="mp-list-v382">${cards}</ul>${more}` : `<p class="mp-empty-v382">${escapeHtml(empty)}</p>`}</div>`;
+        const source = showSource ? `<span class="mp-src-v383 is-member">가입</span>` : "";
+        return `<li class="mp-card-v382 is-${status}"><div class="mp-main-v382"><span class="mp-no-v382">#${item.no}</span><div class="mp-name-v382"><b>${source}${escapeHtml(nick)}</b><small>${escapeHtml(item.team || "팀 없음")}${real}${family}</small></div>${badge}</div><div class="mp-acts-v382">${main}</div>${tools}</li>`;
     }
     function renderMembersTodayV382() {
       const draft = String(state.tournament?.status || "draft") === "draft";
-      const joined = parseQuickListV315(state.inputText).entries.filter(entry => entry.no);
-      const others = parseQuickListV315(state.inputText).entries.filter(entry => !entry.no).length;
+      const entries = parseQuickListV315(state.inputText).entries;
+      const joined = entries.filter(entry => entry.no);
+      const others = entries.filter(entry => !entry.no).length;
+      const signed = joined.filter(entry => isMemberNoV331(entry.no)).length;
       const waiting = Object.keys(memberCheckinsV331 || {}).map(Number).filter(no => memberCacheV331[no] && !memberInListV382(no));
-      const chips = joined.map(entry => `<span class="mp-chip-v382">#${entry.no} ${escapeHtml(entry.name || "")}</span>`).join("");
+      const chips = entries.map(entry => `<span class="mp-chip-v382 ${entry.no && !isMemberNoV331(entry.no) ? "is-roster-v383" : !entry.no ? "is-guest-v383" : ""}">${entry.no ? `#${entry.no} ` : ""}${escapeHtml(entry.name || "")}</span>`).join("");
       return `<section class="mp-today-v382" id="mpTodayV382">
-        <div class="mp-today-head-v382"><b>오늘 경기 참가 ${joined.length + others}명</b>${others ? `<small>회원 ${joined.length} · 손님 ${others}</small>` : ""}${waiting.length ? `<span class="mp-wait-v382">검차 대기 ${waiting.length}명</span>` : ""}</div>
+        <div class="mp-today-head-v382"><b>오늘 경기 참가 ${joined.length + others}명</b>${entries.length ? `<small>${[signed ? `가입 ${signed}` : "", joined.length - signed ? `등록 ${joined.length - signed}` : "", others ? `손님 ${others}` : ""].filter(Boolean).join(" · ")}</small>` : ""}${waiting.length ? `<span class="mp-wait-v382">검차 대기 ${waiting.length}명</span>` : ""}</div>
         ${chips ? `<div class="mp-chips-v382">${chips}</div>` : `<p class="mp-hint-v382">아래에서 회원을 찾아 <b>검차 OK · 경기 참가</b>를 누르면 여기에 올라가요.</p>`}
         <div class="mp-today-acts-v382">${draft && waiting.length > 1 ? `<button type="button" class="ghost" onclick="joinAllWaitingV382()">대기 ${waiting.length}명 모두 참가</button>` : ""}<button type="button" onclick="homeMenuGoV326('operator')">${draft ? "대회 열기로 가기 ›" : "경기 화면으로 ›"}</button></div>
         ${draft ? "" : `<p class="mp-hint-v382">대회가 진행 중이라 참가 명단은 잠겨 있어요.</p>`}
@@ -9249,17 +9365,22 @@ function parseBooleanCell(value, defaultValue = false) {
       document.body.classList.remove("tv-mode");
       ensureMembersStyleV382();
       ensureMemberSyncV331();
+      requestRosterCloudLoad();
       const admin = isAdminUser();
       const venue = currentVenueName();
+      const rosterTab = membersTabV383 === "roster";
       app.innerHTML = `<div class="wrap mp-wrap-v382" id="membersPageV382">
         <header class="mp-head-v382"><button type="button" class="ghost" onclick="openHomeMenuV326()">‹ 메뉴</button><h1>회원관리</h1>${venue ? `<span>${escapeHtml(venue)}</span>` : ""}</header>
         ${renderMembersTodayV382()}
         <section class="mp-search-v382">
-          <input id="mpSearchV382" type="search" class="mini-input" aria-label="회원 검색" placeholder="🔍 번호 · 닉네임 · 팀${admin ? " · 본명" : ""}으로 찾기" value="${escapeAttr(membersSearchV382)}" oninput="setMembersSearchV382(this.value)" autocomplete="off" />
-          <div class="mp-search-acts-v382">${admin ? `<button type="button" onclick="openAddMemberV368()">+ 회원 등록</button>` : ""}<button type="button" class="ghost" onclick="openMemberScanV338()">📷 회원 QR 찍기</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
+          <input id="mpSearchV382" type="search" class="mini-input" aria-label="회원 검색" placeholder="🔍 번호 · 닉네임 · 팀${admin || rosterTab ? " · 본명" : ""}으로 찾기" value="${escapeAttr(membersSearchV382)}" oninput="setMembersSearchV382(this.value)" autocomplete="off" />
+          ${renderMembersTabsV383()}
+          <div class="mp-search-acts-v382">${rosterTab
+            ? `<button type="button" onclick="openDbPage()">+ 선수 등록</button>`
+            : `${admin ? `<button type="button" onclick="openAddMemberV368()">+ 회원 등록</button>` : `<button type="button" onclick="openDbPage()">+ 선수 등록</button>`}<button type="button" class="ghost" onclick="openMemberScanV338()">📷 회원 QR 찍기</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button>`}</div>
         </section>
-        ${renderMembersListV382()}
-        <footer class="mp-foot-v382"><button type="button" class="ghost" onclick="openDbPage()">예전 선수 명부 (경기장 저장 명단) 열기</button></footer>
+        ${renderMembersCurrentListV383()}
+        <footer class="mp-foot-v382"><button type="button" class="ghost" onclick="openDbPage()">등록 선수 자세히 관리 (연락처 · 메모 · 일괄 정리)</button></footer>
       </div>`;
     }
     function refreshMembersPageV382() {
@@ -9267,7 +9388,9 @@ function parseBooleanCell(value, defaultValue = false) {
       const today = document.getElementById("mpTodayV382");
       if (today) today.outerHTML = renderMembersTodayV382();
       const list = document.getElementById("mpListV382");
-      if (list) list.outerHTML = renderMembersListV382();
+      if (list) list.outerHTML = renderMembersCurrentListV383();
+      const tabs = document.getElementById("mpTabsV383");
+      if (tabs) tabs.outerHTML = renderMembersTabsV383();
     }
     function ensureMembersStyleV382() {
       if (document.getElementById("membersStyleV382")) return;
@@ -9311,6 +9434,19 @@ function parseBooleanCell(value, defaultValue = false) {
         `${S} .mp-hint-v382,${S} .mp-empty-v382{margin:0;font-size:13px;color:#64748b}`,
         `${S} .mp-empty-v382{padding:24px;text-align:center;background:#fff;border-radius:12px;border:1px dashed #cbd5e1}`,
         `${S} .mp-foot-v382 button{width:100%!important;min-height:40px!important;border-radius:10px!important;font-size:13px!important}`,
+        `${S} .mp-tabs-v383{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}`,
+        `${S} .mp-src-v383{display:inline-block;margin-right:6px;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:900;vertical-align:2px}`,
+        `${S} .mp-src-v383.is-member{background:#dbeafe;color:#1d4ed8}`,
+        `${S} .mp-src-v383.is-roster{background:#ede9fe;color:#6d28d9}`,
+        `${S} .mp-tab-v383{display:flex!important;flex-direction:column;align-items:flex-start;gap:2px;width:100%!important;min-height:56px!important;padding:8px 12px!important;border-radius:10px!important;border:2px solid #e2e8f0!important;background:#f8fafc!important;color:#334155!important;text-align:left}`,
+        `${S} .mp-tab-v383 b{font-size:14px;font-weight:900;white-space:nowrap}`,
+        `${S} .mp-tab-v383 em{font-style:normal;padding:0 8px;border-radius:999px;background:#e2e8f0;font-size:13px}`,
+        `${S} .mp-tab-v383 small{font-size:10px;font-weight:700;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}`,
+        `${S} .mp-tab-v383.is-on{border-color:#1d4ed8!important;background:#eff6ff!important;color:#1d4ed8!important}`,
+        `${S} .mp-tab-v383.is-on em{background:#1d4ed8;color:#fff}`,
+        `${S} .mp-no-v382.is-roster-v383{color:#7c3aed}`,
+        `${S} .mp-chip-v382.is-roster-v383{background:#ede9fe;color:#5b21b6}`,
+        `${S} .mp-chip-v382.is-guest-v383{background:#f1f5f9;color:#334155}`,
         `#app button.member-wait-v382{border:1px solid #f59e0b!important;background:#fffbeb!important;color:#92400e!important;font-weight:800!important}`,
         `@media (max-width:420px){${S} .mp-card-v382{grid-template-columns:1fr}${S} .mp-acts-v382 button{width:100%!important}}`
       ].join("\n");
@@ -9568,6 +9704,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
         if (assignPlayerNumbersV329(players).length) saveRoster(players);
         else safeSetItem(storageKey, JSON.stringify(players));
         if (app.querySelector(".db-roster-list-card-v99")) renderDbPage("cloud");
+        refreshMembersPageV382();
       }
       function allowRetry() {
         if (dbCloudLoadedVenueId === loadKey) dbCloudLoadedVenueId = "";

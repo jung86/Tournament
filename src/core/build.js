@@ -52,14 +52,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 382,
-    label: "BUILD v382 MEMBER DESK",
-    title: "MINI4WD TOURNAMENT MAKER - v382 MEMBER DESK",
+    version: 383,
+    label: "BUILD v383 MEMBER TABS",
+    title: "MINI4WD TOURNAMENT MAKER - v383 MEMBER TABS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 382,
-      app: 382,
+      build: 383,
+      app: 383,
       css: 364,
       operatorMobileCss: 358,
       og: 51

@@ -735,6 +735,7 @@ async function inspectMembersV331(page, failures, viewport) {
   const membersPage = await page.evaluate(async () => {
     state.inputText = "#1001 번개";
     renderMembersPageV382();
+    setMembersTabV383("members");
     const all = document.querySelectorAll("#mpListV382 .mp-card-v382").length;
     setMembersSearchV382("코너");
     const found = [...document.querySelectorAll("#mpListV382 .mp-no-v382")].map(el => el.textContent).join(",");
@@ -747,6 +748,32 @@ async function inspectMembersV331(page, failures, viewport) {
   });
   if (membersPage.all !== 3 || membersPage.found !== "#1003" || membersPage.byRealName !== "#1002" || !membersPage.today || membersPage.joinButtons !== 2) failures.push(`v382 members page ${JSON.stringify(membersPage)}`);
   if (membersPage.overflow) failures.push(`v382 members page overflows at ${viewport.width}`);
+  // v383: 가입 회원 / 등록 선수 tabs share the search box.
+  const tabs = await page.evaluate(() => {
+    const keepRoster = loadRoster();
+    saveRoster(keepRoster.concat([{ id: "qa-roster-v383", nickname: "탭선수", realName: "탭실명", team: "C팀", venueId: currentVenueId(), active: true }]));
+    setMembersTabV383("roster");
+    setMembersSearchV382("탭실명");
+    const on = document.querySelector(".mp-tab-v383.is-on")?.innerText || "";
+    const rosterCards = document.querySelectorAll("#mpListV382 .mp-card-v382").length;
+    const memberTab = document.querySelectorAll(".mp-tab-v383")[1]?.innerText || "";
+    const keyButton = document.querySelector("#mpListV382 button[onclick^='joinRosterV383']");
+    const keepText = state.inputText;
+    keyButton?.click();
+    const joined = /탭선수\/C팀/.test(state.inputText);
+    state.inputText = keepText;
+    // 전체 shows members and registered players together; a registered "번개" duplicates member #1001 and is shown once.
+    saveRoster(loadRoster().concat([{ id: "qa-roster-dup-v383", nickname: "번개", venueId: currentVenueId(), active: true }]));
+    setMembersSearchV382("");
+    setMembersTabV383("all");
+    const allText = document.getElementById("mpListV382")?.innerText || "";
+    const allHas = /탭선수/.test(allText) && /코너킹|오늘코너/.test(allText);
+    const lightning = (allText.match(/번개/g) || []).length;
+    saveRoster(keepRoster);
+    setMembersTabV383("members");
+    return { on, rosterCards, memberTab, joined, allHas, lightning, overflow: document.documentElement.scrollWidth > window.innerWidth + 1 };
+  });
+  if (!/등록 선수/.test(tabs.on) || tabs.rosterCards !== 1 || !/가입 회원\s*0/.test(tabs.memberTab) || !tabs.joined || !tabs.allHas || tabs.lightning !== 1 || tabs.overflow) failures.push(`v383 member tabs ${JSON.stringify(tabs)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v382-members-${viewport.width}.png`), fullPage: false });
   await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });
   // v368: admins open a "회원 추가" form from the member card.
