@@ -52,14 +52,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 389,
-    label: "BUILD v389 BAR SETTING",
-    title: "MINI4WD TOURNAMENT MAKER - v389 BAR SETTING",
+    version: 390,
+    label: "BUILD v390 POSTPONE ONE",
+    title: "MINI4WD TOURNAMENT MAKER - v390 POSTPONE ONE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 389,
-      app: 389,
+      build: 390,
+      app: 390,
       css: 364,
       operatorMobileCss: 358,
       og: 51

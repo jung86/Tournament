@@ -4957,7 +4957,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
     function renderGroupRerunV352(roundIndex, stageIndex, group, stage) {
       if (!group || !canRerunGroupV352(roundIndex, stageIndex, stage)) return "";
       const count = Number(group.rerunCount || 0);
-      const postpone = canPostponeGroupV372(roundIndex, stage, group) ? `<button type="button" class="ghost" style="min-height:40px;padding:0 16px;white-space:nowrap" onclick="postponeGroupV372(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">조 미루기</button>` : "";
+      // v390: "한 칸 미루기" swaps the heat with the next waiting heat; "맨 뒤로" moves it to the end (v372).
+      const postpone = canPostponeGroupV372(roundIndex, stage, group) ? `<span class="postpone-pair-v390" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1 1 auto;min-width:0"><button type="button" class="ghost" style="min-height:40px;padding:0 10px;white-space:nowrap" onclick="postponeGroupOneV390(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">한 칸 미루기</button><button type="button" class="ghost" style="min-height:40px;padding:0 10px;white-space:nowrap" onclick="postponeGroupV372(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">맨 뒤로 미루기</button></span>` : "";
       return `<div class="group-rerun-v352" style="display:grid;gap:4px;margin-top:8px">${count ? `<span class="hint" style="margin:0;text-align:right;white-space:nowrap">재경기 ${escapeHtml(count)}회</span>` : ""}<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${postpone}<button type="button" class="ghost" style="min-height:40px;padding:0 16px;white-space:nowrap" onclick="rerunGroupV352(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">재경기</button></div></div>`;
     }
 
@@ -4991,6 +4992,32 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return true;
     }
     window.postponeGroupV372 = postponeGroupV372;
+
+    function postponeGroupOneV390(roundIndex, stageIndex, groupId) {
+      if (!canModifyTournamentAction("조 미루기")) return false;
+      const stage = state.qualifierRounds?.[roundIndex]?.stages?.[stageIndex];
+      if (!canRerunGroupV352(roundIndex, stageIndex, stage)) return showError("진행 중인 현재 경기에서만 조를 미룰 수 있습니다.");
+      const groups = stage.groups || [];
+      const index = groups.findIndex(item => String(item.id) === String(groupId));
+      const group = groups[index];
+      if (!group || !canPostponeGroupV372(roundIndex, stage, group)) return showError("결과를 넣은 조나 마지막 남은 조는 미룰 수 없어요.");
+      let next = -1;
+      for (let i = index + 1; i < groups.length; i++) if (!groupHasResult(groups[i], stage)) { next = i; break; }
+      if (next < 0) return showError("뒤에 기다리는 조가 없어서 더 미룰 수 없어요.");
+      const groupName = group.name || "이 조";
+      const nextName = groups[next].name || "다음 조";
+      if (!confirm(`${groupName}을 한 칸 미룰까요?\n${nextName}이 먼저 경기하고, 그다음에 ${groupName}이 경기합니다.`)) return false;
+      captureOperatorUndoSnapshotV266("조 미루기");
+      groups.splice(index, 1);
+      groups.splice(next, 0, group);
+      state.broadcast = { mode: "stage", roundIndex, stageIndex };
+      activeRoundIndex = roundIndex;
+      logTournamentAction("조 미루기", `${stage.name || "현재 단계"} / ${groupName}: 한 칸 (${nextName} 다음)`);
+      saveLiveState();
+      renderOperator();
+      return true;
+    }
+    window.postponeGroupOneV390 = postponeGroupOneV390;
 
     function rerunGroupV352(roundIndex, stageIndex, groupId, options = {}) {
       if (!canModifyTournamentAction("재경기")) return false;
