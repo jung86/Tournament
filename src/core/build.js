@@ -51,14 +51,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 378,
-    label: "BUILD v378 F1 ENTRY BOARD",
-    title: "MINI4WD TOURNAMENT MAKER - v378 F1 ENTRY BOARD",
+    version: 379,
+    label: "BUILD v379 DNF LABEL",
+    title: "MINI4WD TOURNAMENT MAKER - v379 DNF LABEL",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 378,
-      app: 378,
+      build: 379,
+      app: 379,
       css: 364,
       operatorMobileCss: 358,
       og: 51

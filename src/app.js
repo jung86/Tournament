@@ -12683,7 +12683,10 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-name span { font-size: 16px; font-weight: 700; color: #c4c4cf; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
       .ovl-rc-val { display: flex; align-items: center; gap: 6px; justify-content: flex-end; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .ovl-rc-val em { font-style: normal; font-size: 15px; font-weight: 800; color: #c4c4cf; }
-      .ovl-rc-out { padding: 1px 7px; border-radius: 3px; background: #3a3a44; color: #ff8a80; font-size: 14px; font-weight: 900; }
+      .ovl-rc-out { padding: 1px 8px; border-radius: 3px; background: #e10600; color: #fff; font-size: 15px; font-weight: 900; font-style: italic; letter-spacing: .06em; }
+      /* v379: a car that left the course reads DNF like F1, and its row steps back so finishers stand out. */
+      .ovl-rc-row.is-dnf .ovl-rc-pos, .ovl-rc-row.is-dnf .ovl-rc-name strong { color: #8d8d99; }
+      .ovl-rc-row.is-dnf .ovl-rc-bar { opacity: .45; }
       .ovl-rc-adv { padding: 1px 7px; border-radius: 3px; background: #0f9d58; color: #fff; font-size: 13px; font-weight: 900; }
       .ovl-rc-fl { display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 3px; background: #8f2bd6; color: #fff; font-size: 14px; font-weight: 900; }
       .ovl-rc-fl::before { content: "⏱"; font-size: 12px; }
@@ -12831,7 +12834,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const { player, t } = row;
         const team = options.showTeam ? String(player.team || "").trim() : "";
         let val = "";
-        if (t && t.co) val = `<span class="ovl-rc-out">OUT</span><em>L${escapeHtml(Number(t.laps) || 0)}${t.coAtMs ? ` · ${escapeHtml(raceTimeV317(t.coAtMs))}` : ""}</em>`;
+        if (t && t.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(Number(t.laps) || 0)}${t.coAtMs ? ` · ${escapeHtml(raceTimeV317(t.coAtMs))}` : ""}</em>`;
         else if (t && t.totalMs) val = index === 0 || !leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`;
         if (row.score != null) val += ` <em>${escapeHtml(row.score)}P</em>`;
         // v375: in a points race, also show the racer's points from today's tournament so far (not the season total).
@@ -12841,7 +12844,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         if (row.best && fastest && row.best === fastest) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
         if (row.won) val += ` <span class="ovl-rc-adv">${isFinalBoard ? "WIN" : "진출"}</span>`;
         const pos = settled ? `P${index + 1}` : `${player.lane}`;
-        return `<div class="ovl-rc-row${settled && index === 0 ? " p1" : ""}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-rc-pos">${escapeHtml(pos)}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(player.name || "")}</strong>${team ? `<span>${escapeHtml(team)}</span>` : ""}</span><span class="ovl-rc-val">${val}</span></div>`;
+        return `<div class="ovl-rc-row${settled && index === 0 ? " p1" : ""}${t && t.co ? " is-dnf" : ""}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-rc-pos">${escapeHtml(pos)}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(player.name || "")}</strong>${team ? `<span>${escapeHtml(team)}</span>` : ""}</span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
       const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || target.title || "");
       const title = isFinalBoard ? "FINAL" : group.name || "";
@@ -12900,10 +12903,10 @@ function normalizePlayerForFinal(player, extra = {}) {
       const body = rows.map((row, index) => {
         let val = "";
         if (row.finished) val = !leaderTotal || row.totalMs === leaderTotal ? escapeHtml(raceTimeV317(row.totalMs)) : `+${escapeHtml(((row.totalMs - leaderTotal) / 1000).toFixed(3))}`;
-        else if (row.co) val = `<span class="ovl-rc-out">OUT</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
+        else if (row.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
         else val = row.laps ? `<em>L${escapeHtml(row.laps)}</em> ${escapeHtml(raceTimeV317(row.lastLapMs))}` : `<em>START</em>`;
         if (row.bestMs && best && row.bestMs === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.bestMs))}</span>`;
-        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
+        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}${row.co ? " is-dnf" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
       const status = live.waiting ? "READY" : live.done ? "CHEQUERED FLAG" : `LAP ${lapNow}/${live.laps || "-"}`;
       const top = `<div class="ovl-rc-top"><b>${escapeHtml(live.groupName || "LIVE")}</b><small>LIVE</small></div>`;
@@ -12944,7 +12947,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           const { rows } = raceHeatRowsV317(item, laneCount, target.stageType === "points");
           const lines = rows.map(row => {
             const fl = stageBest && row.best === stageBest.ms && row.player.name === stageBest.name;
-            const time = row.t?.co ? "OUT" : row.t?.totalMs ? raceTimeV317(row.t.totalMs) : row.score != null ? `${row.score}P` : "";
+            const time = row.t?.co ? "DNF" : row.t?.totalMs ? raceTimeV317(row.t.totalMs) : row.score != null ? `${row.score}P` : "";
             return `<p data-lane="${escapeAttr(row.player.lane)}" class="${row.won ? "is-win" : ""}"><i></i>${escapeHtml(row.player.name || "")}${time ? `<small>${escapeHtml(time)}</small>` : ""}${fl ? `<span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>` : ""}</p>`;
           }).join("");
           return `<div class="ovl-rc-heat${item === group ? " is-now" : ""}"><h4>${escapeHtml(item.name || "")}</h4>${lines}</div>`;
