@@ -4312,6 +4312,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <div class="operator-tool-primary-row-v230"><button class="primary manual-open-button" onclick="openUsageManual()">안내 열기</button></div>
             <div class="finalist-grid operator-tool-grid-v224 operator-tool-grid-v227">
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
+              ${renderOverlayBarSettingV389()}
               <div class="finalist-item"><b>기본 모양 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=basic")}" onclick="this.select()" title="화면 아래 한 줄 막대 모양의 OBS 브라우저 소스 주소" /></div>
               <div class="finalist-item"><b>핸드폰 방송 도우미</b><br><a class="mini-input" style="display:block;text-decoration:none" href="${escapeAttr(`${location.origin}${location.pathname.replace(/[^/]*$/, "")}stream.html?venue=${encodeURIComponent(currentVenueName() || state.tournament.venue || "")}`)}" target="_blank" rel="noopener" title="고프로와 핸드폰(PRISM)만으로 유튜브 방송하는 방법과 주소 만들기">고프로+핸드폰 방송 열기</a></div>
               ${renderTimingSettingsV312()}
@@ -12750,6 +12751,22 @@ function normalizePlayerForFinal(player, extra = {}) {
       const value = raw === "" || raw == null ? 20 : Number(raw);
       return ENTRY_SHOW_CHOICES_V364.includes(value) ? value : 20;
     }
+    // v389: the operator turns the broadcast's bottom title bar on/off and picks where it sits, without touching the OBS address.
+    function renderOverlayBarSettingV389() {
+      const raw = String(state.settings?.overlayBar || "off");
+      const current = OVERLAY_BAR_CHOICES_V389.includes(raw) ? raw : "off";
+      const labels = { off: "끄기", left: "왼쪽 아래", center: "가운데 아래", right: "오른쪽 아래" };
+      return `<div class="finalist-item overlay-bar-setting-v389"><b>방송 하단 제목 바</b><div class="overlay-bar-row-v389" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:6px">${OVERLAY_BAR_CHOICES_V389.map(value => `<button type="button" class="${value === current ? "active" : ""}" onclick="setOverlayBarV389('${value}')">${labels[value]}</button>`).join("")}</div></div>`;
+    }
+
+    function setOverlayBarV389(value) {
+      if (!OVERLAY_BAR_CHOICES_V389.includes(value)) return;
+      state.settings.overlayBar = value;
+      if (state.tournament?.status === "running" && canOperate()) saveLiveState();
+      renderOperator();
+    }
+    window.setOverlayBarV389 = setOverlayBarV389;
+
     function renderEntryShowTimeSettingV364() {
       const current = getEntryShowSecondsV364();
       const label = value => value === 0 ? "내릴 때까지" : value >= 60 ? `${value / 60}분` : `${value}초`;
@@ -13021,7 +13038,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           cleanFinalRace.group = cleanGroup(sourceState.finalRace.group, includeFinalMetrics);
         }
       }
-      return { remoteWriteProtocolV279: RTDB_WRITE_PROTOCOL_V279, settings: sourceState.settings ? { laneCount: sourceState.settings.laneCount, matchMode: sourceState.settings.matchMode } : {}, tournament: publicTournament, activeRoundIndex: sourceState.activeRoundIndex || 0, broadcast, qualifierRounds: (sourceState.qualifierRounds || []).map(cleanRound), finalRace: cleanFinalRace, ...publicEntryShowV363(sourceState), updatedAt: sourceState.updatedAt || firebaseServerNowV279() };
+      return { remoteWriteProtocolV279: RTDB_WRITE_PROTOCOL_V279, settings: sourceState.settings ? { laneCount: sourceState.settings.laneCount, matchMode: sourceState.settings.matchMode, ...(OVERLAY_BAR_CHOICES_V389.includes(sourceState.settings.overlayBar) ? { overlayBar: sourceState.settings.overlayBar } : {}) } : {}, tournament: publicTournament, activeRoundIndex: sourceState.activeRoundIndex || 0, broadcast, qualifierRounds: (sourceState.qualifierRounds || []).map(cleanRound), finalRace: cleanFinalRace, ...publicEntryShowV363(sourceState), updatedAt: sourceState.updatedAt || firebaseServerNowV279() };
     }
 
     function sameResultPlayerIdV187(a, b) {
@@ -13294,6 +13311,12 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-v307-card .ovl-v307-winner .ovl-v307-pt { background: #f0b429; }
     `;
 
+    const OVERLAY_BAR_CHOICES_V389 = ["off", "left", "center", "right"];
+    function overlayBarSettingV389(source = null) {
+      const value = String((source || overlayLastPayloadV307)?.settings?.overlayBar || "off");
+      return OVERLAY_BAR_CHOICES_V389.includes(value) ? value : "off";
+    }
+
     function getBroadcastOverlayOptionsV301() {
       const params = getHashParams();
       const scale = Number(params.get("scale"));
@@ -13309,14 +13332,16 @@ function normalizePlayerForFinal(player, extra = {}) {
         showTeam: params.get("team") !== "0",
         // v374: the F1-style event bar is on by default (tournament name); &banner=문구 shows that text, &banner=0 hides it.
         // v388: the bottom bar is off by default; &banner=1 brings back the tournament-name bar, &banner=문구 shows that text.
-        banner: (() => { const raw = String(params.get("banner") || "").trim(); return raw === "0" ? "" : raw; })(),
+        // v389: without &banner in the address, the operator's 방송 설정 (settings.overlayBar) decides: off/left/center/right.
+        banner: (() => { if (!params.has("banner")) return overlayBarSettingV389() === "off" ? "" : "1"; const raw = String(params.get("banner") || "").trim(); return raw === "0" ? "" : raw; })(),
         style: params.get("style") === "basic" ? "basic" : "race",
         board: params.get("board") === "1",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
         resultSeconds: (() => { const raw = params.get("result"); if (raw == null || raw === "") return 10; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })(),
         // v377: seconds the winner's name stays big in the middle of the screen when a heat ends; &winner=0 turns it off.
         // v380: where the event bar sits (center is the default when the tower is on top).
-        barSide: ["left", "right", "center"].includes(params.get("bar")) ? params.get("bar") : "",
+        barFromSetting: !params.has("bar") && !params.has("banner"),
+        barSide: ["left", "right", "center"].includes(params.get("bar")) ? params.get("bar") : (!params.has("banner") && overlayBarSettingV389() !== "off" ? overlayBarSettingV389() : ""),
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
       };
     }
@@ -13623,7 +13648,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       // v380: the bar sits bottom-centre by default; &bar=left or &bar=right puts it in a corner.
       const side = ["left", "right", "center"].includes(options.barSide) ? options.barSide : (options.position === "bottom" ? "right" : "center");
       // v380: the centred bar is drawn 1.4x larger than the corner bar.
-      const evScale = side === "center" ? Math.round(options.scale * 1.4 * 100) / 100 : options.scale;
+      const evScale = (side === "center" || options.barFromSetting) ? Math.round(options.scale * 1.4 * 100) / 100 : options.scale;
       return `<div class="ovl-ev side-${side}" style="--ev-scale:${evScale}" data-scale="${evScale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
     }
 
@@ -13771,8 +13796,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       // Inline !important beats page-level !important backgrounds, so OBS sees real transparency.
       document.documentElement.style.setProperty("background", "transparent", "important");
       document.body.style.setProperty("background", "transparent", "important");
-      const options = getBroadcastOverlayOptionsV301();
       if (payload) overlayLastPayloadV307 = payload;
+      const options = getBroadcastOverlayOptionsV301();
       const entryShow = activeEntryShowV363(payload || overlayLastPayloadV307);
       if (entryShow) {
         ensureEntryBoardStyleV363();
