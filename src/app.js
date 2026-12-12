@@ -3290,6 +3290,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
 
     function renderOperator() {
+      startConnectionWatchV381();
       setUiSurfaceV149("operator");
       ensureStateDefaults();
       document.body.classList.remove("tv-mode");
@@ -3496,6 +3497,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const playersDone = participantCount >= 2;
       const text = String(state.inputText || "");
       return `<div class="op-next-wrap-v314" style="grid-column:1/-1">
+        ${renderFirstGuideV381()}
         <div class="op-quick-v314">
           <div class="op-quick-step-v314 ${nameDone ? "is-done" : ""}"><label for="quickNameV314"><b>① 대회명</b>${nameDone ? " ✓" : ""}</label>
             <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" />${!isVenueUser() && !String(state.tournament?.venue || currentVenueName() || "").trim() ? `
@@ -3894,6 +3896,111 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return status !== "finished" && status !== "archived";
     }
 
+    /* v381: a three-step guide for first-time operators, shown while preparing until it is dismissed. */
+    const FIRST_GUIDE_KEY_V381 = "mini4wd.firstGuideDismissedV381";
+    function firstGuideDismissedV381() {
+      try { return localStorage.getItem(FIRST_GUIDE_KEY_V381) === "1"; } catch (error) { return false; }
+    }
+    function dismissFirstGuideV381() {
+      safeSetItem(FIRST_GUIDE_KEY_V381, "1");
+      renderOperator();
+    }
+    function showFirstGuideV381() {
+      try { localStorage.removeItem(FIRST_GUIDE_KEY_V381); } catch (error) { /* ignore */ }
+      renderOperator();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    function copyOverlayUrlV381(button) {
+      const url = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
+      const done = ok => { if (button) { button.textContent = ok ? "복사됨 ✓" : "복사 안 됨: 기타 화면에서 복사"; } };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(url).then(() => done(true), () => done(false));
+      else done(false);
+    }
+    function renderFirstGuideV381() {
+      ensureUxStyleV381();
+      if (firstGuideDismissedV381()) return `<button type="button" class="first-guide-reopen-v381" onclick="showFirstGuideV381()">❔ 처음 쓰는 방법 보기</button>`;
+      return `<section class="first-guide-v381" aria-label="처음 쓰는 방법">
+        <h3>처음이세요? 3단계면 돼요</h3>
+        <ol>
+          <li><b>준비</b><span>아래 ①~④를 채우고 <em>대회 시작</em>을 눌러요.</span></li>
+          <li><b>경기</b><span>조마다 올라갈 선수를 누르고 <em>다음 경기 진행</em>을 눌러요. 잘못 눌렀으면 <em>↩ 되돌리기</em>를 눌러요.</span></li>
+          <li><b>방송</b><span>OBS에 <em>브라우저 소스</em>를 추가하고 이 주소를 붙여 넣어요. <button type="button" class="ghost" onclick="copyOverlayUrlV381(this)">방송 주소 복사</button></span></li>
+        </ol>
+        <button type="button" class="first-guide-close-v381" onclick="dismissFirstGuideV381()">알겠어요, 다시 안 보기</button>
+      </section>`;
+    }
+
+    /* v381: show the operator when the connection to the server drops, and push the latest state again
+       when it comes back. Results are already kept on this device by persistCurrentState(). */
+    const netWatchV381 = { started: false, everConnected: false, offline: false, timer: 0, hideTimer: 0 };
+    function setNetBannerV381(mode) {
+      ensureUxStyleV381();
+      let el = document.getElementById("netBannerV381");
+      if (!mode) { if (el) el.remove(); return; }
+      if (!el) { el = document.createElement("div"); el.id = "netBannerV381"; el.setAttribute("role", "status"); document.body.appendChild(el); }
+      el.className = `net-banner-v381 is-${mode}`;
+      el.textContent = mode === "offline"
+        ? "⚠ 인터넷 연결이 끊겼어요. 입력한 결과는 이 기기에 저장돼요. 새로고침하지 말고 기다려 주세요."
+        : "✓ 다시 연결됐어요. 결과를 서버에 다시 올렸어요.";
+    }
+    function goOfflineV381() {
+      clearTimeout(netWatchV381.timer);
+      netWatchV381.timer = setTimeout(() => {
+        if (!netWatchV381.everConnected && navigator.onLine !== false) return;
+        netWatchV381.offline = true;
+        clearTimeout(netWatchV381.hideTimer);
+        setNetBannerV381("offline");
+      }, 3000);
+    }
+    function goOnlineV381() {
+      clearTimeout(netWatchV381.timer);
+      netWatchV381.everConnected = true;
+      if (!netWatchV381.offline) return;
+      netWatchV381.offline = false;
+      if (state?.tournament?.status === "running" && !isPublicViewerRoute() && typeof canOperate === "function" && canOperate()) {
+        try { forceLiveBroadcastSync("reconnect-v381"); } catch (error) { /* ignore */ }
+      }
+      setNetBannerV381("online");
+      clearTimeout(netWatchV381.hideTimer);
+      netWatchV381.hideTimer = setTimeout(() => setNetBannerV381(""), 4000);
+    }
+    function startConnectionWatchV381() {
+      if (netWatchV381.started || isPublicViewerRoute()) return;
+      let db = null;
+      try { db = initFirebase(); } catch (error) { db = null; }
+      if (!db) return;
+      netWatchV381.started = true;
+      window.addEventListener("offline", goOfflineV381);
+      window.addEventListener("online", () => { if (netWatchV381.offline && navigator.onLine) goOnlineV381(); });
+      try {
+        db.ref(".info/connected").on("value", snap => { if (snap && snap.val() === true) goOnlineV381(); else goOfflineV381(); });
+      } catch (error) { /* stubbed or unavailable: the browser online/offline events still work */ }
+    }
+
+    function ensureUxStyleV381() {
+      if (document.getElementById("ux-style-v381")) return;
+      const style = document.createElement("style");
+      style.id = "ux-style-v381";
+      style.textContent = [
+        "#app .first-guide-v381{margin:0 0 10px;padding:14px 14px 12px;border:2px solid #2563eb;border-radius:12px;background:#eff6ff}",
+        "#app .first-guide-v381 h3{margin:0 0 8px;font-size:16px;font-weight:900;color:#1e3a8a}",
+        "#app .first-guide-v381 ol{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:fg}",
+        "#app .first-guide-v381 li{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start;font-size:14px;line-height:1.5;color:#1f2937;counter-increment:fg}",
+        "#app .first-guide-v381 li b{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;background:#2563eb;color:#fff;font-size:13px;white-space:nowrap}",
+        "#app .first-guide-v381 li b::before{content:counter(fg) '.'}",
+        "#app .first-guide-v381 li em{font-style:normal;font-weight:800;color:#1d4ed8}",
+        "#app .first-guide-v381 li button{margin-left:4px;padding:3px 10px;min-height:0;border-radius:8px;font-size:13px}",
+        "#app .first-guide-close-v381{margin-top:10px;width:100%;min-height:38px;border-radius:8px;font-weight:800}",
+        "#app .first-guide-reopen-v381{margin:0 0 8px;padding:4px 10px;min-height:0;border:0;background:none;color:#2563eb;font-size:13px;font-weight:700;text-decoration:underline}",
+        "html body.surface-operator:not(.tv-mode) .operator-risky-caption-v381{grid-column:1/-1;margin:6px 0 -2px;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:12px;font-weight:800;color:#94a3b8}",
+        "html body.surface-operator:not(.tv-mode) .operator-controller-actions-v226 button.entry-show-btn-v381{border-color:#e10600!important;color:#c80500!important;font-weight:900!important}",
+        ".net-banner-v381{position:fixed;left:50%;top:10px;translate:-50% 0;z-index:99999;box-sizing:border-box;width:min(560px, calc(100vw - 20px));text-align:center;padding:10px 16px;border-radius:10px;font:800 14px/1.45 'Noto Sans KR',Pretendard,sans-serif;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25)}",
+        ".net-banner-v381.is-offline{background:#b91c1c}",
+        ".net-banner-v381.is-online{background:#15803d}"
+      ].join("\n");
+      document.head.appendChild(style);
+    }
+
     function renderOperatorControlConsoleV226(round, roundIndex, isMobileOperatorView = false) {
       const { currentStage } = getOperatorControlContextV246(round);
       const hideMobileReadyConsoleV240 = isMobileOperatorView && !currentStage;
@@ -3903,10 +4010,12 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const primary = getOperatorPrimaryActionV224(round, roundIndex);
       const confirmLabel = isSingleRoundChampionModeV337() ? "우승자 확정" : isPointFinalStage ? "1차 진출자 확정" : (isCrowMode() || isGgpMode()) ? "1~3위 확정" : "결승 진출자 확정";
       const secondaryActions = [];
+      // v381: actions that wipe or re-draw results sit in their own row under the everyday buttons.
+      const riskyActions = [];
       if (currentStage) {
-        secondaryActions.push({ label: "재추첨", onClick: `redrawCurrentStageV311(${roundIndex})`, className: "ghost" });
+        if (state.tournament?.status === "running" && canOperate()) secondaryActions.push({ label: activeEntryShowV363(state) ? "■ 엔트리 내리기" : "📺 엔트리 방송", onClick: "toggleEntryShowV363()", className: activeEntryShowV363(state) ? "primary" : "ghost entry-show-btn-v381" });
         if (state.tournament?.status === "running" && canOperate()) secondaryActions.push({ label: "선수 빼기·추가", onClick: "openEmergencyAdjustV355()", className: "ghost" });
-        if (state.tournament?.status === "running" && canOperate()) secondaryActions.push({ label: activeEntryShowV363(state) ? "엔트리 내리기" : "엔트리 방송", onClick: "toggleEntryShowV363()", className: activeEntryShowV363(state) ? "primary" : "ghost" });
+        riskyActions.push({ label: "재추첨", onClick: `redrawCurrentStageV311(${roundIndex})`, className: "ghost" });
         if (isRevivalMode() && currentStage.type !== "revival" && currentStage.name !== "라운드 결승") {
           secondaryActions.push({ label: "패자부활전", onClick: `createRevivalStage(${roundIndex})`, className: "ghost" });
         }
@@ -3914,9 +4023,9 @@ function setBroadcastStage(roundIndex, stageIndex) {
           secondaryActions.push({ label: confirmLabel, onClick: `confirmRoundFinalist(${roundIndex})`, className: "ghost" });
         }
         if (canConfirmNoFinalist) {
-          secondaryActions.push({ label: "진출자 없음", onClick: `confirmNoFinalistV275(${roundIndex})`, className: "danger" });
+          riskyActions.push({ label: "진출자 없음", onClick: `confirmNoFinalistV275(${roundIndex})`, className: "danger" });
         }
-        secondaryActions.push({ label: "초기화", onClick: `resetQualifierRound(${roundIndex})`, className: "danger" });
+        riskyActions.push({ label: "초기화", onClick: `resetQualifierRound(${roundIndex})`, className: "danger" });
       } else {
         secondaryActions.push({ label: "선수 명단", onClick: "openDbPage()", className: "ghost" });
       }
@@ -3929,6 +4038,10 @@ function setBroadcastStage(roundIndex, stageIndex) {
           </div>
           ${state.tournament?.status === "running" && canOperate() && currentStage ? renderEntryShowTimeSettingV364() : ""}
           <div class="operator-controller-group-size-v226">${renderGroupSizeControl()}</div>
+          ${riskyActions.length ? `<p class="operator-risky-caption-v381">되돌리기 어려운 작업</p>
+          <div class="operator-controller-actions-v226 operator-risky-actions-v381" role="group" aria-label="되돌리기 어려운 작업">
+            ${riskyActions.map(action => `<button type="button" class="${escapeAttr(action.className)}" onclick="${escapeAttr(action.onClick)}">${escapeHtml(action.label)}</button>`).join("")}
+          </div>` : ""}
         </div>
       </div>`;
     }
