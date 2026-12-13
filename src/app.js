@@ -94,7 +94,8 @@
           rematchAvoidance: "medium",
           forcedGroupCount: "",
           excludeFinalists: true,
-          sameLanePrevention: false,
+          sameLanePrevention: true,
+          sameLaneDefaultV409: true,
           nextGroupSize: "",
           firebaseAutoSave: false
         },
@@ -823,6 +824,12 @@ function shuffle(array) {
       if (!state.settings.matchMode) state.settings.matchMode = "basic";
       if (state.settings.matchMode === "points") state.settings.matchMode = "points3";
       if (state.settings.sameLanePrevention === undefined) state.settings.sameLanePrevention = true;
+      // v409: 레인 중복 회피 starts on. Devices that kept the old "off" default get it turned on once, before a tournament
+      // starts; an operator who then picks 없음 keeps it.
+      if (state.settings.sameLaneDefaultV409 !== true && String(state.tournament?.status || "draft") === "draft") {
+        state.settings.sameLanePrevention = true;
+        state.settings.sameLaneDefaultV409 = true;
+      }
       if (!["none", "low", "medium", "high"].includes(state.settings.rematchAvoidance)) state.settings.rematchAvoidance = "medium";
       if (!state.tournament) {
         state.tournament = { name: "", venue: "", raceClass: "오픈", status: "draft", startedAtISO: "", startedAtDisplay: "", endedAtISO: "", endedAtDisplay: "" };
