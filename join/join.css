@@ -123,3 +123,17 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .share-v394 .share-btns-v394{display:grid;grid-template-columns:1fr 1fr;gap:8px}.share-v394 .share-btns-v394 .btn{margin-top:10px;padding:12px 8px;font-size:15px}.share-v394 .btn.gold,.share-v394 a.btn{margin-top:10px}
 .class-ranks-v396{display:flex;flex-direction:column;gap:6px;margin:12px 0 6px}.class-rank-v396{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;width:100%;padding:10px 12px;border:1px solid #33483b;border-radius:12px;background:#121e18;color:#eee9df;font-size:14px;text-align:left;cursor:pointer}.class-rank-v396 .cr-name{font-weight:800}.class-rank-v396 .cr-pt b{color:#f8d56b;font-size:17px}.class-rank-v396 .cr-rank{color:#9e968a}.class-rank-v396 .cr-rank b{color:#eee9df;font-size:16px}
 .mem-btns:has(> :nth-child(4)){grid-template-columns:repeat(2,1fr)}
+
+/* v405 방송 짤 */
+.mem-btns .zzal-btn-v405{grid-column:1/-1;background:#2a2410;border-color:#6b5a1e;color:#f8d56b}
+.zzal-who{display:flex;gap:12px;align-items:center}
+.zzal-thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.zzal-thumb{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#07100d;border:1px solid #33483b}
+.zzal-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.zzal-thumb span{position:absolute;left:5px;top:5px;background:#f8d56b;color:#1a1408;font-size:11px;font-weight:900;border-radius:99px;min-width:18px;height:18px;display:flex;align-items:center;justify-content:center}
+.zzal-x{position:absolute;right:4px;top:4px;width:28px;height:28px;border-radius:99px;border:0;background:rgba(0,0,0,.7);color:#fff;font-weight:900;cursor:pointer}
+.zzal-pick{position:relative;overflow:hidden}
+.zzal-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.zzal-status.wait{border-color:#6b5a1e}
+.zzal-status.ok{border-color:#2f6b45}
+.zzal-status.no{border-color:#7a2f3a}

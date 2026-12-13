@@ -56,7 +56,10 @@
     seasonMore: false,
     resultsMore: false,
     lives: null,          // running publicLive tournaments (polled on the family view)
-    orderOpen: false
+    orderOpen: false,
+    zzalNo: 0,            // v405: whose broadcast 짤 the "zzal" view shows
+    zzal: null,           // { live: [src], request: { images, status, at } }
+    zzalPick: []          // pictures chosen on this phone, not sent yet (data URLs)
   };
 
   function esc(value) {
@@ -137,6 +140,7 @@
     if (code.includes("too-many-requests")) return "여러 번 틀려서 잠시 막혔어요. 몇 분 뒤에 다시 해 주세요.";
     if (code.includes("network")) return "인터넷 연결을 확인해 주세요.";
     if (code.includes("PERMISSION_DENIED") || code.includes("permission")) return "저장 권한이 없어요. 경기장 운영자에게 알려 주세요.";
+    if (error?.zzal) return error.message;
     return "잠시 문제가 생겼어요. 다시 해 주세요.";
   }
 
@@ -159,7 +163,9 @@
   async function loadFamily() {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
-    const account = (await db.ref(`memberAccounts/${uid}`).get()).val() || {};
+    // v405: read only the number list; the account also holds the members' entrance 짤 requests (pictures).
+    const [primaryNo, accountNos] = await Promise.all(["primaryNo", "nos"].map(key => db.ref(`memberAccounts/${uid}/${key}`).get().then(s => s.val())));
+    const account = { primaryNo, nos: accountNos };
     ui.primaryNo = Number(account.primaryNo) || 0;
     const nos = Object.keys(account.nos || {}).map(Number).filter(Boolean).sort((a, b) => a - b);
     const rows = await Promise.all(nos.map(async no => {
@@ -1075,7 +1081,7 @@
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
       const teamText = member.team ? ` · ${esc(member.team)}` : "";
-      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>${member.no === ui.primaryNo ? "" : `<button type="button" class="small-btn" data-relation="${member.no}" ${dis()}>관계 바꾸기</button>`}</div>`;
+      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>${member.no === ui.primaryNo ? "" : `<button type="button" class="small-btn" data-relation="${member.no}" ${dis()}>관계 바꾸기</button>`}<button type="button" class="small-btn zzal-btn-v405" data-zzal="${member.no}">🎬 방송 짤</button></div>`;
       const shownToday = checked ? checked.nickname : (withCheck ? "" : getTodayNick(member.no));
       const todayName = shownToday && shownToday !== member.nickname ? ` → 오늘 <b class="today">${esc(shownToday)}</b>` : "";
       const row = `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}${todayName}</span></div>${right}${edit}</${tag}>`;
@@ -1118,15 +1124,150 @@
       <div class="hint c" style="margin-top:12px">참석한 사람만 오늘 대회 참가자로 넣을 수 있어요.</div>`;
   }
 
+
+  /* v405: 방송 짤 — 회원이 가족마다 방송 등장 짤(사진·GIF, 3장까지)을 올려 승인 요청을 보낸다.
+     요청은 memberAccounts/{uid}/entranceV405/{no} = { images: [data URL], status: "pending", at }에 두고,
+     관리자 목록용 표시로 members/{no}/entranceAtV405 = at을 적는다. 관리자가 승인해야 방송에 나온다(운영 사이트 "선수 등장 짤").
+     지금 방송에 나오는 짤은 공개된 seasonSettings/entranceV399/{no}와 entranceMediaV401에서 읽는다. */
+  const ZZAL_MAX = 3;
+  const ZZAL_GIF_MAX = 3 * 1024 * 1024;
+  async function openZzal(no) {
+    const member = ui.family.find(item => item.no === no);
+    if (!member) return;
+    ui.zzalNo = no;
+    ui.zzal = null;
+    ui.zzalPick = [];
+    go("zzal");
+    await loadZzal();
+  }
+  async function loadZzal() {
+    const no = ui.zzalNo;
+    const uid = auth.currentUser?.uid;
+    if (!no || !uid) return;
+    try {
+      const [entry, request] = await Promise.all([
+        db.ref(`seasonSettings/entranceV399/${no}`).get().then(s => s.val()).catch(() => null),
+        db.ref(`memberAccounts/${uid}/entranceV405/${no}`).get().then(s => s.val()).catch(() => null)
+      ]);
+      // Built into the site (the operator app's ENTRANCE_DEFAULTS_V399) unless the admin turned it off or replaced it.
+      const builtIn = { 1066: ["media/entrance/1066.gif", "media/entrance/1066.jpg"] };
+      const refs = entry ? (entry.off ? [] : (Array.isArray(entry.images) ? entry.images : Object.values(entry.images || {}))) : (builtIn[no] || []);
+      const live = (await Promise.all(refs.slice(0, 6).map(ref => {
+        const key = String(ref || "").match(/^db:([\w-]{1,40})$/);
+        if (key) return db.ref(`seasonSettings/entranceMediaV401/${key[1]}/data`).get().then(s => String(s.val() || "")).catch(() => "");
+        if (/^https:\/\//i.test(ref)) return ref;
+        if (/^media\/entrance\/[\w.-]+$/.test(ref)) return `../${ref}`;
+        return "";
+      }))).filter(src => /^(data:image\/|https:\/\/|\.\.\/media\/)/.test(src));
+      ui.zzal = { live, request: request || null };
+    } catch (error) {
+      ui.zzal = { live: [], request: null };
+      ui.error = "짤 정보를 못 불러왔어요. 인터넷 연결을 확인해 주세요.";
+    }
+    if (ui.view === "zzal" && ui.zzalNo === no) render();
+  }
+  function zzalFileData(file) {
+    return new Promise((resolve, reject) => {
+      const type = String(file?.type || "");
+      if (!/^image\//.test(type)) return reject(Object.assign(new Error("사진이나 GIF만 올릴 수 있어요."), { zzal: true }));
+      if (type === "image/gif") {
+        if (file.size > ZZAL_GIF_MAX) return reject(Object.assign(new Error(`GIF가 너무 커요(${(file.size / 1048576).toFixed(1)}MB). 3MB보다 작은 GIF를 골라 주세요.`), { zzal: true }));
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
+        reader.readAsDataURL(file);
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 1080 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(Object.assign(new Error("이 사진은 열 수 없어요. 다른 사진을 골라 주세요."), { zzal: true })); };
+      img.src = url;
+    });
+  }
+  async function pickZzalFiles(input) {
+    const files = [...(input.files || [])];
+    input.value = "";
+    if (!files.length) return;
+    ui.error = "";
+    if (ui.zzalPick.length + files.length > ZZAL_MAX) { ui.error = `짤은 ${ZZAL_MAX}장까지 고를 수 있어요.`; return render(); }
+    await busy(async () => {
+      for (const file of files) ui.zzalPick.push(await zzalFileData(file));
+      render();
+    });
+  }
+  async function sendZzal() {
+    const no = ui.zzalNo;
+    const uid = auth.currentUser?.uid;
+    const member = ui.family.find(item => item.no === no);
+    if (!member || !uid || !ui.zzalPick.length) return;
+    await busy(async () => {
+      const at = Date.now();
+      await db.ref(`memberAccounts/${uid}/entranceV405/${no}`).set({ images: ui.zzalPick.slice(0, ZZAL_MAX), status: "pending", at });
+      await db.ref(`members/${no}`).update({ entranceAtV405: at });
+      ui.zzalPick = [];
+      ui.message = `${member.nickname} 짤을 보냈어요. 관리자가 승인하면 방송에 나와요.`;
+      await loadZzal();
+    });
+  }
+  async function cancelZzal() {
+    const no = ui.zzalNo;
+    const uid = auth.currentUser?.uid;
+    if (!no || !uid || !window.confirm("보낸 짤 요청을 취소할까요?")) return;
+    await busy(async () => {
+      await db.ref(`memberAccounts/${uid}/entranceV405/${no}`).remove();
+      await db.ref(`members/${no}`).update({ entranceAtV405: null });
+      ui.message = "짤 요청을 취소했어요.";
+      await loadZzal();
+    });
+  }
+  function viewZzal() {
+    const member = ui.family.find(item => item.no === ui.zzalNo);
+    if (!member) return `${header("방송 짤")}<button type="button" class="btn g" data-go="family">‹ 내 가족</button>`;
+    const z = ui.zzal;
+    const thumbs = (list, drop = false) => `<div class="zzal-thumbs">${list.map((src, index) => `<div class="zzal-thumb"><img src="${esc(src)}" alt="" />${drop ? `<button type="button" class="zzal-x" data-zzal-drop="${index}" aria-label="빼기">✕</button>` : ""}<span>${index + 1}</span></div>`).join("")}</div>`;
+    const req = z?.request;
+    const status = !req ? "" : req.status === "pending"
+      ? `<div class="card zzal-status wait"><b>⏳ 승인 기다리는 중</b><div class="muted">관리자가 확인하면 방송에 나와요.</div>${Array.isArray(req.images) ? thumbs(req.images) : ""}<button type="button" class="btn g" data-act="zzal-cancel" ${dis()}>요청 취소</button></div>`
+      : req.status === "approved" ? `<div class="card zzal-status ok"><b>✅ 승인됐어요</b><div class="muted">이제 이 선수가 경기에 나오면 방송에 짤이 나와요.</div></div>`
+      : req.status === "rejected" ? `<div class="card zzal-status no"><b>❌ 승인되지 않았어요</b><div class="muted">${esc(req.note || "다른 짤로 다시 보내 주세요.")}</div></div>` : "";
+    const pending = req?.status === "pending";
+    return `${header("방송 짤")}
+      <button type="button" class="link" data-go="family">‹ 내 가족</button>
+      <div class="card"><div class="zzal-who"><div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>이 선수가 경기에 나오면 유튜브 방송 화면 가운데에 짤이 나와요.</span></div></div></div>
+      ${notes()}
+      ${!z ? `<div class="loading">불러오는 중…</div>` : `
+      <div class="card"><b>📺 지금 방송에 나오는 짤</b>${z.live.length ? thumbs(z.live) : `<div class="muted" style="margin-top:6px">아직 없어요.</div>`}</div>
+      ${status}
+      <div class="card dash"><b>${pending ? "새 짤로 바꿔 보내기" : "+ 새 짤 보내기"}</b>
+        <div class="muted" style="margin-top:4px">사진이나 GIF를 ${ZZAL_MAX}장까지 골라요. 고른 순서대로 나와요. 보내면 관리자가 확인한 뒤에 방송에 나와요.</div>
+        ${ui.zzalPick.length ? thumbs(ui.zzalPick, true) : ""}
+        <label class="btn g zzal-pick">📷 사진 · GIF 고르기<input type="file" accept="image/*" multiple data-zzal-file ${dis()} /></label>
+        <button type="button" class="btn gold" data-act="zzal-send" ${ui.zzalPick.length && !ui.busy ? "" : "disabled"}>${ui.busy ? "보내는 중…" : "관리자에게 승인 요청 보내기"}</button>
+        <div class="hint">사진은 자동으로 줄여서 보내요. GIF는 3MB까지예요. 다른 사람이 불쾌할 수 있는 짤은 승인되지 않아요.</div>
+      </div>`}`;
+  }
+
   function render() {
-    const views = { signup: viewSignup, login: viewLogin, reset: viewReset, done: viewDone, family: viewFamily, checkin: viewCheckin, stats: viewStats, live: viewLive, season: viewSeason };
+    const views = { signup: viewSignup, login: viewLogin, reset: viewReset, done: viewDone, family: viewFamily, checkin: viewCheckin, stats: viewStats, live: viewLive, season: viewSeason, zzal: viewZzal };
     const view = views[ui.view];
     root.innerHTML = (view ? view() : `<div class="loading">불러오는 중…</div>`) + `<div class="foot">MINI4WD TOURNAMENT · 선수 회원</div>` + (ui.qrNo && ui.view === "family" ? qrOverlay() : "") + (ui.shareQr ? shareQrOverlay() : "");
     syncLivePolling();
   }
 
   root.addEventListener("click", event => {
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation],[data-zzal],[data-zzal-drop]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -1155,6 +1296,10 @@
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));
     if (target.dataset.relation) return changeRelation(Number(target.dataset.relation));
+    if (target.dataset.zzal) return openZzal(Number(target.dataset.zzal));
+    if (target.dataset.zzalDrop !== undefined) { ui.zzalPick.splice(Number(target.dataset.zzalDrop), 1); return render(); }
+    if (target.dataset.act === "zzal-send") return sendZzal();
+    if (target.dataset.act === "zzal-cancel") return cancelZzal();
     if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr), getTodayNick(Number(target.dataset.qr)));
     if (target.dataset.nick) return changeTodayNick(Number(target.dataset.nick));
     if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }
@@ -1171,6 +1316,10 @@
     const handlers = { signup, login, reset: resetPin, child: addChild, checkin: doCheckin, qrnick: form => { const member = ui.family.find(item => item.no === ui.qrNo); const nick = cleanName(form.nick.value, 20); setTodayNick(ui.qrNo, member && nick === member.nickname ? "" : nick); showMemberQr(ui.qrNo, nick); } };
     const handler = handlers[form.dataset.form];
     if (handler) handler(form);
+  });
+
+  root.addEventListener("change", event => {
+    if (event.target.matches?.("[data-zzal-file]")) pickZzalFiles(event.target);
   });
 
   root.addEventListener("input", event => {

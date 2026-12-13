@@ -10407,7 +10407,7 @@ function parseBooleanCell(value, defaultValue = false) {
         <b class="obs-label-v392">🎬 선수 등장 짤</b>
         <p class="obs-hint-v392">이 선수들이 든 조가 방송의 다음 경기가 되면, 화면 가운데에 짤이 정한 시간 동안 나와요.</p>
         <div class="ent-list-v399">${rows}</div>
-        <button type="button" onclick="openEntrancePageV401()">선수별 짤 넣기 · 바꾸기 ›</button>
+        <button type="button" onclick="openEntrancePageV401()">${isAdminUser() && pendingEntranceNosV405().length ? `📮 승인 기다리는 짤 ${pendingEntranceNosV405().length}개 · ` : ""}선수별 짤 넣기 · 바꾸기 ›</button>
       </section>`;
     }
     function previewEntranceV399(no) {
@@ -10474,7 +10474,9 @@ function parseBooleanCell(value, defaultValue = false) {
         `${S} .ent-busy-v401{background:#fef3c7;color:#92400e;border-radius:10px;padding:10px;font-weight:700;margin:6px 0}`,
         `${S} .ent-url-v401{margin:10px 0}`,
         `${S} .ent-url-v401 summary{color:#6b7280;cursor:pointer;min-height:36px;display:flex;align-items:center}`,
-        `${S} .ent-off-v401{width:100%;margin-top:10px;min-height:44px}`
+        `${S} .ent-off-v401{width:100%;margin-top:10px;min-height:44px}`,
+        `${S} .ent-reqs-v405{border:2px solid #f5b82e!important;background:#fffbeb!important;border-radius:16px;padding:14px;margin-bottom:12px}`,
+        `${S} .ent-req-v405{background:#fff}`
       ].join("\n");
       document.head.appendChild(style);
     }
@@ -10607,7 +10609,7 @@ function parseBooleanCell(value, defaultValue = false) {
           <div class="ent-thumbs-v399">${item.images.slice(0, 3).map(src => entranceThumbV401(src)).join("")}</div>
           <small>${item.off ? "꺼짐" : `${item.seconds}초 · ${item.images.length}장`} ›</small>
         </button>`).join("") || `<p class="obs-hint-v392">아직 짤이 있는 선수가 없어요.</p>`;
-      return `<section class="obs-card-v392">
+      return `${renderEntranceRequestsV405()}<section class="obs-card-v392">
           <b class="obs-label-v392">짤 넣을 선수 찾기</b>
           <input id="entSearchV401" class="mini-input" type="search" inputmode="search" placeholder="🔍 회원 번호나 닉네임" oninput="searchEntranceV401(this.value)" autocomplete="off" />
           ${renderEntranceFoundV401("")}
@@ -10639,7 +10641,8 @@ function parseBooleanCell(value, defaultValue = false) {
       const nick = entranceNickV401(no);
       const busy = entranceBusyV401 ? `<p class="ent-busy-v401">${escapeHtml(entranceBusyV401)}</p>` : "";
       const previewSrc = images.length ? `${getBroadcastOverlayUrlV301(currentVenueName() || "")}&demo=intro&introNo=${no}&introName=${encodeURIComponent(nick)}&t0=${Date.now()}` : "";
-      return `<section class="obs-card-v392">
+      const pendingReq = admin ? renderEntranceRequestsV405(no) : "";
+      return `${pendingReq}<section class="obs-card-v392">
           <div class="ent-player-head-v401"><b>#${escapeHtml(no)}</b><span>${escapeHtml(nick || "회원")}</span>${item?.off ? `<small>꺼짐</small>` : images.length ? `<small>${seconds}초 · ${images.length}장</small>` : `<small>짤 없음</small>`}</div>
           ${previewSrc ? `<div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="등장 짤 미리보기" src="${escapeAttr(previewSrc)}"></iframe></div><p class="obs-hint-v392">방송에 나오는 모습이에요. 계속 다시 보여 줘요.</p>` : ""}
         </section>
@@ -10724,6 +10727,87 @@ function parseBooleanCell(value, defaultValue = false) {
       runEntranceV401("저장 중…", () => saveEntranceListV401(no, [...cur.images, value], cur.seconds));
     }
 
+
+    /* v405: 회원이 회원 사이트에서 보낸 짤 요청. memberAccounts/{ownerUid}/entranceV405/{no} = { images: [data URL], status, at }이고
+       members/{no}.entranceAtV405가 있으면 승인 대기다. 승인하면 사진을 entranceMediaV401로 옮겨 그 회원의 짤을 새 짤로 바꾸고,
+       요청에는 결과만 남긴다(사진은 지움). 거절하면 이유를 남긴다. 둘 다 members의 표시를 지운다. */
+    const entranceRequestsV405 = {};
+    let entranceRequestsLoadingV405 = false;
+    function pendingEntranceNosV405() {
+      return Object.entries(memberCacheV331 || {}).filter(([, member]) => member && Number(member.entranceAtV405) > 0 && member.ownerUid)
+        .sort((a, b) => Number(a[1].entranceAtV405) - Number(b[1].entranceAtV405)).map(([no]) => Number(no));
+    }
+    async function loadEntranceRequestsV405() {
+      const db = initFirebase();
+      if (!db || !isAdminUser() || entranceRequestsLoadingV405) return;
+      const todo = pendingEntranceNosV405().filter(no => !entranceRequestsV405[no] || entranceRequestsV405[no].at !== Number(memberCacheV331[no].entranceAtV405));
+      if (!todo.length) return;
+      entranceRequestsLoadingV405 = true;
+      await Promise.all(todo.map(no => db.ref(`memberAccounts/${memberCacheV331[no].ownerUid}/entranceV405/${no}`).get()
+        .then(snapshot => {
+          const value = snapshot.val();
+          const images = (Array.isArray(value?.images) ? value.images : Object.values(value?.images || {})).filter(src => /^data:image\/(gif|jpeg|png|webp);base64,/.test(String(src || ""))).slice(0, 3);
+          entranceRequestsV405[no] = { at: Number(memberCacheV331[no].entranceAtV405), status: String(value?.status || ""), images };
+        }).catch(() => {})));
+      entranceRequestsLoadingV405 = false;
+      refreshEntrancePageV401();
+    }
+    function renderEntranceRequestsV405(onlyNo = 0) {
+      if (!isAdminUser()) return "";
+      const nos = pendingEntranceNosV405().filter(no => !onlyNo || no === onlyNo);
+      if (!nos.length) return "";
+      setTimeout(loadEntranceRequestsV405, 0);
+      const day = at => { const d = new Date(Number(at) + 9 * 3600 * 1000); return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+      const rows = nos.map(no => {
+        const req = entranceRequestsV405[no];
+        const thumbs = req ? req.images.map(src => `<img class="ent-thumb-v399" src="${escapeAttr(src)}" alt="" />`).join("") || `<span class="obs-hint-v392">사진이 없어요</span>` : `<span class="ent-thumb-v399 is-video">불러오는 중</span>`;
+        const has = entranceListV399()[no];
+        return `<div class="ent-row-v399 ent-req-v405">
+          <div class="ent-row-head-v399"><b>#${escapeHtml(no)}</b><span>${escapeHtml(entranceNickV401(no))}</span><small>${day(memberCacheV331[no].entranceAtV405)} 보냄</small></div>
+          <div class="ent-thumbs-v399">${thumbs}</div>
+          ${has && !has.off ? `<p class="obs-hint-v392">승인하면 지금 짤(${has.images.length}장) 대신 이 짤이 나와요.</p>` : ""}
+          <div class="ent-row-acts-v399"><button type="button" onclick="approveEntranceRequestV405(${no})" ${req && req.images.length ? "" : "disabled"}>✅ 승인</button><button type="button" class="ghost obs-del-v392" onclick="rejectEntranceRequestV405(${no})">거절</button></div>
+        </div>`;
+      }).join("");
+      return `<section class="obs-card-v392 ent-reqs-v405"><b class="obs-label-v392">📮 회원이 보낸 짤 · 승인 기다림 ${nos.length}</b><p class="obs-hint-v392">회원 사이트에서 보낸 짤이에요. 승인해야 방송에 나와요.</p><div class="ent-list-v399">${rows}</div></section>`;
+    }
+    async function approveEntranceRequestV405(no) {
+      const db = initFirebase();
+      const member = memberCacheV331?.[no];
+      const req = entranceRequestsV405[no];
+      if (!db || !isAdminUser() || !member?.ownerUid || !req?.images.length) return;
+      await runEntranceV401("승인하는 중…", async () => {
+        await ensureSeasonSettingsV401(db);
+        const keys = [];
+        for (const data of req.images) {
+          const key = `${no}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          const type = String(data.match(/^data:(image\/[a-z]+);/)?.[1] || "image/jpeg");
+          await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data, type, no, at: Date.now(), fromMember: true });
+          entranceMediaCacheV401[key] = data;
+          keys.push(`db:${key}`);
+        }
+        await saveEntranceListV401(no, keys, entranceCurrentV401(no).seconds);
+        await db.ref(`memberAccounts/${member.ownerUid}/entranceV405/${no}`).set({ status: "approved", at: req.at, decidedAt: Date.now() });
+        await db.ref(`members/${no}/entranceAtV405`).set(null);
+        delete entranceRequestsV405[no];
+        if (memberCacheV331[no]) delete memberCacheV331[no].entranceAtV405;
+      });
+    }
+    async function rejectEntranceRequestV405(no) {
+      const db = initFirebase();
+      const member = memberCacheV331?.[no];
+      if (!db || !isAdminUser() || !member?.ownerUid) return;
+      const note = window.prompt(`#${no} 짤을 거절해요. 회원에게 보일 이유를 써 주세요. (비워도 돼요)`, "");
+      if (note === null) return;
+      await runEntranceV401("저장 중…", async () => {
+        await db.ref(`memberAccounts/${member.ownerUid}/entranceV405/${no}`).set({ status: "rejected", note: String(note || "").trim().slice(0, 60) || null, at: entranceRequestsV405[no]?.at || Date.now(), decidedAt: Date.now() });
+        await db.ref(`members/${no}/entranceAtV405`).set(null);
+        delete entranceRequestsV405[no];
+        if (memberCacheV331[no]) delete memberCacheV331[no].entranceAtV405;
+      });
+    }
+
+    Object.assign(window, { approveEntranceRequestV405, rejectEntranceRequestV405 });
     Object.assign(window, { openEntrancePageV401, renderEntrancePageV401, searchEntranceV401, uploadEntranceFilesV401, removeEntranceImageV401, moveEntranceImageV401, setEntranceSecondsV401, addEntranceUrlV401 });
 
     Object.assign(window, { previewEntranceV399, toggleEntranceV399 });
