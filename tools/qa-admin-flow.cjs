@@ -836,6 +836,54 @@ async function inspectMembersV331(page, failures, viewport) {
   if (!/등록 선수/.test(tabs.on) || tabs.rosterCards !== 1 || !/가입 회원\s*0/.test(tabs.memberTab) || !tabs.joined || !tabs.allHas || tabs.lightning !== 1 || tabs.overflow) failures.push(`v383 member tabs ${JSON.stringify(tabs)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v382-members-${viewport.width}.png`), fullPage: false });
   await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });
+  // v398: 종목 pick on quick setup, name guess, and admin class fix on a saved record.
+  const classFix = await page.evaluate(async () => {
+    const keepTournament = JSON.parse(JSON.stringify(state.tournament));
+    const keepRecords = window.__dashboardRecords;
+    const guesses = ["261213 비맥스 상패전", "스톡 1차", "OPEN 2", "연습"].map(guessRaceClassV398).join("|");
+    state.tournament.status = "draft";
+    state.tournament.raceClass = "오픈";
+    setTournamentField("name", "261213 비맥스 상패전");
+    const auto = state.tournament.raceClass;
+    setTournamentField("name", "261213 스톡 상패전");
+    const autoAgain = state.tournament.raceClass;
+    const pick = renderRaceClassPickV398();
+    const keepRenderOperator = window.renderOperator;
+    window.renderOperator = () => {};
+    setRaceClassV398("오픈");
+    window.renderOperator = keepRenderOperator;
+    setTournamentField("name", "비맥스 연습");
+    const afterManual = state.tournament.raceClass;
+    const store = window.__qaFirebaseStore;
+    store.publicHistory = store.publicHistory || {};
+    store.publicHistory["qa-class-v398"] = { id: "qa-class-v398", tournamentName: "비맥스", raceClass: "오픈", rows: [] };
+    window.__dashboardRecords = [{ id: "qa-class-v398", tournamentName: "비맥스", raceClass: "오픈", venueId: "", rows: [] }];
+    const row = renderDashboardResultRowV345(window.__dashboardRecords[0]);
+    const keepRerender = window.rerenderDashboardKeepOpenV345;
+    window.rerenderDashboardKeepOpenV345 = () => {};
+    const saved = await setRecordClassV398("qa-class-v398", "", "어드&비맥스");
+    window.rerenderDashboardKeepOpenV345 = keepRerender;
+    const stored = store.publicHistory["qa-class-v398"].raceClass;
+    delete store.publicHistory["qa-class-v398"];
+    window.__dashboardRecords = keepRecords;
+    state.tournament = keepTournament;
+    return { guesses, auto, autoAgain, buttons: (pick.match(/setRaceClassV398\(/g) || []).length, afterManual, rowButtons: (row.match(/set-dashboard-record-class/g) || []).length, saved, stored };
+  });
+  if (process.env.MINI4WD_QA_SHOT_DIR) {
+    await page.evaluate(() => {
+      const holder = document.createElement("div");
+      holder.id = "qaClassV398";
+      holder.style.cssText = "position:fixed;left:0;top:0;right:0;z-index:99999;background:#fff;padding:12px";
+      const keep = state.tournament.raceClass;
+      state.tournament.raceClass = "어드&비맥스";
+      holder.innerHTML = `<div class="op-quick-step-v314">${renderRaceClassPickV398()}${renderTrophyToggleV345()}</div><div style="height:12px"></div>${renderDashboardResultRowV345({ id: "qa-shot", tournamentName: "261213 비맥스 상패전", raceClass: "오픈", trophy: true, venueName: "아테네월드", rows: [] }).replace("<details", "<details open")}`;
+      state.tournament.raceClass = keep;
+      document.getElementById("app").appendChild(holder);
+    });
+    await page.locator("#qaClassV398").screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v398-class-${viewport.width}.png`) });
+    await page.evaluate(() => document.getElementById("qaClassV398")?.remove());
+  }
+  if (classFix.guesses !== "어드&비맥스|스톡|오픈|" || classFix.auto !== "어드&비맥스" || classFix.autoAgain !== "스톡" || classFix.buttons !== 4 || classFix.afterManual !== "오픈" || classFix.rowButtons !== 4 || !classFix.saved || classFix.stored !== "어드&비맥스") failures.push(`v398 class fix ${JSON.stringify(classFix)}`);
   // v368: admins open a "회원 추가" form from the member card.
   const addForm = await page.evaluate(() => {
     const button = document.querySelector("#memberCardV331 button[onclick^='openAddMemberV368']");

@@ -69,6 +69,10 @@
         deleteDashboardRecordV345(control.dataset.recordId || "", control.dataset.venueId || "");
         return;
       }
+      if (control.dataset.appAction === "set-dashboard-record-class") {
+        setRecordClassV398(control.dataset.recordId || "", control.dataset.venueId || "", control.dataset.raceClass || "오픈");
+        return;
+      }
       if (control.dataset.appAction === "set-dashboard-record-kind") {
         setRecordKindV350(control.dataset.recordId || "", control.dataset.venueId || "", control.dataset.kind || "normal");
         return;
@@ -3587,7 +3591,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         <div class="op-quick-v314">
           <div class="op-quick-step-v314 ${nameDone ? "is-done" : ""}"><label for="quickNameV314"><b>① 대회명</b>${nameDone ? " ✓" : ""}</label>
             <input id="quickNameV314" class="mini-input" placeholder="예: 12월 오픈 클래스" value="${escapeAttr(state.tournament?.name || "")}" oninput="setTournamentField('name', this.value)" onchange="renderOperator()" />${!isVenueUser() && !String(state.tournament?.venue || currentVenueName() || "").trim() ? `
-            <input id="quickVenueV323" class="mini-input" placeholder="경기장 (필수)" list="knownVenuesV310" value="" oninput="setTournamentField('venue', this.value)" onchange="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />` : ""}${renderTrophyToggleV345()}</div>
+            <input id="quickVenueV323" class="mini-input" placeholder="경기장 (필수)" list="knownVenuesV310" value="" oninput="setTournamentField('venue', this.value)" onchange="snapTournamentVenueV310(); saveLiveState(); renderOperator()" />` : ""}${renderRaceClassPickV398()}${renderTrophyToggleV345()}</div>
           <div class="op-quick-step-v314 is-done"><label><b>② 방식</b></label>${renderMatchModeButtonsV323()}${renderGgpSeeds()}</div>
           ${renderQuickPlayersStepV325(participantCount, playersDone, text)}
           ${renderQuickRulesStepV345()}
@@ -10989,6 +10993,8 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
       ensureStateDefaults();
       if (field === "venue" && isVenueUser()) value = currentVenueName();
       state.tournament[field] = value;
+      if (field === "name" && typeof autoRaceClassFromNameV398 === "function") autoRaceClassFromNameV398(value);
+      if (field === "raceClass" && typeof raceClassManualV398 !== "undefined") raceClassManualV398 = true;
       saveLiveState();
     }
 
@@ -11998,7 +12004,7 @@ function exportTournamentCsv() {
       const admin = options.readOnly !== true && isAdminUser() && record.id
         ? `<div class="dr-admin-v345">${kind === "normal" ? kindBtn("trophy", "🏆 상패전으로") + kindBtn("grand", "👑 왕중왕전으로")
           : kind === "trophy" ? kindBtn("grand", "👑 왕중왕전으로") + kindBtn("normal", "일반으로")
-          : kindBtn("trophy", "🏆 상패전으로") + kindBtn("normal", "일반으로")}<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button></div>`
+          : kindBtn("trophy", "🏆 상패전으로") + kindBtn("normal", "일반으로")}<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button></div><div class="dr-admin-v345 dr-class-v398"><small>종목</small>${CLASS_OPTIONS.map(item => `<button type="button" class="${normalizeRaceClassName(record.raceClass || "오픈") === item ? "is-on" : "ghost"}" data-app-action="set-dashboard-record-class" data-race-class="${escapeAttr(item)}" ${ids}>${escapeHtml(item)}</button>`).join("")}</div>`
         : "";
       return `<details class="dr-row-v345"><summary><span class="dr-date-v345">${escapeHtml(recordDateTextV345(record))}</span><span class="dr-name-v345">${kind === "grand" ? `<span class="dr-crown-v350">👑</span>` : ""}${escapeHtml(record.tournamentName || "(이름 없는 대회)")}</span><b class="dr-win-v345">🥇 ${escapeHtml(winner)}</b></summary><div class="dr-more-info-v345">${extra}${admin}</div></details>`;
     }
@@ -12076,12 +12082,78 @@ function exportTournamentCsv() {
       return true;
     }
 
+    async function setRecordClassV398(id, venueId, raceClass) {
+      if (!isAdminUser() || !id) return false;
+      const record = (window.__dashboardRecords || []).find(item => item && item.id === id);
+      if (!record) return false;
+      const value = normalizeRaceClassName(raceClass);
+      if (normalizeRaceClassName(record.raceClass || "오픈") === value) return true;
+      const fields = { raceClass: value };
+      const db = initFirebase();
+      let saved = false;
+      if (db && currentAuthUser) {
+        const targets = [`${PUBLIC_HISTORY_PATH}/${id}`];
+        if (venueId || record.venueId) targets.push(`${RESULT_LOGS_PATH}/${venueId || record.venueId}/${id}`);
+        const results = await Promise.allSettled(targets.map(path => db.ref(path).update(fields)));
+        saved = results.some(item => item.status === "fulfilled");
+        if (!saved) console.warn("record class update failed", results.map(item => item.reason?.message || item.status));
+      }
+      const local = (typeof loadLocalResultLogs === "function" ? loadLocalResultLogs() : []);
+      const localHit = local.find(item => item && item.id === id);
+      if (localHit) {
+        Object.assign(localHit, fields);
+        safeSetItem(LOCAL_RESULT_LOGS_KEY, JSON.stringify(local));
+        saved = true;
+      }
+      if (!saved) {
+        alert("종목을 저장하지 못했어요. 새로고침 후 다시 해 보세요.");
+        return false;
+      }
+      Object.assign(record, fields);
+      rerenderDashboardKeepOpenV345();
+      return true;
+    }
+
     function setTournamentKindV350(kind) {
       ensureStateDefaults();
       state.tournament.trophy = kind === "trophy" || kind === "grand";
       state.tournament.grand = kind === "grand";
       saveLiveState();
       renderOperator();
+    }
+
+    // v398: the class (종목) is picked on the quick setup too, and a name with 비맥스/스톡/오픈 picks it by itself
+    // until the operator taps a class. Records keep raceClass, so the member site 종목 ranks follow it.
+    let raceClassManualV398 = false;
+    let raceClassAutoV398 = "";
+    function guessRaceClassV398(name) {
+      const text = String(name || "");
+      if (/비맥스|어드|b\s*-?\s*max|adv/i.test(text)) return "어드&비맥스";
+      if (/스톡|stock/i.test(text)) return "스톡";
+      if (/오픈|open/i.test(text)) return "오픈";
+      return "";
+    }
+    function autoRaceClassFromNameV398(name) {
+      if (raceClassManualV398 || String(state.tournament?.status || "draft") !== "draft") return;
+      const guess = guessRaceClassV398(name);
+      const current = normalizeRaceClassName(state.tournament?.raceClass || "오픈");
+      if (!guess || guess === current) return;
+      if (current !== "오픈" && current !== raceClassAutoV398) return;
+      state.tournament.raceClass = guess;
+      raceClassAutoV398 = guess;
+    }
+    function setRaceClassV398(value) {
+      ensureStateDefaults();
+      raceClassManualV398 = true;
+      state.tournament.raceClass = normalizeRaceClassName(value);
+      saveLiveState();
+      renderOperator();
+    }
+    function renderRaceClassPickV398() {
+      ensureDashboardResultsStyleV345();
+      const current = normalizeRaceClassName(state.tournament?.raceClass || "오픈");
+      const buttons = CLASS_OPTIONS.map(item => `<button type="button" class="kind-btn-v350 ${current === item ? "is-on" : ""}" aria-pressed="${current === item}" onclick="setRaceClassV398('${item}')">${escapeHtml(item)}</button>`).join("");
+      return `<div class="trophy-toggle-v345 kind-pick-v350 class-pick-v398"><b>종목</b><div class="kind-row-v350" role="group" aria-label="종목">${buttons}</div><small>종목별 순위에 들어가요${raceClassAutoV398 && !raceClassManualV398 && raceClassAutoV398 === current ? " · 대회명 보고 골랐어요" : ""}</small></div>`;
     }
 
     function renderTrophyToggleV345() {
@@ -12118,6 +12190,7 @@ function exportTournamentCsv() {
         "#app .dr-sub-v345{width:100%;font-size:13px;color:#64748b}",
         "#app .dr-admin-v345{display:flex;flex-wrap:wrap;gap:6px;width:100%}",
         "#app .dr-admin-v345 button{width:auto!important;min-height:36px!important;padding:0 12px!important;font-size:13px!important;white-space:nowrap!important}",
+        "#app .dr-class-v398{align-items:center;margin-top:6px}#app .dr-class-v398 small{font-weight:800;color:#6b7280;margin-right:2px}#app .dr-class-v398 button.is-on{background:#1d4ed8!important;color:#fff!important;border-color:#1d4ed8!important}",
         "#app .dr-empty-v345{padding:12px 2px;font-size:16px;color:#64748b;border-top:1px solid #e2e8f0}",
         "#app .dr-more-v345{margin-top:8px;width:100%;min-height:40px}",
         "#app .dr-hint-v345{margin:8px 0;font-size:13px;color:#64748b}",
