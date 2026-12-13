@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 407,
-    label: "BUILD v407 WINNER ZZAL",
-    title: "MINI4WD TOURNAMENT MAKER - v407 WINNER ZZAL",
+    version: 408,
+    label: "BUILD v408 CLASS PER TOURNAMENT",
+    title: "MINI4WD TOURNAMENT MAKER - v408 CLASS PER TOURNAMENT",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 407,
-      app: 407,
+      build: 408,
+      app: 408,
       css: 364,
       operatorMobileCss: 358,
       og: 51

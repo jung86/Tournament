@@ -11765,7 +11765,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
       if (field === "venue" && isVenueUser()) value = currentVenueName();
       state.tournament[field] = value;
       if (field === "name" && typeof autoRaceClassFromNameV398 === "function") autoRaceClassFromNameV398(value);
-      if (field === "raceClass" && typeof raceClassManualV398 !== "undefined") raceClassManualV398 = true;
+      if (field === "raceClass") state.tournament.raceClassPickedV408 = true;
       saveLiveState();
     }
 
@@ -12981,7 +12981,8 @@ function exportTournamentCsv() {
 
     // v398: the class (종목) is picked on the quick setup too, and a name with 비맥스/스톡/오픈 picks it by itself
     // until the operator taps a class. Records keep raceClass, so the member site 종목 ranks follow it.
-    let raceClassManualV398 = false;
+    // v408: "picked by hand" belongs to this tournament (state.tournament.raceClassPickedV408), so it survives a reload
+    // and is cleared with the next tournament's draft. Until then the name decides, even over the class the last tournament kept.
     let raceClassAutoV398 = "";
     function guessRaceClassV398(name) {
       const text = String(name || "");
@@ -12991,17 +12992,15 @@ function exportTournamentCsv() {
       return "";
     }
     function autoRaceClassFromNameV398(name) {
-      if (raceClassManualV398 || String(state.tournament?.status || "draft") !== "draft") return;
+      if (state.tournament?.raceClassPickedV408 === true || String(state.tournament?.status || "draft") !== "draft") return;
       const guess = guessRaceClassV398(name);
-      const current = normalizeRaceClassName(state.tournament?.raceClass || "오픈");
-      if (!guess || guess === current) return;
-      if (current !== "오픈" && current !== raceClassAutoV398) return;
+      if (!guess) return;
       state.tournament.raceClass = guess;
       raceClassAutoV398 = guess;
     }
     function setRaceClassV398(value) {
       ensureStateDefaults();
-      raceClassManualV398 = true;
+      state.tournament.raceClassPickedV408 = true;
       state.tournament.raceClass = normalizeRaceClassName(value);
       saveLiveState();
       renderOperator();
@@ -13010,7 +13009,7 @@ function exportTournamentCsv() {
       ensureDashboardResultsStyleV345();
       const current = normalizeRaceClassName(state.tournament?.raceClass || "오픈");
       const buttons = CLASS_OPTIONS.map(item => `<button type="button" class="kind-btn-v350 ${current === item ? "is-on" : ""}" aria-pressed="${current === item}" onclick="setRaceClassV398('${item}')">${escapeHtml(item)}</button>`).join("");
-      return `<div class="trophy-toggle-v345 kind-pick-v350 class-pick-v398"><b>종목</b><div class="kind-row-v350" role="group" aria-label="종목">${buttons}</div><small>종목별 순위에 들어가요${raceClassAutoV398 && !raceClassManualV398 && raceClassAutoV398 === current ? " · 대회명 보고 골랐어요" : ""}</small></div>`;
+      return `<div class="trophy-toggle-v345 kind-pick-v350 class-pick-v398"><b>종목</b><div class="kind-row-v350" role="group" aria-label="종목">${buttons}</div><small>종목별 순위에 들어가요${raceClassAutoV398 && state.tournament?.raceClassPickedV408 !== true && raceClassAutoV398 === current ? " · 대회명 보고 골랐어요" : ""}</small></div>`;
     }
 
     function renderTrophyToggleV345() {
