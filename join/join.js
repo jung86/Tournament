@@ -510,7 +510,9 @@
     ui.recordsError = "";
     render();
     try {
-      const settings = ui.seasonSettings || await db.ref("seasonSettings").get().then(s => s.val()).catch(() => null);
+      // v401: read only the parts used here; seasonSettings also holds the broadcast entrance images.
+      const settings = ui.seasonSettings || await Promise.all(["points", "seasons", "links", "merges"].map(key => db.ref(`seasonSettings/${key}`).get().then(s => s.val()).catch(() => null)))
+        .then(([points, seasons, links, merges]) => (points == null && seasons == null && links == null && merges == null ? null : { points, seasons, links, merges }));
       const season = currentSeason(settings);
       // createdAt is an ISO time; a day early covers KST tournaments that ended just after midnight.
       const from = new Date(Date.parse(`${season.start}T00:00:00Z`) - 864e5).toISOString();

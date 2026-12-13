@@ -9282,6 +9282,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function refreshMemberViewsV331() {
+      if (document.getElementById("entrancePageV401") && !entranceBusyV401) refreshEntrancePageV401();
       const panel = document.getElementById("memberCheckinV331");
       if (panel) {
         const typing = document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
@@ -9563,7 +9564,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const venueId = String(player.venueId || currentVenueId());
       if (!rosterNo) throw new Error("번호가 없는 선수예요. 선수 명단에서 번호를 받은 뒤 연결하세요.");
       const key = seasonLinkKeyV384(venueId, rosterNo);
-      const settings = await db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null);
+      const settings = await readSeasonSettingsLiteV401(db, true);
       if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`links/${key}`]: memberNo || null, updatedAt: Date.now() });
       else if (memberNo) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], links: { [key]: memberNo }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
       const roster = loadRoster();
@@ -9801,7 +9802,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 ${escapeHtml(item.relation || "자녀")}</span>` : "";
         const linkedRoster = memberLinkedRosterV384(item.no);
         const linkNote = linkedRoster.length ? `<span class="mp-link-v384">🔗 등록 선수 ${linkedRoster.map(player => `#${playerNoOfV329(player)}`).join(", ")} 기록 합쳐짐</span>` : "";
-        const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost mp-mergebtn-v387" onclick="mergeMemberV387(${item.no})">합치기</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
+        const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button><button type="button" class="ghost" onclick="openEntrancePageV401(${item.no})">🎬 짤</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost mp-mergebtn-v387" onclick="mergeMemberV387(${item.no})">합치기</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
         const twins = admin ? memberTwinsV387(item.no) : [];
         const twinNote = twins.length ? `<span class="mp-twin-v387">⚠ 같은 본명 ${twins.map(no => `#${no}`).join(", ")} · 같은 사람이면 합치기</span>` : "";
         const source = showSource ? `<span class="mp-src-v383 is-member">가입</span>` : "";
@@ -9934,7 +9935,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function obsPreviewSrcV392(screen) {
-      if (obsStudioSceneV392 === "intro") return obsScreenUrlV392(screen, `demo=intro&introNo=${encodeURIComponent(entrancePreviewNoV399 || "")}`);
+      if (obsStudioSceneV392 === "intro") return obsScreenUrlV392(screen, `demo=intro&introNo=${encodeURIComponent(entrancePreviewNoV399 || "")}&introName=${encodeURIComponent(entranceNickV401(Number(entrancePreviewNoV399)) || "")}`);
       return obsStudioSceneV392 === "live" ? obsScreenUrlV392(screen) : obsScreenUrlV392(screen, `demo=${obsStudioSceneV392}`);
     }
 
@@ -10128,7 +10129,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function cleanEntranceImagesV399(raw) {
       const list = Array.isArray(raw) ? raw : Object.values(raw || {});
       return list.map(value => String(value || "").trim())
-        .filter(value => /^https:\/\/[^\s"'<>`]+$/i.test(value) || /^media\/entrance\/[\w.-]+$/.test(value))
+        .filter(value => /^https:\/\/[^\s"'<>`]+$/i.test(value) || /^media\/entrance\/[\w.-]+$/.test(value) || /^db:[\w-]{1,40}$/.test(value))
         .slice(0, 6);
     }
     function entranceSecondsV399(value) {
@@ -10147,16 +10148,19 @@ function parseBooleanCell(value, defaultValue = false) {
       return out;
     }
     function entranceSrcV399(src) {
+      const mediaKey = entranceMediaKeyV401(src);
+      if (mediaKey) return entranceMediaCacheV401[mediaKey] || "";
       return /^https:/i.test(src) ? src : `${location.origin}${location.pathname.replace(/[^/]*$/, "")}${src}`;
     }
     function entranceIsVideoV399(src) {
       return /\.(mp4|webm)(\?|#|$)/i.test(src);
     }
     function preloadEntranceV399() {
+      loadEntranceMediaV401(entranceMediaKeysOfV401());
       Object.values(entranceListV399()).forEach(item => {
         if (item.off) return;
         item.images.forEach(src => {
-          if (entranceIsVideoV399(src) || entrancePreloadV399.has(src)) return;
+          if (entranceIsVideoV399(src) || entranceMediaKeyV401(src) || entrancePreloadV399.has(src)) return;
           const img = new Image();
           img.src = entranceSrcV399(src);
           entrancePreloadV399.set(src, img);
@@ -10172,7 +10176,8 @@ function parseBooleanCell(value, defaultValue = false) {
           entranceMapV399 = snapshot.val() || {};
           preloadEntranceV399();
           const box = document.getElementById("entranceEditorV399");
-          if (box && !box.contains(document.activeElement)) box.outerHTML = renderEntranceEditorV399();
+          if (box) box.outerHTML = renderEntranceEditorV399();
+          if (!entranceBusyV401) refreshEntrancePageV401();
         }, () => { entranceMapV399 = entranceMapV399 || {}; });
       } catch (error) { entranceRefV399 = null; }
     }
@@ -10205,7 +10210,15 @@ function parseBooleanCell(value, defaultValue = false) {
       // Let the winner's big name finish first; both sit in the middle of the screen.
       const wait = Math.max(0, Number(overlayResultShowV307?.winnerUntil || 0) - Date.now());
       if (wait > 0) { entranceTimersV399.push(setTimeout(playNextEntranceV399, wait + 150)); return; }
+      const missing = entranceQueueV399[0].images.map(entranceMediaKeyV401).filter(key => key && !entranceMediaCacheV401[key]);
+      if (missing.length && !entranceQueueV399[0].mediaTried) {
+        entranceQueueV399[0].mediaTried = true;
+        loadEntranceMediaV401(missing).then(playNextEntranceV399);
+        return;
+      }
       const item = entranceQueueV399.shift();
+      item.images = item.images.filter(src => entranceSrcV399(src));
+      if (!item.images.length) { playNextEntranceV399(); return; }
       entranceShowingV399 = item;
       ensureEntranceStyleV399();
       let layer = document.getElementById("entranceV399");
@@ -10251,20 +10264,23 @@ function parseBooleanCell(value, defaultValue = false) {
       const run = () => {
         if ((getHashParams().get("demo") || "") !== "intro" || token !== entranceDemoTokenV399) return;
         const list = entranceListV399();
-        const no = list[wanted] ? wanted : Number(Object.keys(list).find(key => !list[key].off) || 1066);
+        const no = wanted || Number(Object.keys(list).find(key => !list[key].off) || 1066);
         const g = payload.qualifierRounds[0].stages[0].groups[0];
         const slot = g.slots[1];
         slot.memberNo = no;
-        slot.name = slot.nickname = String(memberCacheV331?.[no]?.nickname || "등장 선수");
+        slot.name = slot.nickname = String(getHashParams().get("introName") || memberCacheV331?.[no]?.nickname || "등장 선수").slice(0, 20);
         renderBroadcastOverlayV301(payload);
         stopEntranceV399();
-        if (!list[no]) return;
+        if (!list[no] || list[no].off) return;
         queueEntranceGroupV399({ ...payload.qualifierRounds[0].stages[0], stageName: payload.qualifierRounds[0].stages[0].name }, g);
         setTimeout(run, (list[no].seconds + 3) * 1000);
       };
       overlayResultSeenV307 = null;
       updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
-      setTimeout(run, 600);
+      // Wait (up to 4 seconds) for the saved list, so a player added on the page is the one shown.
+      const startAt = Date.now();
+      const begin = () => (entranceMapV399 !== null || Date.now() - startAt > 4000 ? run() : setTimeout(begin, 150));
+      setTimeout(begin, 600);
     }
 
     function ensureEntranceStyleV399() {
@@ -10294,36 +10310,19 @@ function parseBooleanCell(value, defaultValue = false) {
       document.head.appendChild(style);
     }
 
-    // Studio editor: admins pick a member number, its images (site files or https addresses) and how long they stay.
+    // Studio section: who has entrance images; editing happens on the 선수 등장 짤 page (v401).
     function renderEntranceEditorV399() {
-      const admin = isAdminUser();
       const list = Object.values(entranceListV399()).sort((a, b) => a.no - b.no);
-      const rows = list.map(item => {
-        const thumbs = item.images.map(src => entranceIsVideoV399(src)
-          ? `<span class="ent-thumb-v399 is-video">영상</span>`
-          : `<img class="ent-thumb-v399" src="${escapeAttr(entranceSrcV399(src))}" alt="" loading="lazy" />`).join("");
-        const nick = memberCacheV331?.[item.no]?.nickname || "";
-        return `<div class="ent-row-v399 ${item.off ? "is-off" : ""}">
-          <div class="ent-row-head-v399"><b>#${escapeHtml(item.no)}</b>${nick ? `<span>${escapeHtml(nick)}</span>` : ""}<small>${item.off ? "꺼짐" : `${item.seconds}초 · ${item.images.length}장`}</small></div>
-          <div class="ent-thumbs-v399">${thumbs}</div>
-          <div class="ent-row-acts-v399">
-            <button type="button" class="ghost" onclick="previewEntranceV399(${item.no})" ${item.off ? "disabled" : ""}>미리보기</button>
-            ${admin ? (item.off ? `<button type="button" class="ghost" onclick="toggleEntranceV399(${item.no}, true)">다시 켜기</button>` : `<button type="button" class="ghost" onclick="editEntranceV399(${item.no})">고치기</button><button type="button" class="ghost obs-del-v392" onclick="toggleEntranceV399(${item.no}, false)">${item.builtIn ? "끄기" : "삭제"}</button>`) : ""}
-          </div>
-        </div>`;
-      }).join("") || `<p class="obs-hint-v392">아직 등록된 선수가 없어요.</p>`;
-      const form = admin ? `<div class="ent-form-v399">
-          <b class="obs-label-v392">선수 추가 · 고치기</b>
-          <div class="ent-form-row-v399"><input class="mini-input" id="entNoV399" inputmode="numeric" placeholder="회원 번호 (예: 1066)" /><select class="mini-input" id="entSecV399">${ENTRANCE_SECONDS_V399.map(n => `<option value="${n}" ${n === 10 ? "selected" : ""}>${n}초</option>`).join("")}</select></div>
-          <textarea class="mini-input" id="entImgV399" rows="3" placeholder="이미지·GIF 주소를 한 줄에 하나씩 (https://...로 시작하는 주소, 또는 media/entrance/파일이름)"></textarea>
-          <button type="button" onclick="saveEntranceFormV399()">저장</button>
-          <p class="obs-hint-v392">여러 장을 넣으면 정한 시간 동안 차례로 바뀌어요. 이미지 주소는 이미지를 길게 눌러 "이미지 주소 복사"로 얻을 수 있어요.</p>
-        </div>` : `<p class="obs-hint-v392">관리자 계정에서 선수를 추가하거나 고칠 수 있어요.</p>`;
+      const rows = list.map(item => `<div class="ent-row-v399 ${item.off ? "is-off" : ""}">
+          <div class="ent-row-head-v399"><b>#${escapeHtml(item.no)}</b><span>${escapeHtml(entranceNickV401(item.no))}</span><small>${item.off ? "꺼짐" : `${item.seconds}초 · ${item.images.length}장`}</small></div>
+          <div class="ent-thumbs-v399">${item.images.map(src => entranceThumbV401(src)).join("")}</div>
+          <div class="ent-row-acts-v399"><button type="button" class="ghost" onclick="previewEntranceV399(${item.no})" ${item.off ? "disabled" : ""}>미리보기</button><button type="button" class="ghost" onclick="openEntrancePageV401(${item.no})">고치기</button></div>
+        </div>`).join("") || `<p class="obs-hint-v392">아직 등록된 선수가 없어요.</p>`;
       return `<section class="obs-card-v392" id="entranceEditorV399">
         <b class="obs-label-v392">🎬 선수 등장 짤</b>
         <p class="obs-hint-v392">이 선수들이 든 조가 방송의 다음 경기가 되면, 화면 가운데에 짤이 정한 시간 동안 나와요.</p>
         <div class="ent-list-v399">${rows}</div>
-        ${form}
+        <button type="button" onclick="openEntrancePageV401()">선수별 짤 넣기 · 바꾸기 ›</button>
       </section>`;
     }
     function previewEntranceV399(no) {
@@ -10332,47 +10331,21 @@ function parseBooleanCell(value, defaultValue = false) {
       renderObsStudioV392();
       document.getElementById("obsPreviewV392")?.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-    function editEntranceV399(no) {
-      const item = entranceListV399()[no];
-      if (!item) return;
-      document.getElementById("entNoV399").value = String(no);
-      document.getElementById("entSecV399").value = String(item.seconds);
-      document.getElementById("entImgV399").value = item.images.join("\n");
-      document.getElementById("entImgV399").focus();
-    }
     async function writeEntranceV399(no, value) {
       const db = initFirebase();
       if (!db || !isAdminUser()) throw new Error("관리자 계정에서만 바꿀 수 있어요.");
-      const settings = await db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null);
+      const settings = await readSeasonSettingsLiteV401(db, true);
       if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`entranceV399/${no}`]: value, updatedAt: Date.now() });
       else if (value) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], entranceV399: { [no]: value }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
       entranceMapV399 = { ...(entranceMapV399 || {}), [no]: value };
       if (!value) delete entranceMapV399[no];
     }
-    async function saveEntranceFormV399() {
-      const no = Number(String(document.getElementById("entNoV399")?.value || "").replace(/[^\d]/g, ""));
-      const seconds = entranceSecondsV399(document.getElementById("entSecV399")?.value);
-      const raw = String(document.getElementById("entImgV399")?.value || "").split(/\s+/).filter(Boolean);
-      const images = cleanEntranceImagesV399(raw);
-      if (!no || no > 9999999) return alert("회원 번호를 숫자로 넣어 주세요.");
-      if (!images.length) return alert("이미지 주소를 넣어 주세요. https://로 시작해야 해요.");
-      if (images.length < raw.length && !confirm(`주소 ${raw.length - images.length}개는 쓸 수 없어서 빼고 저장할까요?\n(https://로 시작하는 주소만 쓸 수 있어요)`)) return;
-      try {
-        await writeEntranceV399(no, { images, seconds, updatedAt: Date.now() });
-        entrancePreviewNoV399 = String(no);
-        obsStudioSceneV392 = "intro";
-        renderObsStudioV392();
-      } catch (error) { alert(error?.message || "저장하지 못했어요."); }
-    }
     async function toggleEntranceV399(no, on) {
       const item = entranceListV399()[no];
       if (!item) return;
-      if (!on && !confirm(`#${no} 선수의 등장 짤을 ${item.builtIn ? "끌까요" : "삭제할까요"}?`)) return;
-      try {
-        // Built-in entries are switched off with a marker; entries made here are simply removed.
-        await writeEntranceV399(no, on ? null : (item.builtIn ? { off: true, updatedAt: Date.now() } : null));
-        renderObsStudioV392();
-      } catch (error) { alert(error?.message || "저장하지 못했어요."); }
+      if (!on && !confirm(`#${no} 선수의 등장 짤을 ${item.builtIn ? "끌까요" : "모두 지울까요"}?`)) return;
+      await runEntranceV401("저장 중…", () => on ? writeEntranceV399(no, null) : saveEntranceListV401(no, [], item.seconds));
+      if (document.getElementById("obsFrameV392") && !document.getElementById("entrancePageV401")) renderObsStudioV392();
     }
     function ensureEntranceEditorStyleV399() {
       if (document.getElementById("entranceEditorStyleV399")) return;
@@ -10392,12 +10365,283 @@ function parseBooleanCell(value, defaultValue = false) {
         `${S} .ent-row-acts-v399 button{flex:1;min-height:40px}`,
         `${S} .ent-form-v399{display:flex;flex-direction:column;gap:8px;border-top:1px solid #e5e7eb;padding-top:12px}`,
         `${S} .ent-form-row-v399{display:grid;grid-template-columns:1fr 96px;gap:8px}`,
-        `${S} .ent-form-v399 textarea{min-height:76px;font-size:14px}`
+        `${S} .ent-form-v399 textarea{min-height:76px;font-size:14px}`,
+        `${S} .ent-pick-v401{display:grid;grid-template-columns:auto 1fr auto;gap:4px 10px;align-items:center;text-align:left;width:100%;background:#fff!important;color:#111827!important;border:1px solid #e5e7eb!important;border-radius:12px;padding:10px!important;min-height:0!important}`,
+        `${S} .ent-pick-v401.is-off{opacity:.55}`,
+        `${S} .ent-pick-v401 b{font-size:17px}`,
+        `${S} .ent-pick-v401 .ent-thumbs-v399{grid-column:1/-1}`,
+        `${S} .ent-pick-v401 small{grid-row:1;grid-column:3;color:#6b7280}`,
+        `${S} .ent-found-list-v401{display:flex;flex-direction:column;gap:6px;margin:8px 0}`,
+        `${S} .ent-found-v401{display:flex;gap:8px;align-items:center;text-align:left;width:100%;min-height:44px;background:#f9fafb!important;color:#111827!important;border:1px solid #e5e7eb!important;border-radius:10px;padding:0 12px!important}`,
+        `${S} .ent-found-v401 small{margin-left:auto;color:#2563eb;font-weight:700}`,
+        `${S} .ent-player-head-v401{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}`,
+        `${S} .ent-player-head-v401 b{font-size:22px}`,
+        `${S} .ent-player-head-v401 span{font-size:18px;font-weight:700}`,
+        `${S} .ent-player-head-v401 small{margin-left:auto;color:#6b7280}`,
+        `${S} .ent-tiles-v401{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:10px 0}`,
+        `${S} .ent-tile-v401{position:relative;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden;background:#111}`,
+        `${S} .ent-tile-v401 .ent-thumb-v399{width:100%;height:104px;border-radius:0;display:flex}`,
+        `${S} .ent-tile-no-v401{position:absolute;top:4px;left:4px;background:#f5b82e;color:#111;font-weight:900;font-size:12px;border-radius:999px;min-width:20px;height:20px;display:flex;align-items:center;justify-content:center}`,
+        `${S} .ent-tile-acts-v401{display:grid;grid-template-columns:1fr 1fr 1fr;background:#fff}`,
+        `${S} .ent-tile-acts-v401 button{min-height:40px!important;border-radius:0!important;border:0!important;padding:0!important}`,
+        `${S} .ent-upload-v401{display:flex;align-items:center;justify-content:center;min-height:52px;border-radius:12px;background:#111827;color:#fff!important;font-weight:800;font-size:17px;cursor:pointer;margin:6px 0;position:relative}`,
+        `${S} .ent-upload-v401 input{position:absolute;width:1px;height:1px;opacity:0}`,
+        `${S} .ent-busy-v401{background:#fef3c7;color:#92400e;border-radius:10px;padding:10px;font-weight:700;margin:6px 0}`,
+        `${S} .ent-url-v401{margin:10px 0}`,
+        `${S} .ent-url-v401 summary{color:#6b7280;cursor:pointer;min-height:36px;display:flex;align-items:center}`,
+        `${S} .ent-off-v401{width:100%;margin-top:10px;min-height:44px}`
       ].join("\n");
       document.head.appendChild(style);
     }
 
-    Object.assign(window, { previewEntranceV399, editEntranceV399, saveEntranceFormV399, toggleEntranceV399 });
+    /* v401: 선수별 등장 짤 관리 페이지(#view=entrance, &no=번호). 관리자가 휴대폰에서 사진·GIF를 바로 올린다.
+       Firebase Storage가 없어서, 올린 파일은 seasonSettings/entranceMediaV401/{key} = { data(data URL), type, no, at }에 두고
+       entranceV399/{no}.images에는 "db:{key}"로 적는다. 사진은 긴 변 1080px JPEG로 줄이고, GIF는 5MB까지 그대로 둔다.
+       seasonSettings 전체를 한 번에 읽는 곳은 readSeasonSettingsLiteV401로 바꿔, 큰 파일이 시즌 랭킹·회원 사이트에 딸려 오지 않게 했다. */
+    const ENTRANCE_GIF_MAX_V401 = 5 * 1024 * 1024;
+    const entranceMediaCacheV401 = {};
+    const entranceMediaLoadingV401 = {};
+    let entranceBusyV401 = "";
+
+    function entranceMediaKeyV401(src) {
+      const m = String(src || "").match(/^db:([\w-]{1,40})$/);
+      return m ? m[1] : "";
+    }
+    function loadEntranceMediaV401(keys) {
+      const db = initFirebase();
+      const todo = [...new Set(keys.filter(Boolean))].filter(key => !entranceMediaCacheV401[key]);
+      if (!db || !todo.length) return Promise.resolve();
+      return Promise.all(todo.map(key => {
+        if (!entranceMediaLoadingV401[key]) {
+          entranceMediaLoadingV401[key] = db.ref(`seasonSettings/entranceMediaV401/${key}/data`).get()
+            .then(snapshot => { const data = String(snapshot.val() || ""); if (/^data:image\/(gif|jpeg|png|webp);base64,/.test(data)) entranceMediaCacheV401[key] = data; })
+            .catch(() => {})
+            .finally(() => { delete entranceMediaLoadingV401[key]; });
+        }
+        return entranceMediaLoadingV401[key];
+      }));
+    }
+    function entranceMediaKeysOfV401(list = entranceListV399()) {
+      return Object.values(list).flatMap(item => item.off ? [] : item.images.map(entranceMediaKeyV401)).filter(Boolean);
+    }
+
+    function fileToEntranceDataV401(file) {
+      return new Promise((resolve, reject) => {
+        const type = String(file?.type || "");
+        if (!/^image\//.test(type)) return reject(new Error("사진이나 GIF만 올릴 수 있어요."));
+        if (type === "image/gif") {
+          if (file.size > ENTRANCE_GIF_MAX_V401) return reject(new Error(`GIF가 너무 커요(${(file.size / 1048576).toFixed(1)}MB). 5MB보다 작은 GIF를 골라 주세요.`));
+          const reader = new FileReader();
+          reader.onload = () => resolve({ data: String(reader.result || ""), type: "image/gif" });
+          reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
+          reader.readAsDataURL(file);
+          return;
+        }
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          const scale = Math.min(1, 1080 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#000";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          URL.revokeObjectURL(url);
+          resolve({ data: canvas.toDataURL("image/jpeg", 0.85), type: "image/jpeg" });
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("이 사진은 열 수 없어요. 다른 사진을 골라 주세요.")); };
+        img.src = url;
+      });
+    }
+
+    async function ensureSeasonSettingsV401(db) {
+      const points = await db.ref(`${SEASON_SETTINGS_PATH}/points`).get().then(snapshot => snapshot.val());
+      if (points) return;
+      await db.ref(SEASON_SETTINGS_PATH).update({ points: { ...SEASON_DEFAULT_POINTS_V306 }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+    }
+
+    // Reads the small parts of seasonSettings (not the entrance media). strict: a read error throws instead of looking like "no settings".
+    async function readSeasonSettingsLiteV401(db, strict = false) {
+      const part = key => db.ref(`${SEASON_SETTINGS_PATH}/${key}`).get().then(snapshot => snapshot.val());
+      const run = Promise.all(["points", "seasons", "links", "merges", "updatedAt"].map(part));
+      const [points, seasons, links, merges, updatedAt] = strict ? await run : await run.catch(() => [null, null, null, null, null]);
+      if (points == null && seasons == null && links == null && merges == null) return null;
+      return { points, seasons, links, merges, updatedAt };
+    }
+
+    function openEntrancePageV401(no = "") {
+      const target = no ? `view=entrance&no=${encodeURIComponent(no)}` : "view=entrance";
+      if (location.hash === `#${target}`) { renderEntrancePageV401(); return; }
+      location.hash = target;
+    }
+
+    function renderEntrancePageV401() {
+      setUiSurfaceV149("home");
+      document.body.classList.remove("tv-mode");
+      ensureMembersStyleV382();
+      ensureObsStudioStyleV392();
+      ensureEntranceEditorStyleV399();
+      ensureMemberSyncV331();
+      watchEntranceV399(initFirebase());
+      const no = Number(getHashParams().get("no")) || 0;
+      app.innerHTML = `<div class="wrap mp-wrap-v382" id="obsStudioV392">
+        <header class="mp-head-v382"><button type="button" class="ghost" onclick="${no ? "openEntrancePageV401()" : "openObsStudioV392()"}">‹ ${no ? "선수 목록" : "방송 화면"}</button><h1>선수 등장 짤</h1></header>
+        <div id="entrancePageV401">${no ? renderEntrancePlayerV401(no) : renderEntranceListPageV401()}</div>
+      </div>`;
+      fitObsPreviewV392();
+      loadEntranceMediaV401(entranceMediaKeysOfV401()).then(refreshEntrancePageV401);
+    }
+    function refreshEntrancePageV401() {
+      const box = document.getElementById("entrancePageV401");
+      if (!box) return;
+      const no = Number(getHashParams().get("no")) || 0;
+      const search = document.getElementById("entSearchV401");
+      if (search && document.activeElement === search) { const list = document.getElementById("entFoundV401"); if (list) list.outerHTML = renderEntranceFoundV401(search.value); return; }
+      box.innerHTML = no ? renderEntrancePlayerV401(no) : renderEntranceListPageV401();
+      fitObsPreviewV392();
+    }
+
+    function entranceThumbV401(src, index = -1, no = 0) {
+      const key = entranceMediaKeyV401(src);
+      const url = key ? entranceMediaCacheV401[key] || "" : entranceSrcV399(src);
+      const body = entranceIsVideoV399(src) ? `<span class="ent-thumb-v399 is-video">영상</span>`
+        : url ? `<img class="ent-thumb-v399" src="${escapeAttr(url)}" alt="" />` : `<span class="ent-thumb-v399 is-video">불러오는 중</span>`;
+      if (index < 0) return body;
+      return `<div class="ent-tile-v401">${body}<span class="ent-tile-no-v401">${index + 1}</span><div class="ent-tile-acts-v401"><button type="button" class="ghost" onclick="moveEntranceImageV401(${no}, ${index}, -1)" aria-label="앞으로">◀</button><button type="button" class="ghost obs-del-v392" onclick="removeEntranceImageV401(${no}, ${index})" aria-label="빼기">✕</button><button type="button" class="ghost" onclick="moveEntranceImageV401(${no}, ${index}, 1)" aria-label="뒤로">▶</button></div></div>`;
+    }
+    function entranceNickV401(no) {
+      return String(memberCacheV331?.[no]?.nickname || "");
+    }
+
+    function renderEntranceListPageV401() {
+      const list = Object.values(entranceListV399()).sort((a, b) => a.no - b.no);
+      const rows = list.map(item => `<button type="button" class="ent-pick-v401 ${item.off ? "is-off" : ""}" onclick="openEntrancePageV401(${item.no})">
+          <b>#${escapeHtml(item.no)}</b><span>${escapeHtml(entranceNickV401(item.no))}</span>
+          <div class="ent-thumbs-v399">${item.images.slice(0, 3).map(src => entranceThumbV401(src)).join("")}</div>
+          <small>${item.off ? "꺼짐" : `${item.seconds}초 · ${item.images.length}장`} ›</small>
+        </button>`).join("") || `<p class="obs-hint-v392">아직 짤이 있는 선수가 없어요.</p>`;
+      return `<section class="obs-card-v392">
+          <b class="obs-label-v392">짤 넣을 선수 찾기</b>
+          <input id="entSearchV401" class="mini-input" type="search" inputmode="search" placeholder="🔍 회원 번호나 닉네임" oninput="searchEntranceV401(this.value)" autocomplete="off" />
+          ${renderEntranceFoundV401("")}
+          <p class="obs-hint-v392">선수가 든 조가 방송의 다음 경기가 되면, 그 선수의 짤이 화면 가운데에 나와요.</p>
+        </section>
+        <section class="obs-card-v392"><b class="obs-label-v392">짤이 있는 선수</b><div class="ent-list-v399">${rows}</div></section>`;
+    }
+    function renderEntranceFoundV401(query) {
+      const q = String(query || "").trim().toLowerCase().replace(/^#/, "");
+      if (!q) return `<div id="entFoundV401"></div>`;
+      const found = Object.entries(memberCacheV331 || {})
+        .filter(([no, member]) => member && (no.startsWith(q) || String(member.nickname || "").toLowerCase().includes(q)))
+        .slice(0, 8)
+        .map(([no, member]) => `<button type="button" class="ent-found-v401" onclick="openEntrancePageV401(${Number(no)})"><b>#${escapeHtml(no)}</b> ${escapeHtml(member.nickname || "")}<small>${entranceListV399()[no] ? "짤 있음 ›" : "짤 넣기 ›"}</small></button>`);
+      const exact = /^\d{4,7}$/.test(q) && !memberCacheV331?.[q] ? [`<button type="button" class="ent-found-v401" onclick="openEntrancePageV401(${Number(q)})"><b>#${escapeHtml(q)}</b> 번호로 바로 넣기<small>›</small></button>`] : [];
+      const rows = [...found, ...exact];
+      return `<div id="entFoundV401" class="ent-found-list-v401">${rows.join("") || `<p class="obs-hint-v392">찾는 회원이 없어요.</p>`}</div>`;
+    }
+    function searchEntranceV401(value) {
+      const list = document.getElementById("entFoundV401");
+      if (list) list.outerHTML = renderEntranceFoundV401(value);
+    }
+
+    function renderEntrancePlayerV401(no) {
+      const admin = isAdminUser();
+      const item = entranceListV399()[no];
+      const images = item && !item.off ? item.images : [];
+      const seconds = item?.seconds || 10;
+      const nick = entranceNickV401(no);
+      const busy = entranceBusyV401 ? `<p class="ent-busy-v401">${escapeHtml(entranceBusyV401)}</p>` : "";
+      const previewSrc = images.length ? `${getBroadcastOverlayUrlV301(currentVenueName() || "")}&demo=intro&introNo=${no}&introName=${encodeURIComponent(nick)}&t0=${Date.now()}` : "";
+      return `<section class="obs-card-v392">
+          <div class="ent-player-head-v401"><b>#${escapeHtml(no)}</b><span>${escapeHtml(nick || "회원")}</span>${item?.off ? `<small>꺼짐</small>` : images.length ? `<small>${seconds}초 · ${images.length}장</small>` : `<small>짤 없음</small>`}</div>
+          ${previewSrc ? `<div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="등장 짤 미리보기" src="${escapeAttr(previewSrc)}"></iframe></div><p class="obs-hint-v392">방송에 나오는 모습이에요. 계속 다시 보여 줘요.</p>` : ""}
+        </section>
+        <section class="obs-card-v392">
+          <b class="obs-label-v392">짤 (나오는 순서대로)</b>
+          <div class="ent-tiles-v401">${images.map((src, index) => admin ? entranceThumbV401(src, index, no) : entranceThumbV401(src)).join("") || `<p class="obs-hint-v392">아직 짤이 없어요.${admin ? " 아래 버튼으로 올려 주세요." : ""}</p>`}</div>
+          ${busy}
+          ${admin ? `<label class="ent-upload-v401"><input type="file" accept="image/*" multiple onchange="uploadEntranceFilesV401(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />📷 사진 · GIF 올리기</label>
+          <p class="obs-hint-v392">여러 장 고르면 차례로 나와요. 사진은 자동으로 줄여서 올려요. GIF는 5MB까지예요.</p>
+          <div class="obs-row-v392"><span>나오는 시간</span><div class="obs-seg-v392">${ENTRANCE_SECONDS_V399.map(n => `<button type="button" class="${n === seconds ? "is-on" : ""}" onclick="setEntranceSecondsV401(${no}, ${n})" ${images.length ? "" : "disabled"}>${n}초</button>`).join("")}</div></div>
+          <details class="ent-url-v401"><summary>인터넷 주소로 넣기</summary><div class="ent-form-row-v399"><input class="mini-input" id="entUrlV401" placeholder="https://...gif" /><button type="button" onclick="addEntranceUrlV401(${no})">넣기</button></div></details>
+          ${item && !item.off && images.length ? `<button type="button" class="ghost obs-del-v392 ent-off-v401" onclick="toggleEntranceV399(${no}, false)">이 선수 짤 ${item.builtIn ? "끄기" : "모두 지우기"}</button>` : ""}
+          ${item?.off ? `<button type="button" class="ent-off-v401" onclick="toggleEntranceV399(${no}, true)">다시 켜기</button>` : ""}` : `<p class="obs-hint-v392">관리자 계정에서 짤을 올리거나 바꿀 수 있어요.</p>`}
+        </section>`;
+    }
+
+    async function saveEntranceListV401(no, images, seconds) {
+      const before = entranceListV399()[no];
+      const clean = cleanEntranceImagesV399(images);
+      const value = clean.length ? { images: clean, seconds: entranceSecondsV399(seconds), updatedAt: Date.now() } : (before?.builtIn ? { off: true, updatedAt: Date.now() } : null);
+      await writeEntranceV399(no, value);
+      // Media no longer used by this player is removed.
+      const db = initFirebase();
+      const gone = (before?.images || []).map(entranceMediaKeyV401).filter(key => key && !clean.includes(`db:${key}`));
+      if (db && gone.length) await db.ref(SEASON_SETTINGS_PATH).update(Object.fromEntries(gone.map(key => [`entranceMediaV401/${key}`, null]))).catch(() => {});
+    }
+    function entranceCurrentV401(no) {
+      const item = entranceListV399()[no];
+      return { images: item && !item.off ? [...item.images] : [], seconds: item?.seconds || 10 };
+    }
+    async function runEntranceV401(label, task) {
+      entranceBusyV401 = label;
+      refreshEntrancePageV401();
+      try { await task(); } catch (error) { alert(error?.message || "저장하지 못했어요."); }
+      entranceBusyV401 = "";
+      refreshEntrancePageV401();
+    }
+    async function uploadEntranceFilesV401(no, input) {
+      const files = [...(input?.files || [])];
+      if (input) input.value = "";
+      if (!files.length) return;
+      const db = initFirebase();
+      if (!db || !isAdminUser()) return alert("관리자 계정에서만 올릴 수 있어요.");
+      const cur = entranceCurrentV401(no);
+      if (cur.images.length + files.length > 6) return alert("한 선수에 짤은 6장까지 넣을 수 있어요.");
+      await runEntranceV401(`올리는 중… (${files.length}장)`, async () => {
+        await ensureSeasonSettingsV401(db);
+        const added = [];
+        for (const file of files) {
+          const media = await fileToEntranceDataV401(file);
+          const key = `${no}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data: media.data, type: media.type, no, at: Date.now() });
+          entranceMediaCacheV401[key] = media.data;
+          added.push(`db:${key}`);
+        }
+        await saveEntranceListV401(no, [...cur.images, ...added], cur.seconds);
+      });
+    }
+    function removeEntranceImageV401(no, index) {
+      const cur = entranceCurrentV401(no);
+      if (!cur.images[index] || !confirm(`${index + 1}번 짤을 뺄까요?`)) return;
+      cur.images.splice(index, 1);
+      runEntranceV401("저장 중…", () => saveEntranceListV401(no, cur.images, cur.seconds));
+    }
+    function moveEntranceImageV401(no, index, step) {
+      const cur = entranceCurrentV401(no);
+      const to = index + step;
+      if (to < 0 || to >= cur.images.length) return;
+      [cur.images[index], cur.images[to]] = [cur.images[to], cur.images[index]];
+      runEntranceV401("저장 중…", () => saveEntranceListV401(no, cur.images, cur.seconds));
+    }
+    function setEntranceSecondsV401(no, seconds) {
+      const cur = entranceCurrentV401(no);
+      if (!cur.images.length) return;
+      runEntranceV401("저장 중…", () => saveEntranceListV401(no, cur.images, seconds));
+    }
+    function addEntranceUrlV401(no) {
+      const value = String(document.getElementById("entUrlV401")?.value || "").trim();
+      if (!cleanEntranceImagesV399([value]).length) return alert("https://로 시작하는 이미지 주소를 넣어 주세요.");
+      const cur = entranceCurrentV401(no);
+      if (cur.images.length >= 6) return alert("한 선수에 짤은 6장까지 넣을 수 있어요.");
+      runEntranceV401("저장 중…", () => saveEntranceListV401(no, [...cur.images, value], cur.seconds));
+    }
+
+    Object.assign(window, { openEntrancePageV401, renderEntrancePageV401, searchEntranceV401, uploadEntranceFilesV401, removeEntranceImageV401, moveEntranceImageV401, setEntranceSecondsV401, addEntranceUrlV401 });
+
+    Object.assign(window, { previewEntranceV399, toggleEntranceV399 });
 
     Object.assign(window, { openObsStudioV392, selectObsScreenV392, setObsSceneV392, setObsOptV392, renameObsScreenV392, addObsScreenV392, deleteObsScreenV392, resetObsScreenV392, copyObsUrlV392 });
 
@@ -10611,7 +10855,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const children = Object.keys(dropMember.children || {});
       if (children.length) throw new Error(`#${drop}에 자녀 회원(${children.map(c => `#${c}`).join(", ")})이 있어요. 자녀가 있는 번호는 남길 번호로 골라 주세요.`);
       if (!skipConfirm && !confirm(`#${drop}을(를) #${keep}(으)로 합칠까요?\n\n· #${drop}의 지난 기록과 시즌 포인트가 #${keep}에 더해져요.\n· #${drop} 회원 정보와 로그인은 지워져요. 이 사람은 앞으로 #${keep}으로 로그인해요.\n· 되돌리려면 #${drop}으로 다시 가입해야 해요.`)) return false;
-      const settings = await db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null);
+      const settings = await readSeasonSettingsLiteV401(db, true);
       const now = Date.now();
       if (settings?.points) {
         const updates = { [`merges/${drop}`]: keep, updatedAt: now };
@@ -12666,6 +12910,7 @@ function flattenPrivateResultLogs(raw = {}) {
         if (view === "db") { renderDbPage(); return; }
         if (view === "members") { renderMembersPageV382(); return; }
         if (view === "obs-studio") { renderObsStudioV392(); return; }
+        if (view === "entrance") { renderEntrancePageV401(); return; }
         if (view === "print") { renderPrintView(); return; }
         const pending = localStorage.getItem(PENDING_PARTICIPANTS_KEY);
         if (pending) { state.inputText = pending; localStorage.removeItem(PENDING_PARTICIPANTS_KEY); }
@@ -14970,12 +15215,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!db || !isAdminUser()) { alert("관리자만 저장할 수 있습니다."); return false; }
       const clean = normalizeSeasonSettingsV306(next);
       try {
-        // v384: keep the roster-to-member links that live next to the season settings.
-        const live = await db.ref(`${SEASON_SETTINGS_PATH}/links`).get().then(snapshot => snapshot.val()).catch(() => null);
-        const liveMerges = await db.ref(`${SEASON_SETTINGS_PATH}/merges`).get().then(snapshot => snapshot.val()).catch(() => null);
-        // v399: the players' entrance images live here too.
-        const liveEntrance = await db.ref(`${SEASON_SETTINGS_PATH}/entranceV399`).get().then(snapshot => snapshot.val()).catch(() => null);
-        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, ...(live ? { links: live } : {}), ...(liveMerges ? { merges: liveMerges } : {}), ...(liveEntrance ? { entranceV399: liveEntrance } : {}), updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+        // v401: update only points and seasons, so links, merges and the entrance images next to them stay.
+        await db.ref(SEASON_SETTINGS_PATH).update({ points: clean.points, seasons: clean.seasons, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
         seasonViewV306.settings = clean;
         renderSeasonPageV306();
         return true;
@@ -15039,7 +15280,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         db.ref(PUBLIC_HISTORY_PATH).orderByChild("createdAt").limitToLast(2000).get()
           .then(snapshot => Object.values(snapshot.val() || {}).filter(item => item && Array.isArray(item.rows)))
           .catch(error => { view.error = `기록을 불러오지 못했습니다: ${error.message || error}`; return []; }),
-        db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null)
+        readSeasonSettingsLiteV401(db)
       ]);
       view.records = records;
       view.settings = normalizeSeasonSettingsV306(settings);
@@ -17796,7 +18037,7 @@ function stopLiveLobbyRealtimeV50() {
         try {
           const view = getHashParams().get("view") || "";
           if (view === "home" || (!view && typeof homeMenuSeenV326 === "function" && !homeMenuSeenV326())) return false;
-          return !["db", "members", "obs-studio", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
+          return !["db", "members", "obs-studio", "entrance", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
         } catch (error) {
           return true;
         }

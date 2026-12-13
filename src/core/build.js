@@ -36,6 +36,7 @@
     ["renderHomeMenuV326", "home"],
     ["renderMembersPageV382", "home"],
     ["renderObsStudioV392", "home"],
+    ["renderEntrancePageV401", "home"],
     ["renderDbPage", "player-management"],
     ["renderAdminPage", "admin-accounts"],
     ["renderAdminMatchDataPage", "admin-matches"],
@@ -53,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 400,
-    label: "BUILD v400 PLAYER ENTRANCE",
-    title: "MINI4WD TOURNAMENT MAKER - v400 PLAYER ENTRANCE",
+    version: 401,
+    label: "BUILD v401 ENTRANCE PAGE",
+    title: "MINI4WD TOURNAMENT MAKER - v401 ENTRANCE PAGE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 400,
-      app: 400,
+      build: 401,
+      app: 401,
       css: 364,
       operatorMobileCss: 358,
       og: 51
