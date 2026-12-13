@@ -904,7 +904,8 @@
         ${notes()}
         <button class="btn" type="submit" ${dis()}>${ui.busy ? "가입하는 중…" : "가입하고 회원번호 받기"}</button>
         <div class="hint c" style="margin-top:12px">자녀는 보호자가 가입한 뒤 "자녀 추가"로 넣어요.</div>
-      </form>`;
+      </form>
+      ${shareCard()}`;
   }
 
   function viewLogin() {
@@ -916,7 +917,8 @@
         ${notes()}
         <button class="btn" type="submit" ${dis()}>${ui.busy ? "확인하는 중…" : "로그인"}</button>
       </form>
-      <div class="c"><button type="button" class="link" data-go="reset">비밀번호를 잊었어요</button></div>`;
+      <div class="c"><button type="button" class="link" data-go="reset">비밀번호를 잊었어요</button></div>
+      ${shareCard()}`;
   }
 
   function viewReset() {
@@ -962,6 +964,76 @@
     return `<div class="card install-v343"><b>📲 앱으로 설치하기</b>${body}</div>`;
   }
 
+  // v394: share the sign-up site (link or QR). Opened inside KakaoTalk etc., the page offers (and for KakaoTalk
+  // tries once) to move to Chrome, where the app can be installed.
+  function shareUrl() {
+    return location.origin + location.pathname;
+  }
+  function inAppBrowser() {
+    return /KAKAOTALK|NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|DaumApps|everytimeApp|BAND\//i.test(navigator.userAgent || "");
+  }
+  function chromeUrl() {
+    const ua = navigator.userAgent || "";
+    if (/KAKAOTALK/i.test(ua)) return "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+    if (/Android/i.test(ua)) return "intent://" + (location.host + location.pathname + location.search) + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(location.href) + ";end";
+    return location.href;
+  }
+  function shareCard() {
+    const inst = window.mtmInstallV342;
+    const standalone = inst ? inst.standalone() : false;
+    let install = "";
+    if (inAppBrowser()) {
+      install = `<a class="btn" href="${esc(chromeUrl())}">🌐 크롬으로 열어서 앱 설치</a><div class="hint">카카오톡 같은 앱 안에서는 설치가 안 돼요.</div>`;
+    } else if (!standalone && inst && inst.available()) {
+      install = `<button type="button" class="btn gold" data-act="install">📲 앱 설치하기</button>`;
+    } else if (!standalone && inst && inst.ios()) {
+      install = `<div class="hint">아이폰은 사파리 아래 공유 버튼 → <b>홈 화면에 추가</b>를 누르면 앱처럼 써요.</div>`;
+    } else if (!standalone) {
+      install = `<div class="hint">크롬 메뉴(⋮) → <b>앱 설치</b> 또는 <b>홈 화면에 추가</b>로 설치할 수 있어요.</div>`;
+    }
+    return `<div class="card share-v394"><b>📤 친구에게 알려 주기</b>
+      <div class="share-btns-v394"><button type="button" class="btn g" data-act="share">🔗 링크 공유</button><button type="button" class="btn g" data-act="shareqr">▦ QR 보여 주기</button></div>
+      ${install}</div>`;
+  }
+  async function shareLink() {
+    const url = shareUrl();
+    const data = { title: "MINI4WD 선수 회원가입", text: "미니카 대회 선수 회원가입 · 가입하고 회원번호 받기", url };
+    try {
+      if (navigator.share) { await navigator.share(data); return; }
+    } catch (error) {
+      if (error && error.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      ui.message = "링크를 복사했어요. 카카오톡에 붙여 넣어 보내 주세요.";
+    } catch (error) {
+      window.prompt("이 링크를 복사해서 보내 주세요", url);
+    }
+    render();
+  }
+  async function showShareQr() {
+    ui.shareQr = true;
+    ui.shareQrSvg = "";
+    render();
+    try {
+      await loadQrLib();
+      const qr = window.qrcode(0, "M");
+      qr.addData(shareUrl());
+      qr.make();
+      ui.shareQrSvg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+    } catch (error) {
+      ui.shareQr = false;
+      ui.error = "QR을 못 만들었어요. 인터넷 연결을 확인해 주세요.";
+    }
+    render();
+  }
+  function shareQrOverlay() {
+    return `<div class="qr-card" role="dialog" aria-label="회원가입 QR">
+      <div class="qr-inner"><div class="qr-name">선수 회원가입</div><div class="qr-hint" style="margin-top:4px">휴대폰 카메라로 찍으면 가입 화면이 열려요.</div>
+      <div class="qr-img">${ui.shareQrSvg || "QR 만드는 중…"}</div>
+      <div class="qr-actions"><button type="button" class="btn" data-act="share">🔗 링크 공유</button><button type="button" class="btn g" data-act="closeshare">닫기</button></div></div></div>`;
+  }
+
   function familyRows(withCheck) {
     return ui.family.map(member => {
       const role = member.no === ui.primaryNo ? "보호자" : "자녀";
@@ -997,7 +1069,8 @@
       ${liveBanner()}
       <div class="card">${familyRows(false) || `<div class="muted">회원 정보를 못 불러왔어요. 다시 로그인해 주세요.</div>`}</div>
       ${addChildCard()}
-      ${ui.checkin ? "" : `<div class="card muted">경기장에 가면 붙어 있는 <b>참석 QR</b>을 찍어서 참석을 눌러요. 참석한 사람만 그날 경기에 나갈 수 있어요.</div>`}`;
+      ${ui.checkin ? "" : `<div class="card muted">경기장에 가면 붙어 있는 <b>참석 QR</b>을 찍어서 참석을 눌러요. 참석한 사람만 그날 경기에 나갈 수 있어요.</div>`}
+      ${shareCard()}`;
   }
 
   function viewCheckin() {
@@ -1015,7 +1088,7 @@
   function render() {
     const views = { signup: viewSignup, login: viewLogin, reset: viewReset, done: viewDone, family: viewFamily, checkin: viewCheckin, stats: viewStats, live: viewLive, season: viewSeason };
     const view = views[ui.view];
-    root.innerHTML = (view ? view() : `<div class="loading">불러오는 중…</div>`) + `<div class="foot">MINI4WD TOURNAMENT · 선수 회원</div>` + (ui.qrNo && ui.view === "family" ? qrOverlay() : "");
+    root.innerHTML = (view ? view() : `<div class="loading">불러오는 중…</div>`) + `<div class="foot">MINI4WD TOURNAMENT · 선수 회원</div>` + (ui.qrNo && ui.view === "family" ? qrOverlay() : "") + (ui.shareQr ? shareQrOverlay() : "");
     syncLivePolling();
   }
 
@@ -1028,6 +1101,9 @@
       return go(view === "family" && ui.checkin && ui.view === "done" ? "checkin" : view);
     }
     if (target.dataset.act === "logout") return logout();
+    if (target.dataset.act === "share") return shareLink();
+    if (target.dataset.act === "shareqr") return showShareQr();
+    if (target.dataset.act === "closeshare") { ui.shareQr = false; return render(); }
     if (target.dataset.stats) return openStats(Number(target.dataset.stats));
     if (target.dataset.menu) {
       if (!auth.currentUser) return go("login");
@@ -1052,7 +1128,7 @@
   // v357: keep the "진행 순서 전체" box open across the 20-second refresh.
   root.addEventListener("toggle", event => { if (event.target.classList?.contains("ord-box")) ui.orderOpen = event.target.open; }, true);
 
-  window.addEventListener("mtm-install-change", () => { if (ui.view === "done") render(); });
+  window.addEventListener("mtm-install-change", () => { if (["done", "signup", "login", "family"].includes(ui.view)) render(); });
 
   root.addEventListener("submit", event => {
     event.preventDefault();
@@ -1076,6 +1152,12 @@
     loadCheckedIn().catch(() => null).then(() => go("checkin"));
   });
 
+  try {
+    if (/KAKAOTALK/i.test(navigator.userAgent || "") && sessionStorage.getItem("mtmJoinExternalV394") !== "1") {
+      sessionStorage.setItem("mtmJoinExternalV394", "1");
+      location.href = chromeUrl();
+    }
+  } catch (error) { /* stay in the in-app browser; the share card still shows the button */ }
   render();
   let first = true;
   auth.onAuthStateChanged(async user => {

@@ -53,13 +53,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 394,
-    label: "BUILD v394 GRAND BUTTON",
-    title: "MINI4WD TOURNAMENT MAKER - v394 GRAND BUTTON",
+    version: 395,
+    label: "BUILD v395 JOIN SHARE",
+    title: "MINI4WD TOURNAMENT MAKER - v395 JOIN SHARE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 394,
+      build: 395,
       app: 394,
       css: 364,
       operatorMobileCss: 358,
