@@ -5787,6 +5787,43 @@ async function runViewport(browser, meta, viewport) {
   await page.evaluate(() => window.startQualifierRound(0));
   await page.waitForTimeout(500);
   logs.push({ step: "start-point-round", info: await assertNoUiBreakage(page, "start-point-round", failures) });
+  // v390: "한 칸 미루기" swaps the heat with the next waiting heat; "맨 뒤로 미루기" still sends it to the end.
+  // v389: the operator's bottom-bar choice reaches the public payload the OBS overlay reads.
+  const postponeV390 = await page.evaluate(() => {
+    const roundIndex = 0;
+    const stageIndex = state.qualifierRounds[0].stages.length - 1;
+    const stage = state.qualifierRounds[0].stages[stageIndex];
+    const saved = stage.groups.slice();
+    const names = () => stage.groups.map(group => group.name).join(",");
+    const keepConfirm = window.confirm;
+    window.confirm = () => true;
+    const before = names();
+    const buttons = [...document.querySelectorAll("button")].map(b => (b.textContent || "").trim());
+    const one = postponeGroupOneV390(roundIndex, stageIndex, stage.groups[0].id);
+    const afterOne = names();
+    const end = postponeGroupV372(roundIndex, stageIndex, stage.groups[0].id);
+    const afterEnd = names();
+    window.confirm = keepConfirm;
+    stage.groups.splice(0, stage.groups.length, ...saved);
+    state.settings.overlayBar = "left";
+    const publicBar = makePublicStatePayload(exportState()).settings?.overlayBar;
+    const read = overlayBarSettingV389({ settings: { overlayBar: publicBar } });
+    delete state.settings.overlayBar;
+    const offBar = makePublicStatePayload(exportState()).settings?.overlayBar;
+    saveLiveState();
+    renderOperator();
+    return { count: saved.length, before, afterOne, afterEnd, one, end, hasOneButton: buttons.includes("한 칸 미루기"), hasEndButton: buttons.includes("맨 뒤로 미루기"), publicBar, read, offBar: offBar === undefined ? "none" : offBar, restored: names() === before };
+  });
+  logs.push({ step: "postpone-one-v390", info: postponeV390 });
+  if (postponeV390.count >= 3) {
+    const order = postponeV390.before.split(",");
+    const expectOne = [order[1], order[0], ...order.slice(2)].join(",");
+    const expectEnd = [order[0], ...order.slice(2), order[1]].join(",");
+    if (!postponeV390.one || postponeV390.afterOne !== expectOne) failures.push(`v390 one-slot postpone ${JSON.stringify(postponeV390)}`);
+    if (!postponeV390.end || postponeV390.afterEnd !== expectEnd) failures.push(`v372 postpone to end after one-slot ${JSON.stringify(postponeV390)}`);
+    if (!postponeV390.hasOneButton || !postponeV390.hasEndButton) failures.push(`v390 postpone buttons missing ${JSON.stringify(postponeV390)}`);
+  }
+  if (postponeV390.publicBar !== "left" || postponeV390.read !== "left" || postponeV390.offBar !== "none" || !postponeV390.restored) failures.push(`v389 overlay bar setting ${JSON.stringify(postponeV390)}`);
 
   const liveConnectV267 = await page.evaluate(async () => {
     const id = getCurrentTournamentId();

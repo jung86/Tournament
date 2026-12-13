@@ -52,14 +52,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 390,
-    label: "BUILD v390 POSTPONE ONE",
-    title: "MINI4WD TOURNAMENT MAKER - v390 POSTPONE ONE",
+    version: 391,
+    label: "BUILD v391 BIGGER TOWER",
+    title: "MINI4WD TOURNAMENT MAKER - v391 BIGGER TOWER",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 390,
-      app: 390,
+      build: 391,
+      app: 391,
       css: 364,
       operatorMobileCss: 358,
       og: 51

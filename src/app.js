@@ -13354,7 +13354,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         tournamentId: keyOrEmpty(params.get("t") || params.get("tournamentId")),
         // The race look is the default; &style=basic asks for the plain lower-third bar.
         position: ["top", "bottom"].includes(params.get("pos")) ? params.get("pos") : (params.get("style") === "basic" ? "bottom" : "top"),
-        scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : 1,
+        // v391: without &scale, the race tower grows with the canvas (1.0 up to 1440 wide, about 1.33 at 1920) so phone viewers can read it.
+        scale: Number.isFinite(scale) && scale >= 0.3 && scale <= 3 ? scale : (params.get("style") === "basic" ? 1 : Math.round(Math.min(2, Math.max(1, (window.innerWidth || 1440) / 1440)) * 100) / 100),
         showTitle: params.get("title") !== "0",
         showTeam: params.get("team") !== "0",
         // v374: the F1-style event bar is on by default (tournament name); &banner=문구 shows that text, &banner=0 hides it.

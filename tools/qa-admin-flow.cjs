@@ -804,6 +804,34 @@ async function inspectMembersV331(page, failures, viewport) {
     const rows = Array.isArray(ranking) ? ranking : (ranking?.rows || ranking?.players || []);
     return { rosterNo, stored, linkedNo, key, people: rows.length, first: rows[0] ? { key: rows[0].key, events: rows[0].events } : null, afterUnlink: afterUnlink === undefined || afterUnlink === null };
   });
+  // v387: two member numbers of one person merge; the removed number's records count as the kept number.
+  const merge = await page.evaluate(async () => {
+    const store = window.__qaFirebaseStore;
+    const keepSettings = store.seasonSettings;
+    store.seasonSettings = { points: { champion: 10, runnerUp: 7, third: 5, finalist: 3, participant: 1 }, updatedAt: 1, links: { "qa__9": 1102 } };
+    store.members[1101] = { nickname: "합칠닉", ownerUid: "u1101" };
+    store.members[1102] = { nickname: "꼬마차", ownerUid: "u1102", team: "합칠팀" };
+    store.memberPrivate = store.memberPrivate || {};
+    store.memberPrivate[1101] = { realName: "합칠 사람" };
+    store.memberPrivate[1102] = { realName: "합칠사람" };
+    memberCacheV331[1101] = { ...store.members[1101] };
+    memberCacheV331[1102] = { ...store.members[1102] };
+    memberRealNamesV331[1101] = { realName: "합칠 사람" };
+    memberRealNamesV331[1102] = { realName: "합칠사람" };
+    const twins = memberTwinsV387(1102);
+    const ok = await mergeMembersV387(1102, 1101, { skipConfirm: true });
+    const settings = normalizeSeasonSettingsV306(store.seasonSettings);
+    const ranking = computeSeasonRankingV306([
+      { venueId: "qa", endedAtISO: "2026-03-01T10:00:00Z", rows: [{ 선수명: "꼬마차", 선수번호: 1102, 회원: true, 결과: "최종우승" }] },
+      { venueId: "qa", endedAtISO: "2026-04-01T10:00:00Z", rows: [{ 선수명: "합칠닉", 선수번호: 1101, 회원: true, 결과: "결승진출" }, { 선수명: "등록", 선수번호: 9, 결과: "참가" }] }
+    ], settings);
+    const rows = Array.isArray(ranking) ? ranking : (ranking?.rows || ranking?.players || []);
+    const result = { twins: twins.join(","), ok, merges: JSON.stringify(store.seasonSettings.merges || {}), link: store.seasonSettings.links?.qa__9, gone: !store.members[1102], team: store.members[1101]?.team || "", people: rows.length, events: rows[0]?.events, key: rows[0]?.key };
+    delete store.members[1101]; delete store.memberPrivate[1101]; delete memberCacheV331[1101]; delete memberCacheV331[1102]; delete memberRealNamesV331[1101]; delete memberRealNamesV331[1102];
+    store.seasonSettings = keepSettings;
+    return result;
+  });
+  if (merge.twins !== "1101" || !merge.ok || merge.merges !== '{"1102":1101}' || merge.link !== 1101 || !merge.gone || merge.team !== "합칠팀" || merge.people !== 1 || merge.events !== 2) failures.push(`v387 member merge ${JSON.stringify(merge)}`);
   if (link.stored !== 1003 || link.linkedNo !== 1003 || link.key !== "member#1003" || link.people !== 1 || link.first?.events !== 2 || !link.afterUnlink) failures.push(`v384 roster member link ${JSON.stringify(link)}`);
   if (!/등록 선수/.test(tabs.on) || tabs.rosterCards !== 1 || !/가입 회원\s*0/.test(tabs.memberTab) || !tabs.joined || !tabs.allHas || tabs.lightning !== 1 || tabs.overflow) failures.push(`v383 member tabs ${JSON.stringify(tabs)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v382-members-${viewport.width}.png`), fullPage: false });
