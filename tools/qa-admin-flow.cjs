@@ -701,6 +701,14 @@ async function inspectMembersV331(page, failures, viewport) {
   if (card.rows !== 3 || !card.realName || card.resets !== 2) failures.push(`v331 member card ${JSON.stringify(card)}`);
   if (card.overflow) failures.push(`v331 member card overflows at ${viewport.width}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v331-members-${viewport.width}.png`), fullPage: false }); }
+  // v404: 합치기 finds the other person by nickname (member or venue-registered player) as well as by number.
+  const mergeFind = await page.evaluate(() => ({
+    byNick: mergeTargetsV404("번개", 1003).map(item => `${item.type}:${item.no || ""}`).join(","),
+    byNo: mergeTargetsV404("#1002", 1003).map(item => `${item.type}:${item.no || ""}`).join(","),
+    none: mergeTargetsV404("없는사람", 1003).length,
+    roster: mergeTargetsV404("알파", 1003).map(item => item.type).join(",")
+  }));
+  if (mergeFind.byNick !== "member:1001" || mergeFind.byNo !== "member:1002" || mergeFind.none !== 0) failures.push(`v404 merge by nickname ${JSON.stringify(mergeFind)}`);
   // v345: admins fix a member's team name from the member table.
   const teamEdit = await page.evaluate(async () => {
     const keepPrompt = window.prompt;

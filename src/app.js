@@ -10908,14 +10908,53 @@ function parseBooleanCell(value, defaultValue = false) {
       return `#${no} ${m.nickname || ""}${m.team ? ` (${m.team})` : ""}${real ? ` ${real}` : ""}`.trim();
     }
 
+    function mergeTargetsV404(answer, no) {
+      const text = String(answer || "").trim().replace(/^#/, "");
+      if (!text) return [];
+      const out = [];
+      if (/^\d+$/.test(text)) {
+        const n = Number(text);
+        if (isMemberNoV331(n) && n !== no && memberCacheV331[n]) return [{ type: "member", no: n, label: memberLabelV387(n) }];
+        venueRosterV383().forEach(player => { if (playerNoOfV329(player) === n) out.push({ type: "roster", player, label: `#${n} ${player.nickname || player.name || ""}` }); });
+        return out;
+      }
+      const key = normalizeKey(text.replace(/\s+/g, ""));
+      Object.keys(memberCacheV331 || {}).map(Number).forEach(other => {
+        if (other === no || !isMemberNoV331(other)) return;
+        if (normalizeKey(String(memberCacheV331[other]?.nickname || "").replace(/\s+/g, "")) === key) out.push({ type: "member", no: other, label: memberLabelV387(other) });
+      });
+      venueRosterV383().forEach(player => {
+        if (Number(linkedMemberNoV384(player)) === no) return;
+        const names = [player.nickname, player.name].map(value => normalizeKey(String(value || "").replace(/\s+/g, "")));
+        if (names.includes(key)) out.push({ type: "roster", player, label: `등록 #${playerNoOfV329(player) || "-"} ${player.nickname || player.name || ""}${linkedMemberNoV384(player) ? ` (지금 #${linkedMemberNoV384(player)}에 연결됨)` : ""}` });
+      });
+      return out;
+    }
+
     async function mergeMemberV387(no) {
       if (!isAdminUser()) return showError("관리자 계정에서만 합칠 수 있어요.");
       no = Number(no);
       const twins = memberTwinsV387(no);
       const hint = twins.length ? `같은 본명 회원: ${twins.map(memberLabelV387).join(", ")}` : "같은 사람의 다른 회원번호를 넣어 주세요.";
-      const answer = prompt(`${memberLabelV387(no)}\n이 회원과 합칠 다른 회원번호를 넣어 주세요.\n${hint}`, twins.length === 1 ? String(twins[0]) : "");
+      const answer = prompt(`${memberLabelV387(no)}\n이 회원과 합칠 다른 회원번호나 닉네임을 넣어 주세요. 경기장 등록 선수(예: 야멍)도 돼요.\n${hint}`, twins.length === 1 ? String(twins[0]) : "");
       if (answer === null) return;
-      const other = Number(String(answer).replace(/[^0-9]/g, ""));
+      // v404: a nickname works too, and it can find a venue-registered player (linked instead of merged).
+      const found = mergeTargetsV404(answer, no);
+      if (!found.length) return showError(`"${String(answer).trim()}"에 맞는 회원이나 등록 선수를 찾지 못했어요.`);
+      if (found.length > 1) return alert(`"${String(answer).trim()}"에 맞는 사람이 여러 명이에요. 번호로 다시 넣어 주세요.\n\n${found.slice(0, 12).map(item => item.label).join("\n")}`);
+      if (found[0].type === "roster") {
+        const player = found[0].player;
+        if (!confirm(`등록 선수 ${found[0].label}의 지난 기록을 ${memberLabelV387(no)} 기록으로 합칠까요?\n(등록 선수는 지워지지 않고 이 회원과 연결돼요.)`)) return;
+        try {
+          await saveRosterLinkV384(player, no);
+          if (typeof refreshMembersPageV382 === "function") refreshMembersPageV382();
+          alert(`합쳤어요. ${found[0].label}의 기록은 이제 #${no} 기록으로 계산돼요.`);
+        } catch (error) {
+          showError(error?.message || "합치지 못했어요.");
+        }
+        return;
+      }
+      const other = found[0].no;
       if (!isMemberNoV331(other) || other === no || !memberCacheV331[other]) return showError("합칠 회원번호를 찾지 못했어요.");
       const low = Math.min(no, other), high = Math.max(no, other);
       const keepAnswer = prompt(`어느 번호를 남길까요?\n${memberLabelV387(low)}\n${memberLabelV387(high)}\n남길 번호를 넣어 주세요. 다른 번호의 기록은 남길 번호로 합쳐지고, 그 번호는 목록에서 빠져요.`, String(low));
