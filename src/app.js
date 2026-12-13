@@ -4311,6 +4311,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             ${renderOperatorSubheadV230({ title: "안내와 기록" })}
             <div class="operator-tool-primary-row-v230"><button class="primary manual-open-button" onclick="openUsageManual()">안내 열기</button></div>
             <div class="finalist-grid operator-tool-grid-v224 operator-tool-grid-v227">
+              <div class="finalist-item"><b>방송 화면 편집</b><br><button type="button" class="primary" style="width:100%;min-height:44px" onclick="openObsStudioV392()">🎬 방송 화면 열기 (추가 · 편집 · 미리보기)</button></div>
               <div class="finalist-item"><b>유튜브 방송 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || ""))}" onclick="this.select()" title="OBS 브라우저 소스에 붙여 넣는 주소 (레이싱 모양). 끝에 &board=1을 붙이면 대진표 전체" /></div>
               ${renderOverlayBarSettingV389()}
               <div class="finalist-item"><b>기본 모양 오버레이</b><br><input class="mini-input" readonly value="${escapeAttr(getBroadcastOverlayUrlV301(currentVenueName() || state.tournament.venue || "") + "&style=basic")}" onclick="this.select()" title="화면 아래 한 줄 막대 모양의 OBS 브라우저 소스 주소" /></div>
@@ -7488,6 +7489,7 @@ function parseBooleanCell(value, defaultValue = false) {
       markHomeMenuSeenV326();
       if (where === "db") return openDbPage();
       if (where === "members") return openMembersPageV382();
+      if (where === "obs") return openObsStudioV392();
       if (where === "dashboard") return openDashboardPage();
       if (where === "live") return openLiveLobbyPage();
       if (where === "admin") return openAdminPage();
@@ -7524,7 +7526,8 @@ function parseBooleanCell(value, defaultValue = false) {
       const tiles = [
         { where: "members", ic: "👥", title: "회원관리", sub: "등록 · 검색 · 검차 참가" },
         canViewDashboard() ? { where: "dashboard", ic: "📋", title: "기록", sub: "지난 대회 결과" } : null,
-        { where: "live", ic: "📺", title: "라이브", sub: "TV · 방송 화면" },
+        { where: "live", ic: "📺", title: "라이브", sub: "TV · 시청 화면" },
+        { where: "obs", ic: "🎬", title: "방송 화면", sub: "OBS 화면 편집 · 미리보기" },
         { where: "sensor", ic: "⏱️", title: "랩 센서", sub: "센서 연결 · 설정" },
         { where: "setup", ic: "⚙️", title: "설정", sub: "레인 수 · 경기장" },
         isAdminUser() ? { where: "admin", ic: "🛠️", title: "관리", sub: "계정 · 권한" } : null
@@ -9728,6 +9731,286 @@ function parseBooleanCell(value, defaultValue = false) {
         ${draft ? "" : `<p class="mp-hint-v382">대회가 진행 중이라 참가 명단은 잠겨 있어요.</p>`}
       </section>`;
     }
+    /* v392: "방송 화면" — 관리자가 OBS 브라우저 소스 화면을 여러 개 만들고(추가·삭제), 순위표 크기·위치, 하단 바, 승자·결과 시간을
+       고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
+       미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
+    const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true });
+    let obsStudioSelectedV392 = "";
+    let obsStudioSceneV392 = "pre";
+
+    function obsDefaultScreensV392() {
+      return [
+        { id: "race", name: "경기 화면", builtIn: true, opts: { ...OBS_DEFAULT_OPTS_V392 } },
+        { id: "board", name: "대진표 전체", builtIn: true, opts: { ...OBS_DEFAULT_OPTS_V392, board: true } },
+        { id: "basic", name: "기본 막대", builtIn: true, opts: { ...OBS_DEFAULT_OPTS_V392, style: "basic", pos: "bottom" } }
+      ];
+    }
+
+    function cleanObsOptsV392(raw = {}) {
+      const o = { ...OBS_DEFAULT_OPTS_V392, ...(raw || {}) };
+      const num = (v, list, d) => list.includes(Number(v)) ? Number(v) : d;
+      return {
+        style: o.style === "basic" ? "basic" : "race",
+        board: o.board === true,
+        pos: o.pos === "bottom" ? "bottom" : "top",
+        scale: ["auto", "1", "1.3", "1.6", "2"].includes(String(o.scale)) ? String(o.scale) : "auto",
+        bar: ["setting", "off", "left", "center", "right"].includes(o.bar) ? o.bar : "setting",
+        winner: num(o.winner, [0, 3, 4, 6, 10], 4),
+        result: num(o.result, [0, 5, 10, 20], 10),
+        team: o.team !== false
+      };
+    }
+
+    function loadObsScreensV392() {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem(OBS_SCREENS_KEY_V392) || "null"); } catch (error) {}
+      const defaults = obsDefaultScreensV392();
+      if (!Array.isArray(saved)) return defaults;
+      const list = saved.filter(item => item && item.id).slice(0, 30).map(item => ({ id: String(item.id), name: String(item.name || "화면").slice(0, 30), builtIn: defaults.some(d => d.id === item.id), opts: cleanObsOptsV392(item.opts) }));
+      defaults.forEach(d => { if (!list.some(item => item.id === d.id)) list.unshift(d); });
+      return list;
+    }
+
+    function saveObsScreensV392(list) {
+      try { localStorage.setItem(OBS_SCREENS_KEY_V392, JSON.stringify(list.map(item => ({ id: item.id, name: item.name, opts: item.opts })))); } catch (error) {}
+    }
+
+    function obsScreenUrlV392(screen, extra = "") {
+      const o = cleanObsOptsV392(screen?.opts);
+      const params = [];
+      if (o.style === "basic") params.push("style=basic");
+      if (o.board) params.push("board=1");
+      if (o.style === "race" && o.pos === "bottom") params.push("pos=bottom");
+      if (o.style === "basic" && o.pos === "top") params.push("pos=top");
+      if (o.scale !== "auto") params.push(`scale=${o.scale}`);
+      if (o.bar === "off") params.push("banner=0");
+      else if (o.bar !== "setting") params.push("banner=1", `bar=${o.bar}`);
+      if (o.winner !== 4) params.push(`winner=${o.winner}`);
+      if (o.result !== 10) params.push(`result=${o.result}`);
+      if (!o.team) params.push("team=0");
+      const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
+      return [base, ...params, extra].filter(Boolean).join("&");
+    }
+
+    function openObsStudioV392() {
+      if (location.hash === "#view=obs-studio") { renderObsStudioV392(); return; }
+      location.hash = "view=obs-studio";
+    }
+
+    function obsSelectedScreenV392(list = loadObsScreensV392()) {
+      return list.find(item => item.id === obsStudioSelectedV392) || list[0];
+    }
+
+    function renderObsStudioV392() {
+      setUiSurfaceV149("home");
+      document.body.classList.remove("tv-mode");
+      ensureMembersStyleV382();
+      ensureObsStudioStyleV392();
+      const list = loadObsScreensV392();
+      const screen = obsSelectedScreenV392(list);
+      obsStudioSelectedV392 = screen.id;
+      const running = state.tournament?.status === "running";
+      const chips = list.map(item => `<button type="button" class="obs-chip-v392 ${item.id === screen.id ? "is-on" : ""}" onclick="selectObsScreenV392('${escapeAttr(item.id)}')">${escapeHtml(item.name)}</button>`).join("");
+      const scene = (key, label) => `<button type="button" class="${obsStudioSceneV392 === key ? "is-on" : ""}" onclick="setObsSceneV392('${key}')">${label}</button>`;
+      app.innerHTML = `<div class="wrap mp-wrap-v382" id="obsStudioV392">
+        <header class="mp-head-v382"><button type="button" class="ghost" onclick="openHomeMenuV326()">‹ 메뉴</button><h1>방송 화면</h1></header>
+        <section class="obs-card-v392">
+          <div class="obs-chips-v392">${chips}<button type="button" class="obs-add-v392" onclick="addObsScreenV392()">+ 화면 추가</button></div>
+        </section>
+        <div class="obs-main-v392"><div class="obs-view-v392" style="display:flex;flex-direction:column;gap:12px">
+        <section class="obs-card-v392">
+          <div class="obs-scenes-v392" role="group" aria-label="미리보기 장면">${scene("pre", "경기 전")}${scene("win", "승자")}${scene("entry", "엔트리")}${scene("live", running ? "🔴 지금 경기" : "지금 경기")}</div>
+          <div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="방송 화면 미리보기" src="${escapeAttr(obsPreviewSrcV392(screen))}"></iframe></div>
+          <p class="obs-hint-v392">${obsStudioSceneV392 === "live" ? (running ? "지금 진행 중인 경기를 그대로 보여줘요." : "진행 중인 대회가 없어서 비어 보여요. 예시 장면을 눌러 보세요.") : "예시 선수로 보여주는 미리보기예요. 실제 방송에는 지금 경기가 나와요."}</p>
+        </section>
+        <section class="obs-card-v392">
+          <b class="obs-label-v392">OBS에 넣을 주소</b>
+          <input class="mini-input obs-url-v392" id="obsUrlV392" readonly value="${escapeAttr(obsScreenUrlV392(screen))}" onclick="this.select()" />
+          <div class="obs-acts-v392"><button type="button" onclick="copyObsUrlV392()">주소 복사</button>${screen.builtIn ? `<button type="button" class="ghost" onclick="resetObsScreenV392()">처음 설정으로</button>` : `<button type="button" class="ghost obs-del-v392" onclick="deleteObsScreenV392()">이 화면 삭제</button>`}</div>
+          <p class="obs-hint-v392">OBS → 소스 추가 → <b>브라우저</b> → 주소를 붙여 넣고 너비 1920, 높이 1080으로 맞춰 주세요. 설정을 바꾸면 주소도 바뀌니 다시 복사해 주세요.</p>
+        </section>
+        </div>
+        <section class="obs-card-v392">${renderObsEditorV392(screen)}</section>
+        </div>
+      </div>`;
+      fitObsPreviewV392();
+    }
+
+    function obsPreviewSrcV392(screen) {
+      return obsStudioSceneV392 === "live" ? obsScreenUrlV392(screen) : obsScreenUrlV392(screen, `demo=${obsStudioSceneV392}`);
+    }
+
+    function renderObsEditorV392(screen) {
+      const o = cleanObsOptsV392(screen.opts);
+      const row = (label, key, choices) => `<div class="obs-row-v392"><span>${label}</span><div class="obs-seg-v392">${choices.map(([value, text]) => `<button type="button" class="${String(o[key]) === String(value) ? "is-on" : ""}" onclick="setObsOptV392('${key}', '${value}')">${text}</button>`).join("")}</div></div>`;
+      return `<label class="obs-row-v392 obs-name-v392"><span>화면 이름</span><input class="mini-input" value="${escapeAttr(screen.name)}" maxlength="30" onchange="renameObsScreenV392(this.value)" /></label>
+        ${row("모양", "style", [["race", "레이싱"], ["basic", "기본 막대"]])}
+        ${o.style === "race" ? row("순위표 크기", "scale", [["auto", "자동"], ["1", "작게"], ["1.3", "보통"], ["1.6", "크게"], ["2", "아주 크게"]]) : ""}
+        ${row("순위표 위치", "pos", [["top", "위"], ["bottom", "아래"]])}
+        ${o.style === "race" ? row("하단 제목 바", "bar", [["setting", "설정대로"], ["off", "끄기"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]]) : ""}
+        ${o.style === "race" ? row("승자 이름", "winner", [[0, "끄기"], [3, "3초"], [4, "4초"], [6, "6초"], [10, "10초"]]) : ""}
+        ${row("결과 표시", "result", [[0, "끄기"], [5, "5초"], [10, "10초"], [20, "20초"]])}
+        ${row("팀 이름", "team", [["true", "보이기"], ["false", "숨기기"]])}
+        ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}`;
+    }
+
+    function updateObsScreenV392(change) {
+      const list = loadObsScreensV392();
+      const screen = obsSelectedScreenV392(list);
+      change(screen);
+      screen.opts = cleanObsOptsV392(screen.opts);
+      saveObsScreensV392(list);
+      renderObsStudioV392();
+    }
+
+    function setObsOptV392(key, value) {
+      updateObsScreenV392(screen => {
+        const v = value === "true" ? true : value === "false" ? false : (["winner", "result"].includes(key) ? Number(value) : value);
+        screen.opts = { ...screen.opts, [key]: v };
+        if (key === "style") screen.opts.pos = value === "basic" ? "bottom" : "top";
+      });
+    }
+
+    function renameObsScreenV392(value) {
+      const name = String(value || "").replace(/\s+/g, " ").trim().slice(0, 30);
+      if (!name) return renderObsStudioV392();
+      updateObsScreenV392(screen => { screen.name = name; });
+    }
+
+    function selectObsScreenV392(id) {
+      obsStudioSelectedV392 = String(id || "");
+      renderObsStudioV392();
+    }
+
+    function setObsSceneV392(scene) {
+      obsStudioSceneV392 = ["pre", "win", "entry", "live"].includes(scene) ? scene : "pre";
+      renderObsStudioV392();
+    }
+
+    function addObsScreenV392() {
+      const list = loadObsScreensV392();
+      const base = obsSelectedScreenV392(list);
+      let n = list.length + 1;
+      while (list.some(item => item.name === `새 화면 ${n}`)) n += 1;
+      const screen = { id: `s${Date.now().toString(36)}`, name: `새 화면 ${n}`, opts: { ...cleanObsOptsV392(base?.opts) } };
+      list.push(screen);
+      saveObsScreensV392(list);
+      obsStudioSelectedV392 = screen.id;
+      renderObsStudioV392();
+    }
+
+    function deleteObsScreenV392() {
+      const list = loadObsScreensV392();
+      const screen = obsSelectedScreenV392(list);
+      if (!screen || screen.builtIn) return;
+      if (!confirm(`"${screen.name}" 화면을 지울까요? OBS에 이미 넣은 주소는 그대로 계속 동작해요.`)) return;
+      saveObsScreensV392(list.filter(item => item.id !== screen.id));
+      obsStudioSelectedV392 = "";
+      renderObsStudioV392();
+    }
+
+    function resetObsScreenV392() {
+      const fresh = obsDefaultScreensV392().find(item => item.id === obsStudioSelectedV392);
+      if (!fresh) return;
+      updateObsScreenV392(screen => { screen.name = fresh.name; screen.opts = { ...fresh.opts }; });
+    }
+
+    function copyObsUrlV392() {
+      const input = document.getElementById("obsUrlV392");
+      const text = input?.value || "";
+      const done = () => { const btn = document.querySelector("#obsStudioV392 .obs-acts-v392 button"); if (btn) { btn.textContent = "복사했어요 ✓"; setTimeout(() => { btn.textContent = "주소 복사"; }, 1600); } };
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(done).catch(() => { input?.select(); document.execCommand?.("copy"); done(); });
+      else { input?.select(); document.execCommand?.("copy"); done(); }
+    }
+
+    function fitObsPreviewV392() {
+      const box = document.getElementById("obsPreviewV392");
+      const frame = document.getElementById("obsFrameV392");
+      if (!box || !frame) return;
+      frame.style.transform = `scale(${box.clientWidth / 1920})`;
+      if (!window.__obsPreviewResizeV392) {
+        window.__obsPreviewResizeV392 = true;
+        window.addEventListener("resize", () => fitObsPreviewV392());
+      }
+    }
+
+    function ensureObsStudioStyleV392() {
+      if (document.getElementById("obsStudioStyleV392")) return;
+      const style = document.createElement("style");
+      style.id = "obsStudioStyleV392";
+      const S = "html body #obsStudioV392";
+      style.textContent = [
+        `${S}{max-width:1100px}`,
+        `${S} .mp-head-v382{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:linear-gradient(100deg,#e10600 0 60%,#1d4ed8 60%);color:#fff}`,
+        `${S} .mp-head-v382 h1{--c-fg:#fff;margin:0;font-size:22px;font-weight:900;font-style:italic;color:#fff!important}`,
+        `${S} .mp-head-v382 button{width:auto!important;min-height:34px!important;padding:4px 12px!important;border-radius:999px!important;background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.5)!important;color:#fff!important;font-weight:800!important}`,
+        `${S} .obs-main-v392{display:grid;gap:12px}`,
+        `@media (min-width:900px){${S} .obs-main-v392{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}${S} .obs-main-v392 .obs-view-v392{position:sticky;top:12px}}`,
+        `${S} .obs-card-v392{padding:14px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;display:flex;flex-direction:column;gap:10px}`,
+        `${S} .obs-chips-v392{display:flex;flex-wrap:wrap;gap:6px}`,
+        `${S} .obs-chips-v392 button{width:auto!important;min-height:40px!important;padding:0 14px!important;border-radius:999px!important;border:2px solid #e2e8f0!important;background:#f8fafc!important;color:#334155!important;font-weight:800!important}`,
+        `${S} .obs-chips-v392 button.is-on{border-color:#1d4ed8!important;background:#eff6ff!important;color:#1d4ed8!important}`,
+        `${S} .obs-chips-v392 .obs-add-v392{border-style:dashed!important;color:#16a34a!important;border-color:#86efac!important;background:#f0fdf4!important}`,
+        `${S} .obs-scenes-v392{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}`,
+        `${S} .obs-scenes-v392 button,${S} .obs-seg-v392 button{width:100%!important;min-height:38px!important;padding:0 6px!important;border-radius:10px!important;border:1px solid #e2e8f0!important;background:#f8fafc!important;color:#334155!important;font-size:13px!important;font-weight:800!important;white-space:nowrap}`,
+        `${S} .obs-scenes-v392 button.is-on,${S} .obs-seg-v392 button.is-on{border:2px solid #1d4ed8!important;background:#eff6ff!important;color:#1d4ed8!important}`,
+        `${S} .obs-preview-v392{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:10px;background:linear-gradient(135deg,#334155,#0f172a);}`,
+        `${S} .obs-cam-v392{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.18);font-size:28px;font-weight:900;letter-spacing:.2em;background:repeating-linear-gradient(115deg,rgba(255,255,255,.04) 0 14px,transparent 14px 28px)}`,
+        `${S} #obsFrameV392{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;background:transparent;transform-origin:0 0;pointer-events:none}`,
+        `${S} .obs-hint-v392{margin:0;font-size:13px;color:#64748b;line-height:1.45}`,
+        `${S} .obs-row-v392{display:grid;grid-template-columns:96px minmax(0,1fr);align-items:center;gap:8px}`,
+        `${S} .obs-row-v392>span,${S} .obs-label-v392{font-size:14px;font-weight:900;color:#0f172a}`,
+        `${S} .obs-seg-v392{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}`,
+        `${S} .obs-name-v392 input,${S} .obs-url-v392{width:100%!important;box-sizing:border-box;min-height:42px!important;border-radius:10px!important}`,
+        `${S} .obs-url-v392{font-size:13px!important}`,
+        `${S} .obs-acts-v392{display:flex;gap:8px}`,
+        `${S} .obs-acts-v392 button{flex:1 1 0;width:auto!important;min-height:46px!important;border-radius:12px!important;font-weight:900!important}`,
+        `${S} .obs-acts-v392 .obs-del-v392{color:#b91c1c!important;border-color:#fecaca!important}`,
+        `@media (max-width:520px){${S} .obs-row-v392{grid-template-columns:1fr}${S} .obs-seg-v392 button{font-size:12px!important;padding:0 2px!important}}`,
+        `html body .home-grid-v326>.home-tile-v326:last-child:nth-child(odd){grid-column:1/-1}`
+      ].join("\n");
+      document.head.appendChild(style);
+    }
+
+    // v392: example players for the studio preview (&demo=pre|win|entry), drawn without Firebase.
+    function obsDemoPayloadV392(kind = "pre") {
+      const lanes = Math.max(3, Math.min(5, Number(state.settings?.laneCount) || 3));
+      const names = [["김민준", "썬더"], ["이서연", "A팀"], ["박지훈", "B팀"], ["최유나", "썬더"], ["정도윤", "C팀"], ["강하린", "A팀"], ["조민서", "B팀"], ["윤지후", "C팀"], ["장서아", "썬더"], ["오지환", "A팀"]];
+      const groups = [0, 1].map(g => ({ id: `demo-g${g + 1}`, name: `${g + 1}조`, slots: Array.from({ length: lanes }, (_, i) => { const [name, team] = names[(g * lanes + i) % names.length]; return { id: `demo-p${g}-${i}`, lane: i + 1, name, nickname: name, team }; }) }));
+      const tournamentName = state.tournament?.name || "예시 대회";
+      const payload = {
+        settings: { laneCount: lanes, matchMode: "normal", overlayBar: OVERLAY_BAR_CHOICES_V389.includes(state.settings?.overlayBar) ? state.settings.overlayBar : "off" },
+        tournament: { name: tournamentName, status: "running", venue: currentVenueName() || "" },
+        activeRoundIndex: 0,
+        broadcast: { mode: "stage", roundIndex: 0, stageIndex: 0 },
+        qualifierRounds: [{ id: "demo-r1", index: 1, title: "1차 라운드", stages: [{ id: "demo-s1", qualifierIndex: 1, stageIndex: 1, name: "준결승", groups, meta: {} }], crowFinalists: [], ggpFinalists: [] }],
+        finalRace: null,
+        updatedAt: Date.now()
+      };
+      if (kind === "entry") payload.entryShowV363 = { until: Date.now() + 6 * 60 * 60 * 1000, title: tournamentName, stage: "1차 라운드 · 준결승", groups: groups.map(g => ({ name: g.name, players: g.slots.map(s => ({ lane: s.lane, name: s.name, team: s.team })) })) };
+      return payload;
+    }
+
+    function startObsDemoV392(kind) {
+      const before = obsDemoPayloadV392(kind);
+      overlayResultSeenV307 = null;
+      updateOverlayResultV307(before, getBroadcastOverlayOptionsV301());
+      renderBroadcastOverlayV301(before);
+      if (kind !== "win") return;
+      const after = JSON.parse(JSON.stringify(before));
+      const g = after.qualifierRounds[0].stages[0].groups[0];
+      const live = g.slots;
+      g.advanceIds = [live[1].id];
+      g.timing = { laps: 3, rows: [{ id: live[1].id, place: 1, totalMs: 20510 }, { id: live[0].id, place: 2, totalMs: 20890 }, { id: live[2].id, co: true, laps: 1, coAtMs: 9800 }] };
+      setTimeout(() => {
+        updateOverlayResultV307(after, getBroadcastOverlayOptionsV301());
+        renderBroadcastOverlayV301(after);
+      }, 300);
+    }
+
+    Object.assign(window, { openObsStudioV392, selectObsScreenV392, setObsSceneV392, setObsOptV392, renameObsScreenV392, addObsScreenV392, deleteObsScreenV392, resetObsScreenV392, copyObsUrlV392 });
+
     function renderMembersPageV382() {
       setUiSurfaceV149("home");
       document.body.classList.remove("tv-mode");
@@ -11923,6 +12206,7 @@ function flattenPrivateResultLogs(raw = {}) {
         if (view === "admin-matches") { renderAdminMatchDataPage(); return; }
         if (view === "db") { renderDbPage(); return; }
         if (view === "members") { renderMembersPageV382(); return; }
+        if (view === "obs-studio") { renderObsStudioV392(); return; }
         if (view === "print") { renderPrintView(); return; }
         const pending = localStorage.getItem(PENDING_PARTICIPANTS_KEY);
         if (pending) { state.inputText = pending; localStorage.removeItem(PENDING_PARTICIPANTS_KEY); }
@@ -13931,6 +14215,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       overlayResultSeenV307 = null;
       overlayResultShowV307 = null;
       clearTimeout(overlayResultTimerV307);
+      // v392: the studio preview draws example players without reading Firebase.
+      const demoKind = String(getHashParams().get("demo") || "");
+      if (["pre", "win", "entry"].includes(demoKind)) { startObsDemoV392(demoKind); return; }
       renderBroadcastOverlayV301(null, "라이브 연결중");
       const db = initFirebase();
       if (!db) {
@@ -17040,7 +17327,7 @@ function stopLiveLobbyRealtimeV50() {
         try {
           const view = getHashParams().get("view") || "";
           if (view === "home" || (!view && typeof homeMenuSeenV326 === "function" && !homeMenuSeenV326())) return false;
-          return !["db", "members", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
+          return !["db", "members", "obs-studio", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
         } catch (error) {
           return true;
         }

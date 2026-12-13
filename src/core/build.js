@@ -35,6 +35,7 @@
     ["renderOperator", "operator"],
     ["renderHomeMenuV326", "home"],
     ["renderMembersPageV382", "home"],
+    ["renderObsStudioV392", "home"],
     ["renderDbPage", "player-management"],
     ["renderAdminPage", "admin-accounts"],
     ["renderAdminMatchDataPage", "admin-matches"],
@@ -52,14 +53,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 391,
-    label: "BUILD v391 BIGGER TOWER",
-    title: "MINI4WD TOURNAMENT MAKER - v391 BIGGER TOWER",
+    version: 392,
+    label: "BUILD v392 OBS STUDIO",
+    title: "MINI4WD TOURNAMENT MAKER - v392 OBS STUDIO",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 391,
-      app: 391,
+      build: 392,
+      app: 392,
       css: 364,
       operatorMobileCss: 358,
       og: 51
