@@ -582,19 +582,21 @@
     const medal = r => r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : String(r);
     const rankRows = shown.map(({ key, item, rank: r }) => `<div class="rk ${mine.has(key) ? "me" : ""} ${r <= 3 ? "rk-podium" : ""}"><span class="rk-no">${medal(r)}</span><div class="ev-main"><b>${esc(item.name)}${item.no ? ` <small>#${item.no}</small>` : ""}${mine.has(key) ? ` <em>나</em>` : ""}</b><span>${item.team ? `${esc(item.team)} · ` : ""}우승 ${item.champion} · 대회 ${item.events}</span></div><div class="rk-pt"><b>${item.points}</b>점</div></div>`).join("");
     const results = records.slice().sort((a, b) => recordDay(b).localeCompare(recordDay(a)));
-    const resultsShown = ui.resultsMore ? results : results.slice(0, 10);
+    const RESULTS_TOP = 5;
+    const resultsShown = ui.resultsMore ? results : results.slice(0, RESULTS_TOP);
     const resultRows = resultsShown.map(record => {
       const p = podiumOf(record);
       const pod = [`<b class="g1">🥇 ${p.first.length ? p.first.map(esc).join(", ") : "-"}</b>`, p.second.length ? `🥈 ${p.second.map(esc).join(", ")}` : "", p.third.length ? `🥉 ${p.third.map(esc).join(", ")}` : ""].filter(Boolean).join(" · ");
       return `<div class="ev res-v362"><div class="ev-main"><b>${esc(record.tournamentName || "대회")}</b><span class="pod">${pod}</span><span>${esc(recordDay(record).slice(5).replace("-", "."))} · ${esc(record.venueName || "")} · ${esc(recordClass(record))}${record.grand === true ? " · 👑 왕중왕전" : record.trophy === true ? " · 🏆 상패전" : ""}</span></div></div>`;
     }).join("");
+    // v393: the latest tournament results come first, then the season ranking.
     return `${title}${chips}
-      <label>${esc(season.name)} 순위 <span class="muted" style="font-weight:600">· ${ranked.length}명${ui.seasonClass ? ` · ${esc(ui.seasonClass)}` : ""}</span></label>
-      <div class="card ev-list">${rankRows}</div>
-      ${!ui.seasonMore && ranked.length > 30 ? `<button type="button" class="btn g" data-act="season-more">${ranked.length - 30}명 더 보기</button>` : ""}
       <label>대회 결과 <span class="muted" style="font-weight:600">· ${results.length}개</span></label>
       <div class="card ev-list">${resultRows}</div>
-      ${!ui.resultsMore && results.length > 10 ? `<button type="button" class="btn g" data-act="results-more">${results.length - 10}개 더 보기</button>` : ""}`;
+      ${!ui.resultsMore && results.length > RESULTS_TOP ? `<button type="button" class="btn g" data-act="results-more">${results.length - RESULTS_TOP}개 더 보기</button>` : ""}
+      <label>${esc(season.name)} 순위 <span class="muted" style="font-weight:600">· ${ranked.length}명${ui.seasonClass ? ` · ${esc(ui.seasonClass)}` : ""}</span></label>
+      <div class="card ev-list">${rankRows}</div>
+      ${!ui.seasonMore && ranked.length > 30 ? `<button type="button" class="btn g" data-act="season-more">${ranked.length - 30}명 더 보기</button>` : ""}`;
   }
 
   function memberStats(no) {

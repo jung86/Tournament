@@ -53,14 +53,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 392,
-    label: "BUILD v392 OBS STUDIO",
-    title: "MINI4WD TOURNAMENT MAKER - v392 OBS STUDIO",
+    version: 393,
+    label: "BUILD v393 RESULTS FIRST",
+    title: "MINI4WD TOURNAMENT MAKER - v393 RESULTS FIRST",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 392,
-      app: 392,
+      build: 393,
+      app: 393,
       css: 364,
       operatorMobileCss: 358,
       og: 51
