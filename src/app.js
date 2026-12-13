@@ -9827,7 +9827,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -9851,7 +9851,8 @@ function parseBooleanCell(value, defaultValue = false) {
         winner: num(o.winner, [0, 3, 4, 6, 10], 4),
         result: num(o.result, [0, 5, 10, 20], 10),
         team: o.team !== false,
-        intro: o.intro !== false
+        intro: o.intro !== false,
+        career: o.career !== false
       };
     }
 
@@ -9883,6 +9884,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (o.result !== 10) params.push(`result=${o.result}`);
       if (!o.team) params.push("team=0");
       if (!o.intro) params.push("intro=0");
+      if (o.intro && !o.career) params.push("career=0");
       const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
       return [base, ...params, extra].filter(Boolean).join("&");
     }
@@ -9951,6 +9953,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ${row("결과 표시", "result", [[0, "끄기"], [5, "5초"], [10, "10초"], [20, "20초"]])}
         ${row("팀 이름", "team", [["true", "보이기"], ["false", "숨기기"]])}
         ${row("선수 등장 짤", "intro", [["true", "켜기"], ["false", "끄기"]])}
+        ${o.intro ? row("짤과 입상 경력", "career", [["true", "보이기"], ["false", "숨기기"]]) : ""}
         ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}`;
     }
 
@@ -10216,6 +10219,12 @@ function parseBooleanCell(value, defaultValue = false) {
         loadEntranceMediaV401(missing).then(playNextEntranceV399);
         return;
       }
+      const careerOn = getBroadcastOverlayOptionsV301().career;
+      if (careerOn && !entranceCareerV402.byNo && !entranceQueueV399[0].careerTried) {
+        entranceQueueV399[0].careerTried = true;
+        Promise.race([loadEntranceCareerV402(), new Promise(resolve => setTimeout(resolve, 4000))]).then(playNextEntranceV399);
+        return;
+      }
       const item = entranceQueueV399.shift();
       item.images = item.images.filter(src => entranceSrcV399(src));
       if (!item.images.length) { playNextEntranceV399(); return; }
@@ -10225,8 +10234,9 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!layer) { layer = document.createElement("div"); layer.id = "entranceV399"; document.body.appendChild(layer); }
       const lane = item.lane ? `<span class="ent-lane-v399">${escapeHtml(item.lane)}레인</span>` : "";
       layer.className = "ent-v399";
+      const career = careerOn ? entranceCareerHtmlV402(item.no) : "";
       layer.innerHTML = `<div class="ent-card-v399">
-        <div class="ent-media-v399" id="entranceMediaV399"></div>
+        <div class="ent-body-v402"><div class="ent-media-v399" id="entranceMediaV399"></div>${career}</div>
         <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong><em>#${escapeHtml(item.no)}</em> ${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
       </div>`;
       const total = item.seconds * 1000;
@@ -10283,6 +10293,63 @@ function parseBooleanCell(value, defaultValue = false) {
       setTimeout(begin, 600);
     }
 
+
+    /* v402: 입상 경력 — 짤이 나오는 회원 옆에 지난 대회의 우승·준우승·3위 기록을 함께 띄운다. publicHistory(공개 결과)에서
+       시즌 랭킹과 같은 방식(seasonPlayerKeyV306: 회원번호, 등록 선수 연결, 번호 합치기)으로 회원을 찾고, 대회마다 가장 좋은 등수 하나만 센다.
+       오버레이를 연 뒤 한 번 읽고 30분마다 다시 읽는다. &career=0이면 끈다. */
+    const entranceCareerV402 = { at: 0, promise: null, byNo: null, merges: null };
+    function loadEntranceCareerV402() {
+      if (entranceCareerV402.promise && Date.now() - entranceCareerV402.at < 30 * 60 * 1000) return entranceCareerV402.promise;
+      const db = initFirebase();
+      if (!db) return Promise.resolve(null);
+      entranceCareerV402.at = Date.now();
+      entranceCareerV402.promise = Promise.all([
+        db.ref(PUBLIC_HISTORY_PATH).orderByChild("createdAt").limitToLast(2000).get().then(snapshot => Object.values(snapshot.val() || {})).catch(() => []),
+        readSeasonSettingsLiteV401(db)
+      ]).then(([records, raw]) => {
+        const settings = normalizeSeasonSettingsV306(raw || {});
+        const byNo = {};
+        records.forEach(record => {
+          const rows = Array.isArray(record?.rows) ? record.rows : Object.values(record?.rows || {});
+          const best = new Map();
+          rows.forEach(row => {
+            const result = String(row?.결과 || "");
+            const place = result === "최종우승" ? 1 : result === "준우승" ? 2 : result === "3위" ? 3 : 0;
+            if (!place) return;
+            const key = seasonPlayerKeyV306(row, record, settings.links, settings.merges);
+            if (!key.startsWith("member#")) return;
+            const no = Number(key.slice(7));
+            if (!best.has(no) || place < best.get(no)) best.set(no, place);
+          });
+          best.forEach((place, no) => {
+            (byNo[no] = byNo[no] || []).push({ place, day: seasonRecordDateV306(record), name: String(record.tournamentName || "").trim(), venue: String(record.venueName || "").trim(), raceClass: String(record.raceClass || "").trim() });
+          });
+        });
+        Object.values(byNo).forEach(list => list.sort((a, b) => String(b.day).localeCompare(String(a.day)) || a.place - b.place));
+        entranceCareerV402.byNo = byNo;
+        entranceCareerV402.merges = settings.merges;
+        return byNo;
+      }).catch(() => { entranceCareerV402.promise = null; return null; });
+      return entranceCareerV402.promise;
+    }
+    function entranceCareerHtmlV402(no) {
+      const byNo = entranceCareerV402.byNo;
+      if (!byNo) return "";
+      const list = byNo[memberMergeTargetV387(Number(no), entranceCareerV402.merges)] || [];
+      if (!list.length) return "";
+      const count = place => list.filter(item => item.place === place).length;
+      const medal = ["", "🏆", "🥈", "🥉"];
+      const label = ["", "우승", "준우승", "3위"];
+      const shown = list.slice(0, 4);
+      const day = value => String(value || "").replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1.$2.$3");
+      return `<aside class="ent-career-v402">
+        <h3>🏁 입상 경력</h3>
+        <div class="ent-career-sum-v402"><div class="p1"><b>${count(1)}</b><small>우승</small></div><div class="p2"><b>${count(2)}</b><small>준우승</small></div><div class="p3"><b>${count(3)}</b><small>3위</small></div></div>
+        <ul class="ent-career-list-v402">${shown.map(item => `<li><span class="medal">${medal[item.place]}</span><strong>${escapeHtml(item.name || "대회")} · ${label[item.place]}</strong><span>${escapeHtml([day(item.day), item.venue, item.raceClass].filter(Boolean).join(" · "))}</span></li>`).join("")}</ul>
+        ${list.length > shown.length ? `<div class="ent-career-more-v402">외 ${list.length - shown.length}번 더 입상</div>` : ""}
+      </aside>`;
+    }
+
     function ensureEntranceStyleV399() {
       if (document.getElementById("entranceStyleV399")) return;
       const style = document.createElement("style");
@@ -10292,6 +10359,24 @@ function parseBooleanCell(value, defaultValue = false) {
         `#entranceV399.is-out{animation:entOutV399 .45s ease-in both}`,
         `#entranceV399 .ent-card-v399{display:flex;flex-direction:column;align-items:center;gap:1.2vh;animation:entPopV399 .55s cubic-bezier(.2,1.4,.4,1) both}`,
         `#entranceV399 .ent-media-v399{display:flex;align-items:center;justify-content:center;min-height:20vh}`,
+        `#entranceV399 .ent-body-v402{display:flex;align-items:center;gap:2.4vh}`,
+        `#entranceV399 .ent-career-v402{align-self:center;width:38vh;max-height:68vh;overflow:hidden;background:linear-gradient(180deg,rgba(17,17,17,.94),rgba(29,29,29,.94));border:.3vh solid #f5b82e;border-radius:1.4vh;box-shadow:0 2vh 6vh rgba(0,0,0,.6);color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;animation:entCareerV402 .6s .25s cubic-bezier(.2,1.2,.4,1) both}`,
+        `#entranceV399 .ent-career-v402 h3{margin:0;padding:1.4vh 2vh;background:#f5b82e;color:#111;font-size:2.2vh;font-weight:900;letter-spacing:.06em}`,
+        `#entranceV399 .ent-career-sum-v402{display:grid;grid-template-columns:repeat(3,1fr);gap:.8vh;padding:1.6vh 1.6vh .6vh}`,
+        `#entranceV399 .ent-career-sum-v402 div{background:rgba(255,255,255,.07);border-radius:1vh;padding:1vh .4vh;text-align:center}`,
+        `#entranceV399 .ent-career-sum-v402 b{display:block;font-size:4.2vh;line-height:1;font-weight:900}`,
+        `#entranceV399 .ent-career-sum-v402 small{display:block;margin-top:.4vh;font-size:1.5vh;color:#c9d3de;font-weight:700}`,
+        `#entranceV399 .ent-career-sum-v402 .p1 b{color:#f5b82e}`,
+        `#entranceV399 .ent-career-sum-v402 .p2 b{color:#d7dde4}`,
+        `#entranceV399 .ent-career-sum-v402 .p3 b{color:#e0a06a}`,
+        `#entranceV399 .ent-career-list-v402{list-style:none;margin:0;padding:.8vh 1.6vh 1.6vh;display:flex;flex-direction:column;gap:.7vh}`,
+        `#entranceV399 .ent-career-list-v402 li{display:grid;grid-template-columns:auto 1fr;gap:.2vh 1.2vh;align-items:center;padding:.9vh 1vh;border-radius:.8vh;background:rgba(255,255,255,.05)}`,
+        `#entranceV399 .ent-career-list-v402 .medal{grid-row:1/3;font-size:3vh;line-height:1}`,
+        `#entranceV399 .ent-career-list-v402 strong{font-size:1.9vh;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
+        `#entranceV399 .ent-career-list-v402 span{font-size:1.5vh;color:#c9d3de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
+        `#entranceV399 .ent-career-more-v402{padding:0 2vh 1.4vh;font-size:1.5vh;color:#9fb0c2}`,
+        `@media (max-aspect-ratio:4/3){#entranceV399 .ent-body-v402{flex-direction:column}#entranceV399 .ent-career-v402{width:min(60vw,46vh)}#entranceV399 .ent-media-v399 img{max-height:42vh}}`,
+        `@keyframes entCareerV402{0%{opacity:0;transform:translateX(4vh)}100%{opacity:1;transform:none}}`,
         `#entranceV399 .ent-media-v399 img,#entranceV399 .ent-media-v399 video{display:block;max-height:68vh;max-width:70vw;border-radius:1.4vh;border:.45vh solid #f5b82e;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 5vh rgba(245,184,46,.45);animation:entSwapV399 .4s ease-out both;background:#000}`,
         `#entranceV399 .ent-cap-v399{display:flex;align-items:stretch;background:linear-gradient(90deg,#111 0%,#1d1d1d 100%);border-radius:1vh;overflow:hidden;box-shadow:0 1vh 3vh rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;transform:skewX(-8deg)}`,
         `#entranceV399 .ent-cap-v399>*{transform:skewX(8deg)}`,
@@ -14360,6 +14445,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         barSide: ["left", "right", "center"].includes(params.get("bar")) ? params.get("bar") : (!params.has("banner") && overlayBarSettingV389() !== "off" ? overlayBarSettingV389() : ""),
         // v399: &intro=0 turns off the players' entrance images.
         intro: params.get("intro") !== "0",
+        // v402: &career=0 hides the podium history next to the entrance images.
+        career: params.get("career") !== "0",
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
       };
     }
@@ -14935,6 +15022,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       }
       const options = getBroadcastOverlayOptionsV301();
       if (options.intro) watchEntranceV399(db);
+      if (options.intro && options.career) setTimeout(loadEntranceCareerV402, 1500);
       const normalize = raw => {
         if (!raw) return null;
         if (raw.state && raw.state.qualifierRounds) return raw.state;
