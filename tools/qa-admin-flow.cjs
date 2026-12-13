@@ -709,6 +709,29 @@ async function inspectMembersV331(page, failures, viewport) {
     roster: mergeTargetsV404("알파", 1003).map(item => item.type).join(",")
   }));
   if (mergeFind.byNick !== "member:1001" || mergeFind.byNo !== "member:1002" || mergeFind.none !== 0) failures.push(`v404 merge by nickname ${JSON.stringify(mergeFind)}`);
+  // v405: admins force-link a podium finisher who raced as a venue-registered player.
+  const podiumLink = await page.evaluate(async () => {
+    const keep = { prompt: window.prompt, confirm: window.confirm, rerender: window.rerenderDashboardKeepOpenV345 };
+    window.rerenderDashboardKeepOpenV345 = () => {};
+    seasonLinksV405 = { links: {}, merges: {} };
+    const record = { id: "qa-podium", venueId: "qa-venue", venueName: "QA", rows: [
+      { 선수명: "번개", 선수번호: 1001, 회원: true, 결과: "최종우승" },
+      { 선수명: "야멍", 선수번호: 19, 결과: "준우승" },
+      { 선수명: "무번호", 결과: "3위" }
+    ] };
+    const before = renderPodiumLinksV405(record);
+    window.prompt = () => "코너킹";
+    window.confirm = () => true;
+    await linkPodiumV405("qa-venue", 19, "야멍");
+    const saved = window.__qaFirebaseStore.seasonSettings?.links?.["qa-venue__19"];
+    const after = renderPodiumLinksV405(record);
+    window.prompt = () => "";
+    await linkPodiumV405("qa-venue", 19, "야멍");
+    const cleared = window.__qaFirebaseStore.seasonSettings?.links?.["qa-venue__19"];
+    window.prompt = keep.prompt; window.confirm = keep.confirm; window.rerenderDashboardKeepOpenV345 = keep.rerender;
+    return { button: /야멍 회원 연결/.test(before), noNumber: /무번호 · 번호 없음/.test(before), memberHidden: !/번개/.test(before), saved, linked: /→ #1003/.test(after), cleared: cleared == null };
+  });
+  if (!podiumLink.button || !podiumLink.noNumber || !podiumLink.memberHidden || podiumLink.saved !== 1003 || !podiumLink.linked || !podiumLink.cleared) failures.push(`v405 podium link ${JSON.stringify(podiumLink)}`);
   // v345: admins fix a member's team name from the member table.
   const teamEdit = await page.evaluate(async () => {
     const keepPrompt = window.prompt;
@@ -935,6 +958,17 @@ async function runViewport(browser, meta, viewport) {
   if (await rosterSearch.inputValue() !== "race" || await draft.inputValue() !== "작성 중") failures.push("roster filtering lost input focus or registration draft");
   logs.push({ step: "player-numbers-v329", info: await inspectPlayerNumbersV329(page, failures, viewport) });
   logs.push({ step: "members-v331", info: await inspectMembersV331(page, failures, viewport) });
+  if (process.env.MINI4WD_QA_SHOT_DIR) {
+    await page.evaluate(() => {
+      seasonLinksV405 = { links: { "athens-world__19": 1003 }, merges: {} };
+      window.__dashboardRecords = [{ id: "qa-podium-shot", tournamentName: "261211 스톡상패전", venueId: "athens-world", venueName: "아테네월드", raceClass: "스톡", createdAt: new Date().toISOString(), rows: [
+        { 선수명: "번개", 선수번호: 1001, 회원: true, 결과: "최종우승" }, { 선수명: "야멍", 선수번호: 19, 결과: "준우승" }, { 선수명: "대노", 선수번호: 7, 결과: "3위" }] }];
+      renderDashboardWithRecords(window.__dashboardRecords);
+      document.querySelector(".dr-row-v345")?.setAttribute("open", "");
+      document.querySelector(".dr-podium-link-v405")?.scrollIntoView({ block: "center" });
+    });
+    await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v405-podium-${viewport.width}.png`), fullPage: false });
+  }
   await page.evaluate(() => {
     window.__dashboardRecords = [{ id: "qa-search", tournamentName: "race", venueName: "QA", raceClass: "오픈", rows: [] }];
     renderDashboardWithRecords(window.__dashboardRecords);

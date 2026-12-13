@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 405,
-    label: "BUILD v405 MEMBER ZZAL",
-    title: "MINI4WD TOURNAMENT MAKER - v405 MEMBER ZZAL",
+    version: 406,
+    label: "BUILD v406 PODIUM LINK",
+    title: "MINI4WD TOURNAMENT MAKER - v406 PODIUM LINK",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 405,
-      app: 405,
+      build: 406,
+      app: 406,
       css: 364,
       operatorMobileCss: 358,
       og: 51
