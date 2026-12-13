@@ -9826,7 +9826,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -9849,7 +9849,8 @@ function parseBooleanCell(value, defaultValue = false) {
         bar: ["setting", "off", "left", "center", "right"].includes(o.bar) ? o.bar : "setting",
         winner: num(o.winner, [0, 3, 4, 6, 10], 4),
         result: num(o.result, [0, 5, 10, 20], 10),
-        team: o.team !== false
+        team: o.team !== false,
+        intro: o.intro !== false
       };
     }
 
@@ -9880,6 +9881,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (o.winner !== 4) params.push(`winner=${o.winner}`);
       if (o.result !== 10) params.push(`result=${o.result}`);
       if (!o.team) params.push("team=0");
+      if (!o.intro) params.push("intro=0");
       const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
       return [base, ...params, extra].filter(Boolean).join("&");
     }
@@ -9898,6 +9900,7 @@ function parseBooleanCell(value, defaultValue = false) {
       document.body.classList.remove("tv-mode");
       ensureMembersStyleV382();
       ensureObsStudioStyleV392();
+      ensureEntranceEditorStyleV399();
       const list = loadObsScreensV392();
       const screen = obsSelectedScreenV392(list);
       obsStudioSelectedV392 = screen.id;
@@ -9911,7 +9914,7 @@ function parseBooleanCell(value, defaultValue = false) {
         </section>
         <div class="obs-main-v392"><div class="obs-view-v392" style="display:flex;flex-direction:column;gap:12px">
         <section class="obs-card-v392">
-          <div class="obs-scenes-v392" role="group" aria-label="미리보기 장면">${scene("pre", "경기 전")}${scene("win", "승자")}${scene("entry", "엔트리")}${scene("live", running ? "🔴 지금 경기" : "지금 경기")}</div>
+          <div class="obs-scenes-v392" role="group" aria-label="미리보기 장면">${scene("pre", "경기 전")}${scene("win", "승자")}${scene("entry", "엔트리")}${scene("intro", "등장 짤")}${scene("live", running ? "🔴 지금 경기" : "지금 경기")}</div>
           <div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="방송 화면 미리보기" src="${escapeAttr(obsPreviewSrcV392(screen))}"></iframe></div>
           <p class="obs-hint-v392">${obsStudioSceneV392 === "live" ? (running ? "지금 진행 중인 경기를 그대로 보여줘요." : "진행 중인 대회가 없어서 비어 보여요. 예시 장면을 눌러 보세요.") : "예시 선수로 보여주는 미리보기예요. 실제 방송에는 지금 경기가 나와요."}</p>
         </section>
@@ -9924,11 +9927,14 @@ function parseBooleanCell(value, defaultValue = false) {
         </div>
         <section class="obs-card-v392">${renderObsEditorV392(screen)}</section>
         </div>
+        ${renderEntranceEditorV399()}
       </div>`;
       fitObsPreviewV392();
+      watchEntranceV399(initFirebase());
     }
 
     function obsPreviewSrcV392(screen) {
+      if (obsStudioSceneV392 === "intro") return obsScreenUrlV392(screen, `demo=intro&introNo=${encodeURIComponent(entrancePreviewNoV399 || "")}`);
       return obsStudioSceneV392 === "live" ? obsScreenUrlV392(screen) : obsScreenUrlV392(screen, `demo=${obsStudioSceneV392}`);
     }
 
@@ -9943,6 +9949,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ${o.style === "race" ? row("승자 이름", "winner", [[0, "끄기"], [3, "3초"], [4, "4초"], [6, "6초"], [10, "10초"]]) : ""}
         ${row("결과 표시", "result", [[0, "끄기"], [5, "5초"], [10, "10초"], [20, "20초"]])}
         ${row("팀 이름", "team", [["true", "보이기"], ["false", "숨기기"]])}
+        ${row("선수 등장 짤", "intro", [["true", "켜기"], ["false", "끄기"]])}
         ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}`;
     }
 
@@ -9975,7 +9982,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function setObsSceneV392(scene) {
-      obsStudioSceneV392 = ["pre", "win", "entry", "live"].includes(scene) ? scene : "pre";
+      obsStudioSceneV392 = ["pre", "win", "entry", "intro", "live"].includes(scene) ? scene : "pre";
       renderObsStudioV392();
     }
 
@@ -10099,6 +10106,298 @@ function parseBooleanCell(value, defaultValue = false) {
         renderBroadcastOverlayV301(after);
       }, 300);
     }
+
+    /* v399: 선수 등장 짤 — 회원 번호(#1066 등)마다 등장 이미지·GIF·영상을 정해 두면, 그 선수가 든 조가 방송의 현재 경기가 될 때
+       OBS 화면 가운데에 몇 초 동안 띄운다. 설정은 seasonSettings/entranceV399/{번호}에 둔다(공개 읽기, 관리자 쓰기, 규칙 변경 없음).
+       사이트에 함께 올린 파일(media/entrance/...)은 기본값으로 늘 켜져 있고, 관리자가 끄거나 바꾸면 DB 값이 이긴다.
+       OBS를 처음 열 때 이미 진행 중이던 조는 다시 띄우지 않는다. 승자 이름이 크게 나오는 동안은 그게 끝난 뒤에 띄운다. */
+    const ENTRANCE_DEFAULTS_V399 = Object.freeze({
+      1066: Object.freeze({ images: Object.freeze(["media/entrance/1066.gif", "media/entrance/1066.jpg"]), seconds: 10 })
+    });
+    const ENTRANCE_SECONDS_V399 = [4, 6, 8, 10, 15, 20];
+    let entranceMapV399 = null;
+    let entranceRefV399 = null;
+    let entranceSeenV399 = null;
+    let entranceQueueV399 = [];
+    let entranceShowingV399 = null;
+    let entranceTimersV399 = [];
+    let entrancePreviewNoV399 = "";
+    let entranceDemoTokenV399 = 0;
+    const entrancePreloadV399 = new Map();
+
+    function cleanEntranceImagesV399(raw) {
+      const list = Array.isArray(raw) ? raw : Object.values(raw || {});
+      return list.map(value => String(value || "").trim())
+        .filter(value => /^https:\/\/[^\s"'<>`]+$/i.test(value) || /^media\/entrance\/[\w.-]+$/.test(value))
+        .slice(0, 6);
+    }
+    function entranceSecondsV399(value) {
+      const n = Number(value);
+      return ENTRANCE_SECONDS_V399.includes(n) ? n : 10;
+    }
+    function entranceListV399() {
+      const out = {};
+      Object.entries(ENTRANCE_DEFAULTS_V399).forEach(([no, item]) => { out[no] = { no: Number(no), images: [...item.images], seconds: item.seconds, builtIn: true }; });
+      Object.entries(entranceMapV399 || {}).forEach(([no, item]) => {
+        if (!/^\d{1,7}$/.test(no) || !item) return;
+        if (item.off) { if (out[no]) out[no].off = true; return; }
+        const images = cleanEntranceImagesV399(item.images);
+        if (images.length) out[no] = { no: Number(no), images, seconds: entranceSecondsV399(item.seconds), builtIn: false };
+      });
+      return out;
+    }
+    function entranceSrcV399(src) {
+      return /^https:/i.test(src) ? src : `${location.origin}${location.pathname.replace(/[^/]*$/, "")}${src}`;
+    }
+    function entranceIsVideoV399(src) {
+      return /\.(mp4|webm)(\?|#|$)/i.test(src);
+    }
+    function preloadEntranceV399() {
+      Object.values(entranceListV399()).forEach(item => {
+        if (item.off) return;
+        item.images.forEach(src => {
+          if (entranceIsVideoV399(src) || entrancePreloadV399.has(src)) return;
+          const img = new Image();
+          img.src = entranceSrcV399(src);
+          entrancePreloadV399.set(src, img);
+        });
+      });
+    }
+    function watchEntranceV399(db) {
+      preloadEntranceV399();
+      if (entranceRefV399 || !db) return;
+      try {
+        entranceRefV399 = db.ref("seasonSettings/entranceV399");
+        entranceRefV399.on("value", snapshot => {
+          entranceMapV399 = snapshot.val() || {};
+          preloadEntranceV399();
+          const box = document.getElementById("entranceEditorV399");
+          if (box && !box.contains(document.activeElement)) box.outerHTML = renderEntranceEditorV399();
+        }, () => { entranceMapV399 = entranceMapV399 || {}; });
+      } catch (error) { entranceRefV399 = null; }
+    }
+
+    function checkEntranceV399(payload, options) {
+      if (!options?.intro) return;
+      const current = payload && !activeEntryShowV363(payload) ? getBroadcastOverlayGroupV301(payload) : null;
+      const key = current ? overlayResultKeyV307(current.target, current.group) : "";
+      if (entranceSeenV399 === null) {
+        // First data after opening: a heat that is already on screen is not replayed.
+        entranceSeenV399 = new Set(key ? [key] : []);
+        return;
+      }
+      if (!current || entranceSeenV399.has(key)) return;
+      entranceSeenV399.add(key);
+      if (overlayGroupFinishedV307(current.group, current.target)) return;
+      queueEntranceGroupV399(current.target, current.group);
+    }
+    function queueEntranceGroupV399(target, group) {
+      const list = entranceListV399();
+      const stage = target.isFinal ? (target.title || "결승") : [target.stageName || target.stage?.name || "", group.name || ""].filter(Boolean).join(" · ");
+      (group.slots || [])
+        .filter(slot => slot && !slot.isEmptyLane && list[Number(slot.memberNo)] && !list[Number(slot.memberNo)].off)
+        .sort((a, b) => Number(a.lane) - Number(b.lane))
+        .forEach(slot => entranceQueueV399.push({ ...list[Number(slot.memberNo)], name: String(slot.name || slot.nickname || ""), team: String(slot.team || ""), lane: slot.lane, stage }));
+      playNextEntranceV399();
+    }
+    function playNextEntranceV399() {
+      if (entranceShowingV399 || !entranceQueueV399.length) return;
+      // Let the winner's big name finish first; both sit in the middle of the screen.
+      const wait = Math.max(0, Number(overlayResultShowV307?.winnerUntil || 0) - Date.now());
+      if (wait > 0) { entranceTimersV399.push(setTimeout(playNextEntranceV399, wait + 150)); return; }
+      const item = entranceQueueV399.shift();
+      entranceShowingV399 = item;
+      ensureEntranceStyleV399();
+      let layer = document.getElementById("entranceV399");
+      if (!layer) { layer = document.createElement("div"); layer.id = "entranceV399"; document.body.appendChild(layer); }
+      const lane = item.lane ? `<span class="ent-lane-v399">${escapeHtml(item.lane)}레인</span>` : "";
+      layer.className = "ent-v399";
+      layer.innerHTML = `<div class="ent-card-v399">
+        <div class="ent-media-v399" id="entranceMediaV399"></div>
+        <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong><em>#${escapeHtml(item.no)}</em> ${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
+      </div>`;
+      const total = item.seconds * 1000;
+      const each = total / item.images.length;
+      item.images.forEach((src, index) => entranceTimersV399.push(setTimeout(() => showEntranceMediaV399(src), index * each)));
+      entranceTimersV399.push(setTimeout(() => { layer.classList.add("is-out"); }, total - 450));
+      entranceTimersV399.push(setTimeout(() => {
+        layer.remove();
+        entranceShowingV399 = null;
+        playNextEntranceV399();
+      }, total + 150));
+    }
+    function showEntranceMediaV399(src) {
+      const box = document.getElementById("entranceMediaV399");
+      if (!box) return;
+      const url = escapeAttr(entranceSrcV399(src));
+      box.innerHTML = entranceIsVideoV399(src)
+        ? `<video src="${url}" autoplay muted loop playsinline></video>`
+        : `<img src="${url}" alt="" />`;
+    }
+    function stopEntranceV399() {
+      entranceTimersV399.forEach(clearTimeout);
+      entranceTimersV399 = [];
+      entranceQueueV399 = [];
+      entranceShowingV399 = null;
+      document.getElementById("entranceV399")?.remove();
+    }
+
+    // Studio preview (&demo=intro&introNo=1066): the example heat with that member in lane 2, replayed in a loop.
+    function startEntranceDemoV399() {
+      watchEntranceV399(initFirebase());
+      const payload = obsDemoPayloadV392("pre");
+      const wanted = Number(getHashParams().get("introNo")) || 0;
+      const token = ++entranceDemoTokenV399;
+      const run = () => {
+        if ((getHashParams().get("demo") || "") !== "intro" || token !== entranceDemoTokenV399) return;
+        const list = entranceListV399();
+        const no = list[wanted] ? wanted : Number(Object.keys(list).find(key => !list[key].off) || 1066);
+        const g = payload.qualifierRounds[0].stages[0].groups[0];
+        const slot = g.slots[1];
+        slot.memberNo = no;
+        slot.name = slot.nickname = String(memberCacheV331?.[no]?.nickname || "등장 선수");
+        renderBroadcastOverlayV301(payload);
+        stopEntranceV399();
+        if (!list[no]) return;
+        queueEntranceGroupV399({ ...payload.qualifierRounds[0].stages[0], stageName: payload.qualifierRounds[0].stages[0].name }, g);
+        setTimeout(run, (list[no].seconds + 3) * 1000);
+      };
+      overlayResultSeenV307 = null;
+      updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
+      setTimeout(run, 600);
+    }
+
+    function ensureEntranceStyleV399() {
+      if (document.getElementById("entranceStyleV399")) return;
+      const style = document.createElement("style");
+      style.id = "entranceStyleV399";
+      style.textContent = [
+        `#entranceV399{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,.55) 0%,rgba(0,0,0,.25) 55%,rgba(0,0,0,0) 80%);animation:entFadeV399 .35s ease-out both}`,
+        `#entranceV399.is-out{animation:entOutV399 .45s ease-in both}`,
+        `#entranceV399 .ent-card-v399{display:flex;flex-direction:column;align-items:center;gap:1.2vh;animation:entPopV399 .55s cubic-bezier(.2,1.4,.4,1) both}`,
+        `#entranceV399 .ent-media-v399{display:flex;align-items:center;justify-content:center;min-height:20vh}`,
+        `#entranceV399 .ent-media-v399 img,#entranceV399 .ent-media-v399 video{display:block;max-height:68vh;max-width:70vw;border-radius:1.4vh;border:.45vh solid #f5b82e;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 5vh rgba(245,184,46,.45);animation:entSwapV399 .4s ease-out both;background:#000}`,
+        `#entranceV399 .ent-cap-v399{display:flex;align-items:stretch;background:linear-gradient(90deg,#111 0%,#1d1d1d 100%);border-radius:1vh;overflow:hidden;box-shadow:0 1vh 3vh rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;transform:skewX(-8deg)}`,
+        `#entranceV399 .ent-cap-v399>*{transform:skewX(8deg)}`,
+        `#entranceV399 .ent-lane-v399{display:flex;align-items:center;padding:0 2vh;background:#e10600;font-weight:900;font-size:2.6vh;letter-spacing:.05em}`,
+        `#entranceV399 .ent-who-v399{display:flex;flex-direction:column;justify-content:center;padding:1vh 2.6vh;min-width:24vh}`,
+        `#entranceV399 .ent-who-v399 small{font-size:1.6vh;color:#f5b82e;font-weight:800;letter-spacing:.08em}`,
+        `#entranceV399 .ent-who-v399 strong{font-size:4.2vh;line-height:1.1;font-weight:900;white-space:nowrap}`,
+        `#entranceV399 .ent-who-v399 strong em{font-style:normal;color:#f5b82e}`,
+        `#entranceV399 .ent-who-v399 span{font-size:1.8vh;color:#c9d3de;font-weight:700}`,
+        `#entranceV399 .ent-tag-v399{display:flex;align-items:center;padding:0 2.2vh;background:#f5b82e;color:#111;font-weight:900;font-size:2.2vh;letter-spacing:.12em}`,
+        `@keyframes entFadeV399{from{opacity:0}to{opacity:1}}`,
+        `@keyframes entOutV399{from{opacity:1}to{opacity:0}}`,
+        `@keyframes entPopV399{0%{opacity:0;transform:scale(.6) translateY(6vh)}100%{opacity:1;transform:none}}`,
+        `@keyframes entSwapV399{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}`
+      ].join("\n");
+      document.head.appendChild(style);
+    }
+
+    // Studio editor: admins pick a member number, its images (site files or https addresses) and how long they stay.
+    function renderEntranceEditorV399() {
+      const admin = isAdminUser();
+      const list = Object.values(entranceListV399()).sort((a, b) => a.no - b.no);
+      const rows = list.map(item => {
+        const thumbs = item.images.map(src => entranceIsVideoV399(src)
+          ? `<span class="ent-thumb-v399 is-video">영상</span>`
+          : `<img class="ent-thumb-v399" src="${escapeAttr(entranceSrcV399(src))}" alt="" loading="lazy" />`).join("");
+        const nick = memberCacheV331?.[item.no]?.nickname || "";
+        return `<div class="ent-row-v399 ${item.off ? "is-off" : ""}">
+          <div class="ent-row-head-v399"><b>#${escapeHtml(item.no)}</b>${nick ? `<span>${escapeHtml(nick)}</span>` : ""}<small>${item.off ? "꺼짐" : `${item.seconds}초 · ${item.images.length}장`}</small></div>
+          <div class="ent-thumbs-v399">${thumbs}</div>
+          <div class="ent-row-acts-v399">
+            <button type="button" class="ghost" onclick="previewEntranceV399(${item.no})" ${item.off ? "disabled" : ""}>미리보기</button>
+            ${admin ? (item.off ? `<button type="button" class="ghost" onclick="toggleEntranceV399(${item.no}, true)">다시 켜기</button>` : `<button type="button" class="ghost" onclick="editEntranceV399(${item.no})">고치기</button><button type="button" class="ghost obs-del-v392" onclick="toggleEntranceV399(${item.no}, false)">${item.builtIn ? "끄기" : "삭제"}</button>`) : ""}
+          </div>
+        </div>`;
+      }).join("") || `<p class="obs-hint-v392">아직 등록된 선수가 없어요.</p>`;
+      const form = admin ? `<div class="ent-form-v399">
+          <b class="obs-label-v392">선수 추가 · 고치기</b>
+          <div class="ent-form-row-v399"><input class="mini-input" id="entNoV399" inputmode="numeric" placeholder="회원 번호 (예: 1066)" /><select class="mini-input" id="entSecV399">${ENTRANCE_SECONDS_V399.map(n => `<option value="${n}" ${n === 10 ? "selected" : ""}>${n}초</option>`).join("")}</select></div>
+          <textarea class="mini-input" id="entImgV399" rows="3" placeholder="이미지·GIF 주소를 한 줄에 하나씩 (https://...로 시작하는 주소, 또는 media/entrance/파일이름)"></textarea>
+          <button type="button" onclick="saveEntranceFormV399()">저장</button>
+          <p class="obs-hint-v392">여러 장을 넣으면 정한 시간 동안 차례로 바뀌어요. 이미지 주소는 이미지를 길게 눌러 "이미지 주소 복사"로 얻을 수 있어요.</p>
+        </div>` : `<p class="obs-hint-v392">관리자 계정에서 선수를 추가하거나 고칠 수 있어요.</p>`;
+      return `<section class="obs-card-v392" id="entranceEditorV399">
+        <b class="obs-label-v392">🎬 선수 등장 짤</b>
+        <p class="obs-hint-v392">이 선수들이 든 조가 방송의 다음 경기가 되면, 화면 가운데에 짤이 정한 시간 동안 나와요.</p>
+        <div class="ent-list-v399">${rows}</div>
+        ${form}
+      </section>`;
+    }
+    function previewEntranceV399(no) {
+      entrancePreviewNoV399 = String(no || "");
+      obsStudioSceneV392 = "intro";
+      renderObsStudioV392();
+      document.getElementById("obsPreviewV392")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    function editEntranceV399(no) {
+      const item = entranceListV399()[no];
+      if (!item) return;
+      document.getElementById("entNoV399").value = String(no);
+      document.getElementById("entSecV399").value = String(item.seconds);
+      document.getElementById("entImgV399").value = item.images.join("\n");
+      document.getElementById("entImgV399").focus();
+    }
+    async function writeEntranceV399(no, value) {
+      const db = initFirebase();
+      if (!db || !isAdminUser()) throw new Error("관리자 계정에서만 바꿀 수 있어요.");
+      const settings = await db.ref(SEASON_SETTINGS_PATH).get().then(snapshot => snapshot.val()).catch(() => null);
+      if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`entranceV399/${no}`]: value, updatedAt: Date.now() });
+      else if (value) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], entranceV399: { [no]: value }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+      entranceMapV399 = { ...(entranceMapV399 || {}), [no]: value };
+      if (!value) delete entranceMapV399[no];
+    }
+    async function saveEntranceFormV399() {
+      const no = Number(String(document.getElementById("entNoV399")?.value || "").replace(/[^\d]/g, ""));
+      const seconds = entranceSecondsV399(document.getElementById("entSecV399")?.value);
+      const raw = String(document.getElementById("entImgV399")?.value || "").split(/\s+/).filter(Boolean);
+      const images = cleanEntranceImagesV399(raw);
+      if (!no || no > 9999999) return alert("회원 번호를 숫자로 넣어 주세요.");
+      if (!images.length) return alert("이미지 주소를 넣어 주세요. https://로 시작해야 해요.");
+      if (images.length < raw.length && !confirm(`주소 ${raw.length - images.length}개는 쓸 수 없어서 빼고 저장할까요?\n(https://로 시작하는 주소만 쓸 수 있어요)`)) return;
+      try {
+        await writeEntranceV399(no, { images, seconds, updatedAt: Date.now() });
+        entrancePreviewNoV399 = String(no);
+        obsStudioSceneV392 = "intro";
+        renderObsStudioV392();
+      } catch (error) { alert(error?.message || "저장하지 못했어요."); }
+    }
+    async function toggleEntranceV399(no, on) {
+      const item = entranceListV399()[no];
+      if (!item) return;
+      if (!on && !confirm(`#${no} 선수의 등장 짤을 ${item.builtIn ? "끌까요" : "삭제할까요"}?`)) return;
+      try {
+        // Built-in entries are switched off with a marker; entries made here are simply removed.
+        await writeEntranceV399(no, on ? null : (item.builtIn ? { off: true, updatedAt: Date.now() } : null));
+        renderObsStudioV392();
+      } catch (error) { alert(error?.message || "저장하지 못했어요."); }
+    }
+    function ensureEntranceEditorStyleV399() {
+      if (document.getElementById("entranceEditorStyleV399")) return;
+      const style = document.createElement("style");
+      style.id = "entranceEditorStyleV399";
+      const S = "#obsStudioV392";
+      style.textContent = [
+        `${S} .ent-list-v399{display:flex;flex-direction:column;gap:10px;margin:10px 0}`,
+        `${S} .ent-row-v399{border:1px solid #e5e7eb;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}`,
+        `${S} .ent-row-v399.is-off{opacity:.55}`,
+        `${S} .ent-row-head-v399{display:flex;gap:8px;align-items:baseline}`,
+        `${S} .ent-row-head-v399 b{font-size:17px}`,
+        `${S} .ent-row-head-v399 small{margin-left:auto;color:#6b7280}`,
+        `${S} .ent-thumbs-v399{display:flex;gap:6px;flex-wrap:wrap}`,
+        `${S} .ent-thumb-v399{width:64px;height:64px;object-fit:cover;border-radius:8px;background:#111;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:12px}`,
+        `${S} .ent-row-acts-v399{display:flex;gap:6px}`,
+        `${S} .ent-row-acts-v399 button{flex:1;min-height:40px}`,
+        `${S} .ent-form-v399{display:flex;flex-direction:column;gap:8px;border-top:1px solid #e5e7eb;padding-top:12px}`,
+        `${S} .ent-form-row-v399{display:grid;grid-template-columns:1fr 96px;gap:8px}`,
+        `${S} .ent-form-v399 textarea{min-height:76px;font-size:14px}`
+      ].join("\n");
+      document.head.appendChild(style);
+    }
+
+    Object.assign(window, { previewEntranceV399, editEntranceV399, saveEntranceFormV399, toggleEntranceV399 });
 
     Object.assign(window, { openObsStudioV392, selectObsScreenV392, setObsSceneV392, setObsOptV392, renameObsScreenV392, addObsScreenV392, deleteObsScreenV392, resetObsScreenV392, copyObsUrlV392 });
 
@@ -13814,6 +14113,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         // v380: where the event bar sits (center is the default when the tower is on top).
         barFromSetting: !params.has("bar") && !params.has("banner"),
         barSide: ["left", "right", "center"].includes(params.get("bar")) ? params.get("bar") : (!params.has("banner") && overlayBarSettingV389() !== "off" ? overlayBarSettingV389() : ""),
+        // v399: &intro=0 turns off the players' entrance images.
+        intro: params.get("intro") !== "0",
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
       };
     }
@@ -14377,7 +14678,10 @@ function normalizePlayerForFinal(player, extra = {}) {
       clearTimeout(overlayResultTimerV307);
       // v392: the studio preview draws example players without reading Firebase.
       const demoKind = String(getHashParams().get("demo") || "");
+      stopEntranceV399();
       if (["pre", "win", "entry"].includes(demoKind)) { startObsDemoV392(demoKind); return; }
+      if (demoKind === "intro") { startEntranceDemoV399(); return; }
+      entranceSeenV399 = null;
       renderBroadcastOverlayV301(null, "라이브 연결중");
       const db = initFirebase();
       if (!db) {
@@ -14385,6 +14689,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         return;
       }
       const options = getBroadcastOverlayOptionsV301();
+      if (options.intro) watchEntranceV399(db);
       const normalize = raw => {
         if (!raw) return null;
         if (raw.state && raw.state.qualifierRounds) return raw.state;
@@ -14397,6 +14702,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           const payload = normalize(snapshot.val());
           updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
           renderBroadcastOverlayV301(payload, "송출 데이터가 아직 없습니다");
+          checkEntranceV399(payload, getBroadcastOverlayOptionsV301());
         };
       } else {
         broadcastOverlayRefV301 = db.ref(PUBLIC_LIVE_PATH).orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT);
@@ -14425,6 +14731,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           const payload = latest ? normalize(latest.item) : null;
           updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
           renderBroadcastOverlayV301(payload, waitMessage);
+          checkEntranceV399(payload, getBroadcastOverlayOptionsV301());
         };
       }
       broadcastOverlayRefV301.on("value", broadcastOverlayHandlerV301, error => {
@@ -14666,7 +14973,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         // v384: keep the roster-to-member links that live next to the season settings.
         const live = await db.ref(`${SEASON_SETTINGS_PATH}/links`).get().then(snapshot => snapshot.val()).catch(() => null);
         const liveMerges = await db.ref(`${SEASON_SETTINGS_PATH}/merges`).get().then(snapshot => snapshot.val()).catch(() => null);
-        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, ...(live ? { links: live } : {}), ...(liveMerges ? { merges: liveMerges } : {}), updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+        // v399: the players' entrance images live here too.
+        const liveEntrance = await db.ref(`${SEASON_SETTINGS_PATH}/entranceV399`).get().then(snapshot => snapshot.val()).catch(() => null);
+        await db.ref(SEASON_SETTINGS_PATH).set({ points: clean.points, seasons: clean.seasons, ...(live ? { links: live } : {}), ...(liveMerges ? { merges: liveMerges } : {}), ...(liveEntrance ? { entranceV399: liveEntrance } : {}), updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
         seasonViewV306.settings = clean;
         renderSeasonPageV306();
         return true;
