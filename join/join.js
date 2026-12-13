@@ -168,7 +168,7 @@
         db.ref(`memberPrivate/${no}`).get().then(s => s.val()).catch(() => null)
       ]);
       if (!m || m.ownerUid !== uid) return null;
-      return { no, nickname: m.nickname || "", team: m.team || "", realName: p?.realName || "", parentNo: m.parentNo || "" };
+      return { no, nickname: m.nickname || "", team: m.team || "", realName: p?.realName || "", parentNo: m.parentNo || "", relation: m.relation || "" };
     }));
     ui.family = rows.filter(Boolean).sort((a, b) => (a.no === ui.primaryNo ? -1 : b.no === ui.primaryNo ? 1 : a.no - b.no));
     if (ui.checkin) await loadCheckedIn();
@@ -227,7 +227,7 @@
         if (code.includes("too-many-requests")) return fail(friendlyError(error));
         if (code.includes("network")) return fail(friendlyError(error));
         const locked = noteFail();
-        return fail(locked ? "5번 틀려서 5분 동안 막혔어요. 자녀 번호가 아니라 보호자 번호로 로그인하세요." : "회원번호나 비밀번호가 맞지 않아요. 자녀는 보호자 번호로 로그인해요.");
+        return fail(locked ? "5번 틀려서 5분 동안 막혔어요. 가족 번호가 아니라 보호자 번호로 로그인하세요." : "회원번호나 비밀번호가 맞지 않아요. 가족은 보호자 번호로 로그인해요.");
       }
       clearFails();
       await loadFamily();
@@ -279,18 +279,19 @@
     const realName = cleanName(form.realName.value, 30);
     const nickname = cleanName(form.nickname.value, 20);
     const team = cleanName(form.team.value, 20);
-    if (!realName) return fail("자녀 본명을 써 주세요.");
-    if (!nickname) return fail("자녀 닉네임을 써 주세요.");
+    const relation = cleanName(form.relation.value, 10) || "자녀";
+    if (!realName) return fail("가족 본명을 써 주세요.");
+    if (!nickname) return fail("가족 닉네임을 써 주세요.");
     if (!ui.primaryNo) return fail("보호자 정보를 못 찾았어요. 다시 로그인해 주세요.");
     if (ui.family.length >= 10) return fail("한 계정에 10명까지 넣을 수 있어요.");
     await busy(async () => {
       const uid = auth.currentUser.uid;
-      const no = await claimMemberNo({ nickname, ownerUid: uid, parentNo: String(ui.primaryNo), ...(team ? { team } : {}) });
+      const no = await claimMemberNo({ nickname, ownerUid: uid, parentNo: String(ui.primaryNo), relation, ...(team ? { team } : {}) });
       await db.ref(`memberPrivate/${no}`).set({ realName });
       await db.ref(`members/${ui.primaryNo}/children/${no}`).set(true);
       await db.ref(`memberAccounts/${uid}/nos/${no}`).set(true);
       await loadFamily();
-      ui.message = `${nickname} 추가 완료 · 회원번호 ${no}`;
+      ui.message = `${nickname}(${relation}) 추가 완료 · 회원번호 ${no}`;
       go(ui.checkin ? "checkin" : "family");
     });
   }
@@ -364,6 +365,21 @@
       await db.ref(`members/${no}/team`).set(team || null);
       member.team = team;
       ui.message = team ? `${member.nickname} 팀명: ${team}` : `${member.nickname} 팀명을 지웠어요.`;
+      render();
+    });
+  }
+
+  // v399: family members carry a relation (자녀, 배우자, 형제 …) shown instead of the fixed "자녀".
+  async function changeRelation(no) {
+    const member = ui.family.find(item => item.no === no);
+    if (!member || no === ui.primaryNo) return;
+    const answer = window.prompt(`${member.nickname} 관계 (예: 자녀, 배우자, 형제)`, member.relation || "자녀");
+    if (answer === null) return;
+    const relation = cleanName(answer, 10) || "자녀";
+    await busy(async () => {
+      await db.ref(`members/${no}/relation`).set(relation);
+      member.relation = relation;
+      ui.message = `${member.nickname} 관계: ${relation}`;
       render();
     });
   }
@@ -748,7 +764,7 @@
     }
     if (ui.qrNo) return;
     if (ui.view === "live") return render();
-    // On 내 가족 the 자녀 추가 form may be half typed: redraw only when the banner changed and nobody is typing.
+    // On 내 가족 the 가족 추가 form may be half typed: redraw only when the banner changed and nobody is typing.
     if (ui.view === "family" && liveBanner() + navBar() !== before && !(document.activeElement && root.contains(document.activeElement) && document.activeElement.matches("input")) && !Array.from(root.querySelectorAll('form[data-form="child"] input[name="realName"], form[data-form="child"] input[name="nickname"]')).some(input => input.value)) render();
   }
   let liveTimer = 0;
@@ -914,7 +930,7 @@
         ${pinInput("pin2", "비밀번호 확인", "new-password")}
         ${notes()}
         <button class="btn" type="submit" ${dis()}>${ui.busy ? "가입하는 중…" : "가입하고 회원번호 받기"}</button>
-        <div class="hint c" style="margin-top:12px">자녀는 보호자가 가입한 뒤 "자녀 추가"로 넣어요.</div>
+        <div class="hint c" style="margin-top:12px">가족은 보호자가 가입한 뒤 "가족 추가"로 넣어요.</div>
       </form>
       ${shareCard()}`;
   }
@@ -923,7 +939,7 @@
     return `${header("선수 로그인")}${venueBox()}${tabs()}
       <form data-form="login" novalidate>
         <label for="no">회원번호</label><input class="in" id="no" name="no" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="username" placeholder="예: 1024" required />
-        <div class="hint">자녀는 보호자 회원번호로 로그인해요.</div>
+        <div class="hint">가족은 보호자 회원번호로 로그인해요.</div>
         ${pinInput("pin", "비밀번호 (숫자 4자리)", "current-password")}
         ${notes()}
         <button class="btn" type="submit" ${dis()}>${ui.busy ? "확인하는 중…" : "로그인"}</button>
@@ -934,7 +950,7 @@
 
   function viewReset() {
     return `${header("비밀번호 새로 만들기")}
-      <div class="card muted">경기장 관리자에게 회원번호를 말하면 <b>8자리 코드</b>를 줘요. 코드는 하루 동안 쓸 수 있어요. 자녀 번호도 같이 옮겨져요.</div>
+      <div class="card muted">경기장 관리자에게 회원번호를 말하면 <b>8자리 코드</b>를 줘요. 코드는 하루 동안 쓸 수 있어요. 가족 번호도 같이 옮겨져요.</div>
       <form data-form="reset" novalidate>
         <label for="no">보호자 회원번호</label><input class="in" id="no" name="no" inputmode="numeric" pattern="[0-9]*" maxlength="7" required />
         <label for="code">관리자에게 받은 코드</label><input class="in" id="code" name="code" maxlength="8" autocapitalize="characters" autocomplete="one-time-code" required />
@@ -1047,7 +1063,7 @@
 
   function familyRows(withCheck) {
     return ui.family.map(member => {
-      const role = member.no === ui.primaryNo ? "보호자" : "자녀";
+      const role = member.no === ui.primaryNo ? "보호자" : (member.relation || "자녀");
       const checked = ui.checkedIn[member.no];
       const right = withCheck
         ? (checked ? `<span class="tag ok">참석 ✓</span><button type="button" class="small-btn" data-cancel="${member.no}" ${dis()}>취소</button>` : "")
@@ -1055,7 +1071,7 @@
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
       const teamText = member.team ? ` · ${esc(member.team)}` : "";
-      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button></div>`;
+      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>${member.no === ui.primaryNo ? "" : `<button type="button" class="small-btn" data-relation="${member.no}" ${dis()}>관계 바꾸기</button>`}</div>`;
       const shownToday = checked ? checked.nickname : (withCheck ? "" : getTodayNick(member.no));
       const todayName = shownToday && shownToday !== member.nickname ? ` → 오늘 <b class="today">${esc(shownToday)}</b>` : "";
       const row = `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}${todayName}</span></div>${right}${edit}</${tag}>`;
@@ -1065,12 +1081,14 @@
   }
 
   function addChildCard() {
-    return `<form class="card dash" data-form="child" novalidate><b>+ 자녀 추가</b>
-      <label for="childReal">자녀 본명</label><input class="in" id="childReal" name="realName" maxlength="30" placeholder="예: 김하준" />
-      <label for="childNick">자녀 닉네임</label><input class="in" id="childNick" name="nickname" maxlength="20" placeholder="예: 하준" />
-      <label for="childTeam">자녀 팀명</label><input class="in" id="childTeam" name="team" maxlength="20" value="${esc(ui.family.find(item => item.no === ui.primaryNo)?.team || "")}" placeholder="팀이 없으면 비워 두세요" />
+    return `<form class="card dash" data-form="child" novalidate><b>+ 가족 추가</b>
+      <label for="childReal">본명</label><input class="in" id="childReal" name="realName" maxlength="30" placeholder="예: 김하준" />
+      <label for="childNick">닉네임</label><input class="in" id="childNick" name="nickname" maxlength="20" placeholder="예: 하준" />
+      <label for="childRel">관계</label><input class="in" id="childRel" name="relation" maxlength="10" list="relationsV399" autocomplete="off" placeholder="예: 자녀, 배우자, 형제" />
+      <datalist id="relationsV399"><option value="자녀"><option value="배우자"><option value="형제"><option value="자매"><option value="남매"><option value="부모"><option value="친척"><option value="지인"></datalist>
+      <label for="childTeam">팀명</label><input class="in" id="childTeam" name="team" maxlength="20" value="${esc(ui.family.find(item => item.no === ui.primaryNo)?.team || "")}" placeholder="팀이 없으면 비워 두세요" />
       <button class="btn" type="submit" style="margin-top:14px;padding:12px" ${dis()}>추가하고 회원번호 받기</button>
-      <div class="hint">자녀는 보호자 비밀번호로 같이 관리해요. 회원번호는 따로 나와요.</div></form>`;
+      <div class="hint">가족은 보호자 비밀번호로 같이 관리해요. 회원번호는 따로 나와요.</div></form>`;
   }
 
   function viewFamily() {
@@ -1079,9 +1097,9 @@
       ${notes()}
       ${liveBanner()}
       <div class="card">${familyRows(false) || `<div class="muted">회원 정보를 못 불러왔어요. 다시 로그인해 주세요.</div>`}</div>
-      ${addChildCard()}
       ${ui.checkin ? "" : `<div class="card muted">경기장에 가면 붙어 있는 <b>참석 QR</b>을 찍어서 참석을 눌러요. 참석한 사람만 그날 경기에 나갈 수 있어요.</div>`}
-      ${shareCard()}`;
+      ${shareCard()}
+      ${addChildCard()}`;
   }
 
   function viewCheckin() {
@@ -1104,7 +1122,7 @@
   }
 
   root.addEventListener("click", event => {
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -1132,6 +1150,7 @@
     if (target.dataset.act === "install") { if (window.mtmInstallV342) window.mtmInstallV342.prompt().then(outcome => { if (outcome === "accepted") ui.installed = true; render(); }); return; }
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));
     if (target.dataset.team) return changeTeam(Number(target.dataset.team));
+    if (target.dataset.relation) return changeRelation(Number(target.dataset.relation));
     if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr), getTodayNick(Number(target.dataset.qr)));
     if (target.dataset.nick) return changeTodayNick(Number(target.dataset.nick));
     if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }

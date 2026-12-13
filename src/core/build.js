@@ -53,14 +53,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 398,
-    label: "BUILD v398 CLASS PICK",
-    title: "MINI4WD TOURNAMENT MAKER - v398 CLASS PICK",
+    version: 399,
+    label: "BUILD v399 FAMILY RELATION",
+    title: "MINI4WD TOURNAMENT MAKER - v399 FAMILY RELATION",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 398,
-      app: 398,
+      build: 399,
+      app: 399,
       css: 364,
       operatorMobileCss: 358,
       og: 51

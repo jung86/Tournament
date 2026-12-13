@@ -9798,7 +9798,7 @@ function parseBooleanCell(value, defaultValue = false) {
           ? `<button type="button" class="ghost mp-leave-v382" onclick="leaveMemberV382(${item.no})" ${draft ? "" : "disabled"}>참가 취소</button>`
           : `<button type="button" class="mp-join-v382" onclick="joinMemberV382(${item.no})" ${draft ? "" : "disabled"}>검차 OK · 경기 참가</button>`;
         const real = admin && memberRealNamesV331[item.no]?.realName ? `<span>${escapeHtml(memberRealNamesV331[item.no].realName)}</span>` : "";
-        const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 자녀</span>` : "";
+        const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 ${escapeHtml(item.relation || "자녀")}</span>` : "";
         const linkedRoster = memberLinkedRosterV384(item.no);
         const linkNote = linkedRoster.length ? `<span class="mp-link-v384">🔗 등록 선수 ${linkedRoster.map(player => `#${playerNoOfV329(player)}`).join(", ")} 기록 합쳐짐</span>` : "";
         const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost mp-mergebtn-v387" onclick="mergeMemberV387(${item.no})">합치기</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
@@ -10209,7 +10209,7 @@ function parseBooleanCell(value, defaultValue = false) {
         .sort((a, b) => b.no - a.no);
       const rows = members.slice(0, 300).map(item => {
         const children = Object.keys(item.children || {}).map(no => `#${no}`).join(" ");
-        const family = item.parentNo ? `#${escapeHtml(item.parentNo)}의 자녀` : (children ? `자녀 ${escapeHtml(children)}` : "-");
+        const family = item.parentNo ? `#${escapeHtml(item.parentNo)}의 ${escapeHtml(item.relation || "자녀")}` : (children ? `가족 ${escapeHtml(children)}` : "-");
         const checked = memberCheckinsV331[item.no] ? `<span class="pill">오늘 참석</span>` : "";
         const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임 수정</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀 수정</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
         return `<tr><td data-label="회원번호"><span class="player-no-v329">#${item.no}</span></td><td data-label="닉네임"><b>${escapeHtml(item.nickname || "")}</b> ${checked}</td><td data-label="팀명">${escapeHtml(item.team || "-")}</td>${admin ? `<td data-label="본명">${escapeHtml(memberRealNamesV331[item.no]?.realName || "")}</td>` : ""}<td data-label="가족">${family}</td>${admin ? `<td data-label="관리"><div class="member-actions-v331">${actions}</div></td>` : ""}</tr>`;

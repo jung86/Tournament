@@ -122,3 +122,4 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .res-v362 .ev-main b{white-space:normal}
 .share-v394 .share-btns-v394{display:grid;grid-template-columns:1fr 1fr;gap:8px}.share-v394 .share-btns-v394 .btn{margin-top:10px;padding:12px 8px;font-size:15px}.share-v394 .btn.gold,.share-v394 a.btn{margin-top:10px}
 .class-ranks-v396{display:flex;flex-direction:column;gap:6px;margin:12px 0 6px}.class-rank-v396{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;width:100%;padding:10px 12px;border:1px solid #33483b;border-radius:12px;background:#121e18;color:#eee9df;font-size:14px;text-align:left;cursor:pointer}.class-rank-v396 .cr-name{font-weight:800}.class-rank-v396 .cr-pt b{color:#f8d56b;font-size:17px}.class-rank-v396 .cr-rank{color:#9e968a}.class-rank-v396 .cr-rank b{color:#eee9df;font-size:16px}
+.mem-btns:has(> :nth-child(4)){grid-template-columns:repeat(2,1fr)}
