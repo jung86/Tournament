@@ -11909,7 +11909,7 @@ function exportTournamentCsv() {
       const kind = recordKindV350(record);
       const kindBtn = (to, label) => `<button type="button" class="ghost" data-app-action="set-dashboard-record-kind" data-kind="${to}" ${ids}>${label}</button>`;
       const admin = options.readOnly !== true && isAdminUser() && record.id
-        ? `<div class="dr-admin-v345">${kind === "normal" ? kindBtn("trophy", "🏆 상패전으로")
+        ? `<div class="dr-admin-v345">${kind === "normal" ? kindBtn("trophy", "🏆 상패전으로") + kindBtn("grand", "👑 왕중왕전으로")
           : kind === "trophy" ? kindBtn("grand", "👑 왕중왕전으로") + kindBtn("normal", "일반으로")
           : kindBtn("trophy", "🏆 상패전으로") + kindBtn("normal", "일반으로")}<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button></div>`
         : "";
