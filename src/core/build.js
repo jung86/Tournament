@@ -53,14 +53,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 395,
-    label: "BUILD v395 JOIN SHARE",
-    title: "MINI4WD TOURNAMENT MAKER - v395 JOIN SHARE",
+    version: 396,
+    label: "BUILD v396 ROUND POINTS",
+    title: "MINI4WD TOURNAMENT MAKER - v396 ROUND POINTS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 395,
-      app: 394,
+      build: 396,
+      app: 396,
       css: 364,
       operatorMobileCss: 358,
       og: 51

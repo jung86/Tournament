@@ -1584,9 +1584,95 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       return athensClasses.some(c => raceClass.includes(c));
     }
 
+    // v395: 포인트전 3회에서 차전별 1위 점수를 관리자가 정할 수 있다. 2·3·4위는 2/1/0 그대로.
+    function defaultPointWinnerScoresV395() {
+      if (isAthensPointClass()) return [3, 3, 3];
+      return [3, 3, 5];
+    }
+
+    function customPointWinnerScoresV395() {
+      const raw = state?.settings?.pointWinnerScores;
+      if (!Array.isArray(raw) || raw.length !== 3) return null;
+      const list = raw.map(Number);
+      return list.every(n => Number.isInteger(n) && n >= 3 && n <= 20) ? list : null;
+    }
+
+    function pointWinnerScoresV395() {
+      return customPointWinnerScoresV395() || defaultPointWinnerScoresV395();
+    }
+
+    function stageHasPointScoresV395(stage) {
+      return (stage?.groups || []).some(group => group && group.points && Object.values(group.points).some(v => v !== null && v !== undefined && v !== ""));
+    }
+
+    function setPointWinnerScoreV395(index, value) {
+      const n = Number(value);
+      if (!Number.isInteger(n) || n < 3 || n > 20 || index < 0 || index > 2) return;
+      const list = pointWinnerScoresV395().slice();
+      list[index] = n;
+      applyPointWinnerScoresV395(list);
+    }
+
+    function resetPointWinnerScoresV395() {
+      applyPointWinnerScoresV395(null);
+    }
+
+    function applyPointWinnerScoresV395(list) {
+      if (state.tournament?.status === "running" && !canModifyTournamentAction("포인트 배점 변경")) return;
+      if (state.tournament?.status === "running") captureOperatorUndoSnapshotV266("포인트 배점 변경");
+      state.settings.pointWinnerScores = list;
+      // 아직 점수를 넣지 않은 포인트 차전에는 바로 적용한다. 이미 점수가 들어간 차전은 그대로 둔다.
+      const round = state.qualifierRounds?.[0];
+      let locked = 0;
+      if (isPointRound(0) && round) {
+        (round.stages || []).forEach(stage => {
+          if (stage.type !== "points") return;
+          if (stageHasPointScoresV395(stage)) { locked += 1; return; }
+          stage.pointOptions = getPointOptions(stage.name);
+        });
+      }
+      if (typeof saveLiveState === "function") saveLiveState();
+      renderOperator();
+      if (locked) showError("이미 점수를 넣은 차전은 바뀌지 않아요. 아직 점수를 넣지 않은 차전부터 적용돼요.");
+    }
+
+    function renderPointWinnerScoresV395() {
+      if (normalizeMatchMode(state.settings.matchMode) !== "points3") return "";
+      ensurePointWinnerStyleV395();
+      const list = pointWinnerScoresV395();
+      const custom = !!customPointWinnerScoresV395();
+      const options = n => Array.from({ length: 18 }, (_, i) => i + 3).map(v => `<option value="${v}" ${v === n ? "selected" : ""}>${v}점</option>`).join("");
+      return `<div class="point-winner-v395">
+        <div class="point-winner-head-v395"><b>차전별 1위 점수</b>${custom ? `<button type="button" class="ghost" style="flex:0 0 auto!important;width:auto!important;max-width:none!important;min-width:0!important;min-height:34px!important;padding:4px 12px!important;font-size:13px!important" onclick="resetPointWinnerScoresV395()">기본으로</button>` : `<small>기본값</small>`}</div>
+        <div class="point-winner-grid-v395">${list.map((n, i) => `<label><span>${i + 1}차전 1위</span><select aria-label="${i + 1}차전 1위 점수" onchange="setPointWinnerScoreV395(${i}, this.value)">${options(n)}</select></label>`).join("")}</div>
+        <small class="point-winner-note-v395">2위 2점 · 3위 1점 · 그 외 0점은 그대로예요.</small>
+      </div>`;
+    }
+
+    function ensurePointWinnerStyleV395() {
+      if (document.getElementById("pointWinnerStyleV395")) return;
+      const style = document.createElement("style");
+      style.id = "pointWinnerStyleV395";
+      style.textContent = `
+        .point-winner-v395{margin-top:10px;padding:10px 12px;border:1px solid #dbe3ef;border-radius:12px;background:#f8fafc;display:grid;gap:8px}
+        .point-winner-head-v395{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px}
+        .point-winner-head-v395 small{color:#64748b;font-weight:600}
+        .point-winner-head-v395 b{white-space:nowrap}
+        html body .point-winner-v395 .point-winner-head-v395 button{flex:0 0 auto!important;width:auto!important;min-width:0!important;min-height:34px!important;padding:4px 12px!important;font-size:13px!important}
+        .point-winner-grid-v395{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+        .point-winner-grid-v395 label{display:grid;gap:4px;margin:0;font-size:12px;font-weight:700;color:#334155}
+        .point-winner-grid-v395 select{min-height:40px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;font-size:15px;font-weight:800;padding:0 8px;width:100%}
+        .point-winner-note-v395{color:#64748b;font-size:12px}`;
+      document.head.appendChild(style);
+    }
+
+    window.setPointWinnerScoreV395 = setPointWinnerScoreV395;
+    window.resetPointWinnerScoresV395 = resetPointWinnerScoresV395;
+
     function getPointOptions(stageName) {
       const match = String(stageName || "").match(/포인트\s*([0-9]+)차전/);
       const num = match ? Number(match[1]) : null;
+      if (normalizeMatchMode(state.settings.matchMode) === "points3" && customPointWinnerScoresV395() && num >= 1 && num <= 3) return [customPointWinnerScoresV395()[num - 1], 2, 1, 0];
       // 비맥스/스톡은 기존 요청대로 포인트 3차 5점룰을 쓰지 않는다.
       if (isAthensPointClass()) return [3, 2, 1, 0];
       // 일반 3회 포인트전만 3차 5점룰. 5회 트리타기는 5회 모두 3/2/1/0으로 고정해 룰 충돌을 막는다.
@@ -4242,7 +4328,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
 
     function renderMatchModeButtonsV323() {
-      return `<div class="btnrow mode-row match-mode-grid-v124 match-mode-grid-v140"><button class="${normalizeMatchMode(state.settings.matchMode) === 'basic' ? "active" : ""}" onclick="setMatchMode('basic')">토너먼트</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points3' ? "active" : ""}" onclick="setMatchMode('points3')">포인트전 3회</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points5Tree' ? "active" : ""}" onclick="setMatchMode('points5Tree')">포인트전 5회</button><button class="${state.settings.matchMode === 'revival' ? "active" : ""}" onclick="setMatchMode('revival')">패자부활</button><button class="${state.settings.matchMode === 'crow' ? "active" : ""}" onclick="setMatchMode('crow')">토너먼트(9강)</button><button class="${isGgpMode() ? "active" : ""}" onclick="setMatchMode('ggp')">GGP 최종전</button></div>`;
+      return `<div class="btnrow mode-row match-mode-grid-v124 match-mode-grid-v140"><button class="${normalizeMatchMode(state.settings.matchMode) === 'basic' ? "active" : ""}" onclick="setMatchMode('basic')">토너먼트</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points3' ? "active" : ""}" onclick="setMatchMode('points3')">포인트전 3회</button><button class="${normalizeMatchMode(state.settings.matchMode) === 'points5Tree' ? "active" : ""}" onclick="setMatchMode('points5Tree')">포인트전 5회</button><button class="${state.settings.matchMode === 'revival' ? "active" : ""}" onclick="setMatchMode('revival')">패자부활</button><button class="${state.settings.matchMode === 'crow' ? "active" : ""}" onclick="setMatchMode('crow')">토너먼트(9강)</button><button class="${isGgpMode() ? "active" : ""}" onclick="setMatchMode('ggp')">GGP 최종전</button></div>${renderPointWinnerScoresV395()}`;
     }
 
     /* v345: 규칙(레인, 회피, 조 편성, 결승 진출자 제외). 준비 중에는 빠른 준비의 맨 아래 "④ 규칙"에 두고
@@ -4862,6 +4948,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
 
     function getPointRuleSummaryText(mode = state.settings.matchMode) {
       if (isPointFiveTreeMode(mode)) return "5회 누적 낮은 점수부터 · 동점 결정전 후 계단식 트리";
+      if (normalizeMatchMode(mode) === "points3" && customPointWinnerScoresV395()) return `1위 점수 ${customPointWinnerScoresV395().map((n, i) => `${i + 1}차 ${n}점`).join(" · ")} · 2/1/0`;
       if (isAthensPointClass()) return "비맥스/스톡 3회 모두 3/2/1/0";
       return "1·2차 3/2/1/0 · 3차 5/2/1/0";
     }
