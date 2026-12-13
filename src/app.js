@@ -12630,6 +12630,92 @@ function exportTournamentCsv() {
       renderDashboardWithRecords(window.__dashboardRecords || [], true);
     }
 
+    /* v405: on an expanded result row, admins link a podium finisher who raced as a venue-registered player
+       (선수번호 without 회원) to a member: seasonSettings/links/{venueId}__{no} = memberNo, same as 회원 연결. */
+    let seasonLinksV405 = null;
+    let seasonLinksLoadingV405 = false;
+    function loadSeasonLinksV405(force = false) {
+      if (seasonLinksLoadingV405 || (seasonLinksV405 && !force)) return;
+      const db = initFirebase();
+      if (!db) return;
+      seasonLinksLoadingV405 = true;
+      readSeasonSettingsLiteV401(db).then(settings => { seasonLinksV405 = { links: settings?.links || {}, merges: settings?.merges || {} }; })
+        .catch(() => { seasonLinksV405 = { links: {}, merges: {} }; })
+        .finally(() => { seasonLinksLoadingV405 = false; if (typeof rerenderDashboardKeepOpenV345 === "function") rerenderDashboardKeepOpenV345(); });
+    }
+    function podiumEntriesV405(record) {
+      const order = { "최종우승": "🥇", "준우승": "🥈", "3위": "🥉" };
+      const seen = new Set();
+      return (record?.rows || []).filter(row => row && order[row.결과]).map(row => {
+        const name = String(row.선수명 || row.닉네임 || "").trim();
+        const no = Number(row.선수번호);
+        const member = row.회원 === true || String(row.선수ID || "") === `m${no}`;
+        const venueId = String(record.venueId || normalizeKey(record.venueName || ""));
+        const key = `${row.결과}|${name}|${no}`;
+        if (!name || seen.has(key)) return null;
+        seen.add(key);
+        return { medal: order[row.결과], name, no: Number.isInteger(no) && no > 0 ? no : 0, member, venueId };
+      }).filter(Boolean);
+    }
+    function renderPodiumLinksV405(record) {
+      if (!isAdminUser() || !record?.id) return "";
+      const entries = podiumEntriesV405(record).filter(item => !item.member);
+      if (!entries.length) return "";
+      if (!seasonLinksV405) loadSeasonLinksV405();
+      const chips = entries.map(item => {
+        if (!item.no || !item.venueId) return `<span class="pl-none-v405">${item.medal} ${escapeHtml(item.name)} · 번호 없음</span>`;
+        const linked = Number(seasonLinksV405?.links?.[seasonLinkKeyV384(item.venueId, item.no)]);
+        const target = isMemberNoV331(linked) ? memberMergeTargetV387(linked, seasonLinksV405?.merges) : 0;
+        return target
+          ? `<button type="button" class="ghost pl-on-v405" onclick="linkPodiumV405(${escapeAttr(JSON.stringify(item.venueId))}, ${item.no}, ${escapeAttr(JSON.stringify(item.name))})">${item.medal} ${escapeHtml(item.name)} → #${target} ${escapeHtml(memberCacheV331[target]?.nickname || "")} ✓</button>`
+          : `<button type="button" class="ghost" onclick="linkPodiumV405(${escapeAttr(JSON.stringify(item.venueId))}, ${item.no}, ${escapeAttr(JSON.stringify(item.name))})">🔗 ${item.medal} ${escapeHtml(item.name)} 회원 연결</button>`;
+      }).join("");
+      return `<div class="dr-admin-v345 dr-podium-link-v405"><small>입상자 연결</small>${chips}</div>`;
+    }
+    function findMemberForLinkV405(answer) {
+      const text = String(answer || "").trim().replace(/^#/, "");
+      if (!text) return [];
+      if (/^\d+$/.test(text)) { const n = Number(text); return isMemberNoV331(n) && memberCacheV331[n] ? [n] : []; }
+      const key = normalizeKey(text.replace(/\s+/g, ""));
+      return Object.keys(memberCacheV331 || {}).map(Number).filter(n => isMemberNoV331(n) && normalizeKey(String(memberCacheV331[n]?.nickname || "").replace(/\s+/g, "")) === key);
+    }
+    async function linkPodiumV405(venueId, rosterNo, name) {
+      if (!isAdminUser()) return showError("관리자 계정에서만 연결할 수 있어요.");
+      ensureMemberSyncV331();
+      const key = seasonLinkKeyV384(venueId, rosterNo);
+      const current = Number(seasonLinksV405?.links?.[key]) || 0;
+      const answer = prompt(`${name} (등록 #${rosterNo}) 을(를) 연결할 회원번호나 닉네임\n${current ? `지금 #${current}에 연결돼 있어요. 비우면 연결을 끊어요.` : "연결하면 이 선수의 지난 기록이 그 회원 기록으로 합쳐져요."}`, current ? String(current) : "");
+      if (answer === null) return;
+      let memberNo = 0;
+      if (String(answer).trim()) {
+        const found = findMemberForLinkV405(answer);
+        if (!found.length) return showError(`"${String(answer).trim()}" 회원을 찾지 못했어요.`);
+        if (found.length > 1) return alert(`같은 닉네임 회원이 여러 명이에요. 번호로 넣어 주세요.\n${found.map(n => memberLabelV387(n)).join("\n")}`);
+        memberNo = found[0];
+        if (!confirm(`${name} (등록 #${rosterNo})의 기록을 ${memberLabelV387(memberNo)} 기록으로 합칠까요?`)) return;
+      } else if (!current) return;
+      const db = initFirebase();
+      try {
+        const settings = await readSeasonSettingsLiteV401(db, true);
+        if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`links/${key}`]: memberNo || null, updatedAt: Date.now() });
+        else if (memberNo) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], links: { [key]: memberNo }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+        const roster = loadRoster();
+        let touched = false;
+        const next = roster.map(item => {
+          if (String(item.venueId || "") !== String(venueId) || playerNoOfV329(item) !== Number(rosterNo)) return item;
+          touched = true;
+          return normalizeRosterPlayer({ ...item, memberNo: memberNo || null });
+        });
+        if (touched) { saveRoster(next); next.filter(item => String(item.venueId || "") === String(venueId) && playerNoOfV329(item) === Number(rosterNo)).forEach(item => persistAdminRosterPlayer(item)); }
+      } catch (error) {
+        console.warn("podium link failed", error);
+        return showError(String(error?.message || "연결하지 못했어요."));
+      }
+      seasonLinksV405 = seasonLinksV405 || { links: {}, merges: {} };
+      if (memberNo) seasonLinksV405.links[key] = memberNo; else delete seasonLinksV405.links[key];
+      rerenderDashboardKeepOpenV345();
+    }
+
     function recordPodiumV345(record) {
       const rows = (record?.rows || []).filter(row => row && row.결과 !== "빈 레인");
       const pick = result => {
@@ -12671,7 +12757,7 @@ function exportTournamentCsv() {
       const admin = options.readOnly !== true && isAdminUser() && record.id
         ? `<div class="dr-admin-v345">${kind === "normal" ? kindBtn("trophy", "🏆 상패전으로") + kindBtn("grand", "👑 왕중왕전으로")
           : kind === "trophy" ? kindBtn("grand", "👑 왕중왕전으로") + kindBtn("normal", "일반으로")
-          : kindBtn("trophy", "🏆 상패전으로") + kindBtn("normal", "일반으로")}<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button></div><div class="dr-admin-v345 dr-class-v398"><small>종목</small>${CLASS_OPTIONS.map(item => `<button type="button" class="${normalizeRaceClassName(record.raceClass || "오픈") === item ? "is-on" : "ghost"}" data-app-action="set-dashboard-record-class" data-race-class="${escapeAttr(item)}" ${ids}>${escapeHtml(item)}</button>`).join("")}</div>`
+          : kindBtn("trophy", "🏆 상패전으로") + kindBtn("normal", "일반으로")}<button type="button" class="danger" data-app-action="delete-dashboard-record" ${ids}>삭제</button></div><div class="dr-admin-v345 dr-class-v398"><small>종목</small>${CLASS_OPTIONS.map(item => `<button type="button" class="${normalizeRaceClassName(record.raceClass || "오픈") === item ? "is-on" : "ghost"}" data-app-action="set-dashboard-record-class" data-race-class="${escapeAttr(item)}" ${ids}>${escapeHtml(item)}</button>`).join("")}</div>${renderPodiumLinksV405(record)}`
         : "";
       return `<details class="dr-row-v345"><summary><span class="dr-date-v345">${escapeHtml(recordDateTextV345(record))}</span><span class="dr-name-v345">${kind === "grand" ? `<span class="dr-crown-v350">👑</span>` : ""}${escapeHtml(record.tournamentName || "(이름 없는 대회)")}</span><b class="dr-win-v345">🥇 ${escapeHtml(winner)}</b></summary><div class="dr-more-info-v345">${extra}${admin}</div></details>`;
     }
@@ -12857,6 +12943,7 @@ function exportTournamentCsv() {
         "#app .dr-sub-v345{width:100%;font-size:13px;color:#64748b}",
         "#app .dr-admin-v345{display:flex;flex-wrap:wrap;gap:6px;width:100%}",
         "#app .dr-admin-v345 button{width:auto!important;min-height:36px!important;padding:0 12px!important;font-size:13px!important;white-space:nowrap!important}",
+        "#app .dr-podium-link-v405{align-items:center;margin-top:6px}#app .dr-podium-link-v405 small{font-weight:800;color:#6b7280;margin-right:2px}#app .dr-podium-link-v405 .pl-on-v405{border-color:#86efac!important;background:#f0fdf4!important;color:#166534!important}#app .pl-none-v405{font-size:12px;color:#9ca3af}",
         "#app .dr-class-v398{align-items:center;margin-top:6px}#app .dr-class-v398 small{font-weight:800;color:#6b7280;margin-right:2px}#app .dr-class-v398 button.is-on{background:#1d4ed8!important;color:#fff!important;border-color:#1d4ed8!important}",
         "#app .dr-empty-v345{padding:12px 2px;font-size:16px;color:#64748b;border-top:1px solid #e2e8f0}",
         "#app .dr-more-v345{margin-top:8px;width:100%;min-height:40px}",

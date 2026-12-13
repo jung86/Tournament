@@ -70,6 +70,7 @@
 - 2026-12-13 v399: 회원 사이트 "+ 자녀 추가" → "+ 가족 추가"(관계 입력, 비우면 자녀; members/{no}/relation 저장, 규칙 변경 없음). 가족 줄은 "보호자" 대신 관계 표시, 보호자 아닌 사람에게 "관계 바꾸기" 버튼(changeRelation). 가족 추가 칸은 내 가족 화면 맨 밑. 관리자 가입 회원 표는 "#1001의 배우자"처럼 관계로 표시. join.js v21, join.css v12.
 - 2026-12-13 v403: 회원 사이트 내 성적(memberStats)이 rowKey로 비교해서, 회원 연결된 경기장 등록 선수(seasonSettings/links)와 합친 번호(merges)의 기록도 대회 기록·우승·종목 순위에 같이 나옴. 예: 261211 스톡상패전 준우승은 등록 선수 #19 야멍으로 저장돼 있어 #1003에 연결해야 보임.
 - 2026-12-13 v404: 회원 "합치기"(mergeMemberV387) 입력에 닉네임도 됨(mergeTargetsV404: 회원 닉네임, 이 경기장 등록 선수 닉네임/이름, 1000 미만 번호는 등록 선수 번호). 등록 선수를 고르면 합치는 대신 saveRosterLinkV384로 그 회원에 연결(seasonSettings/links). 여러 명이면 목록을 보여 주고 번호로 다시 넣게 함.
+- 2026-12-13 v405: 관리자 대시보드 대회 결과 펼친 줄에 "입상자 연결"(renderPodiumLinksV405). 회원이 아닌 우승/준우승/3위 중 선수번호 있는 사람은 "🔗 회원 연결" 버튼 → linkPodiumV405가 회원번호나 닉네임을 받아 seasonSettings/links/{venueId}__{no} 저장(비우면 끊기), 로컬 등록 선수 memberNo도 갱신. 번호 없는 입상자는 "번호 없음" 표시.
 - 2026-12-10 v340: 가입 사이트 "내 가족"의 사람마다 "오늘 닉네임" 버튼(그 폰의 localStorage mtmTodayNick_{no}_{KST 날짜}, 오늘만)이 있고, 내 QR과 경기장 참석 칸이 그 값을 자동으로 쓴다. app.js는 바뀌지 않았다.
 - 2026-12-10 v341: 홈 화면/브라우저 아이콘을 사용자가 준 "미니카 아테네 경기장" 로고로 교체(관리자 사이트는 아래에 "관리자" 띠를 붙인 admin-* 아이콘). icons/ (favicon-32, icon-192, icon-512, icon-maskable-512, apple-touch-icon 180), 루트 manifest.webmanifest와 join/manifest.webmanifest(display browser). 기존 바로가기는 지우고 다시 추가해야 새 아이콘이 보인다.
 - 2026-12-10 v342: 두 manifest를 display standalone(+id)로 바꿔 크롬 "앱 설치"가 뜨게 함. install.js가 beforeinstallprompt 때 오른쪽 아래 "앱 설치" 버튼을 띄움. 서비스 워커·APK 없음(크롬은 더 이상 설치에 서비스 워커를 요구하지 않음).
