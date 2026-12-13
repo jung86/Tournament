@@ -9827,7 +9827,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, winzzal: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -9852,7 +9852,8 @@ function parseBooleanCell(value, defaultValue = false) {
         result: num(o.result, [0, 5, 10, 20], 10),
         team: o.team !== false,
         intro: o.intro !== false,
-        career: o.career !== false
+        career: o.career !== false,
+        winzzal: o.winzzal !== false
       };
     }
 
@@ -9885,6 +9886,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!o.team) params.push("team=0");
       if (!o.intro) params.push("intro=0");
       if (o.intro && !o.career) params.push("career=0");
+      if (!o.winzzal) params.push("winzzal=0");
       const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
       return [base, ...params, extra].filter(Boolean).join("&");
     }
@@ -9938,6 +9940,11 @@ function parseBooleanCell(value, defaultValue = false) {
 
     function obsPreviewSrcV392(screen) {
       if (obsStudioSceneV392 === "intro") return obsScreenUrlV392(screen, `demo=intro&introNo=${encodeURIComponent(entrancePreviewNoV399 || "")}&introName=${encodeURIComponent(entranceNickV401(Number(entrancePreviewNoV399)) || "")}`);
+      if (obsStudioSceneV392 === "win") {
+        const list = entranceListV399();
+        const no = Number(entrancePreviewNoV399) && list[entrancePreviewNoV399] && !list[entrancePreviewNoV399].off ? Number(entrancePreviewNoV399) : Number(Object.keys(list).find(key => !list[key].off) || 0);
+        return obsScreenUrlV392(screen, no ? `demo=win&winNo=${no}&winName=${encodeURIComponent(entranceNickV401(no) || "")}` : "demo=win");
+      }
       return obsStudioSceneV392 === "live" ? obsScreenUrlV392(screen) : obsScreenUrlV392(screen, `demo=${obsStudioSceneV392}`);
     }
 
@@ -9950,6 +9957,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ${row("순위표 위치", "pos", [["top", "위"], ["bottom", "아래"]])}
         ${o.style === "race" ? row("하단 제목 바", "bar", [["setting", "설정대로"], ["off", "끄기"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]]) : ""}
         ${o.style === "race" ? row("승자 이름", "winner", [[0, "끄기"], [3, "3초"], [4, "4초"], [6, "6초"], [10, "10초"]]) : ""}
+        ${o.winner > 0 ? row("승자 움짤", "winzzal", [["true", "켜기"], ["false", "끄기"]]) : ""}
         ${row("결과 표시", "result", [[0, "끄기"], [5, "5초"], [10, "10초"], [20, "20초"]])}
         ${row("팀 이름", "team", [["true", "보이기"], ["false", "숨기기"]])}
         ${row("선수 등장 짤", "intro", [["true", "켜기"], ["false", "끄기"]])}
@@ -10103,12 +10111,23 @@ function parseBooleanCell(value, defaultValue = false) {
       const after = JSON.parse(JSON.stringify(before));
       const g = after.qualifierRounds[0].stages[0].groups[0];
       const live = g.slots;
+      const winNo = Number(getHashParams().get("winNo")) || 0;
+      if (winNo) {
+        // v407: studio preview of the winner's 짤 (&winNo=1049&winName=언더).
+        live[1].memberNo = winNo;
+        live[1].name = live[1].nickname = String(getHashParams().get("winName") || memberCacheV331?.[winNo]?.nickname || live[1].name).slice(0, 20);
+        watchEntranceV399(initFirebase());
+      }
       g.advanceIds = [live[1].id];
       g.timing = { laps: 3, rows: [{ id: live[1].id, place: 1, totalMs: 20510 }, { id: live[0].id, place: 2, totalMs: 20890 }, { id: live[2].id, co: true, laps: 1, coAtMs: 9800 }] };
-      setTimeout(() => {
+      const startAt = Date.now();
+      const finish = () => {
+        // Wait (up to 4 seconds) for the saved 짤 list when previewing a member's winner 짤.
+        if (winNo && entranceMapV399 === null && Date.now() - startAt < 4000) { setTimeout(finish, 150); return; }
         updateOverlayResultV307(after, getBroadcastOverlayOptionsV301());
         renderBroadcastOverlayV301(after);
-      }, 300);
+      };
+      setTimeout(finish, 300);
     }
 
     /* v399: 선수 등장 짤 — 회원 번호(#1066 등)마다 등장 이미지·GIF·영상을 정해 두면, 그 선수가 든 조가 방송의 현재 경기가 될 때
@@ -10258,6 +10277,7 @@ function parseBooleanCell(value, defaultValue = false) {
         : `<img src="${url}" alt="" />`;
     }
     function stopEntranceV399() {
+      stopWinZzalV407();
       entranceTimersV399.forEach(clearTimeout);
       entranceTimersV399 = [];
       entranceQueueV399 = [];
@@ -14657,6 +14677,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         intro: params.get("intro") !== "0",
         // v402: &career=0 hides the podium history next to the entrance images.
         career: params.get("career") !== "0",
+        // v407: &winzzal=0 stops the heat winner's 짤 from playing above the WINNER name.
+        winZzal: params.get("winzzal") !== "0",
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
       };
     }
@@ -14689,13 +14711,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (!show || !(show.winnerUntil > Date.now())) return "";
       const { target, group } = show;
       const isPoints = target.stageType === "points";
-      const laneCount = Number(target.laneCount || 3) || 3;
-      const { rows } = raceHeatRowsV317(group, laneCount, isPoints);
-      let winners = rows.filter(row => row.won);
-      if (!winners.length && isPoints) {
-        const top = Math.max(...rows.map(row => row.score ?? -Infinity));
-        winners = Number.isFinite(top) ? rows.filter(row => row.score === top) : [];
-      }
+      const winners = overlayWinnerRowsV407(show);
       if (!winners.length) return "";
       ensureWinnerSplashStyleV377();
       const isFinalBoard = target.isFinal && (target.groups || []).length === 1;
@@ -14706,6 +14722,82 @@ function normalizePlayerForFinal(player, extra = {}) {
       // Re-renders during the splash keep the entrance animation's progress instead of replaying it.
       const elapsed = Math.max(0, (Date.now() - (Number(show.winnerAt) || Date.now())) / 1000);
       return `<div class="ovl-win${isFinalBoard ? " is-champ" : ""}${winners.length > 1 ? " is-multi" : ""}" style="--win-t:${elapsed.toFixed(2)}s"><div class="ovl-win-card"><div class="ovl-win-head"><span>${escapeHtml(head)}</span>${where ? `<small>${escapeHtml(where)}</small>` : ""}</div><div class="ovl-win-names">${names}</div><div class="ovl-win-flag"></div></div></div>`;
+    }
+
+    function overlayWinnerRowsV407(show) {
+      const { target, group } = show;
+      const isPoints = target.stageType === "points";
+      const laneCount = Number(target.laneCount || 3) || 3;
+      const { rows } = raceHeatRowsV317(group, laneCount, isPoints);
+      let winners = rows.filter(row => row.won);
+      if (!winners.length && isPoints) {
+        const top = Math.max(...rows.map(row => row.score ?? -Infinity));
+        winners = Number.isFinite(top) ? rows.filter(row => row.score === top) : [];
+      }
+      return winners;
+    }
+
+    /* v407: 승자 움짤 — 조가 끝나 승자 이름(WINNER)이 크게 나올 때, 그 선수에게 등장 짤이 있으면 이름 위에 그 짤(GIF가 있으면 GIF)을 함께 띄운다.
+       짤이 있는 승자가 있으면 승자 화면을 최소 6초(결과 표시 시간 안에서)로 늘린다. 별도 레이어라 화면이 다시 그려져도 GIF가 처음부터 다시 돌지 않는다.
+       &winzzal=0이면 끈다. 방송 화면 설정에 "승자 움짤" 켜기/끄기가 있다. */
+    let winZzalTimersV407 = [];
+    function winZzalPickV407(item) {
+      const srcs = item.images.filter(src => entranceSrcV399(src));
+      return srcs.find(src => entranceIsVideoV399(src) || /\.gif(\?|#|$)/i.test(src) || /^data:image\/gif/.test(entranceSrcV399(src))) || srcs[0] || "";
+    }
+    function winZzalItemsV407(show) {
+      const list = entranceListV399();
+      return overlayWinnerRowsV407(show).slice(0, 3)
+        .map(row => list[Number(row.player.memberNo)])
+        .filter(item => item && !item.off);
+    }
+    function stopWinZzalV407() {
+      winZzalTimersV407.forEach(clearTimeout);
+      winZzalTimersV407 = [];
+      document.getElementById("winZzalV407")?.remove();
+      document.body?.classList.remove("win-zzal-on-v407");
+    }
+    function startWinZzalV407(show, items, tries = 0) {
+      if (overlayResultShowV307 !== show) return;
+      const missing = items.flatMap(item => item.images.map(entranceMediaKeyV401)).filter(key => key && !entranceMediaCacheV401[key]);
+      if (missing.length && tries < 1) {
+        loadEntranceMediaV401(missing).then(() => startWinZzalV407(show, items, tries + 1));
+        return;
+      }
+      const srcs = items.map(winZzalPickV407).filter(Boolean);
+      const left = Number(show.winnerUntil) - Date.now();
+      if (!srcs.length || left < 800) return;
+      stopWinZzalV407();
+      ensureWinZzalStyleV407();
+      const layer = document.createElement("div");
+      layer.id = "winZzalV407";
+      layer.className = srcs.length > 1 ? "is-multi" : "";
+      layer.innerHTML = srcs.map(src => {
+        const url = escapeAttr(entranceSrcV399(src));
+        return `<div class="wz-item-v407">${entranceIsVideoV399(src) ? `<video src="${url}" autoplay muted loop playsinline></video>` : `<img src="${url}" alt="" />`}</div>`;
+      }).join("");
+      document.body.appendChild(layer);
+      document.body.classList.add("win-zzal-on-v407");
+      winZzalTimersV407.push(setTimeout(() => layer.classList.add("is-out"), Math.max(0, left - 400)));
+      winZzalTimersV407.push(setTimeout(stopWinZzalV407, left + 50));
+    }
+    function ensureWinZzalStyleV407() {
+      if (document.getElementById("winZzalStyleV407")) return;
+      const style = document.createElement("style");
+      style.id = "winZzalStyleV407";
+      style.textContent = [
+        `#winZzalV407{position:fixed;left:0;right:0;top:6vh;height:62vh;z-index:6;display:flex;align-items:flex-end;justify-content:center;gap:2.4vh;pointer-events:none}`,
+        `#winZzalV407 .wz-item-v407{animation:wzInV407 .6s .1s cubic-bezier(.2,1.4,.4,1) both}`,
+        `#winZzalV407 img,#winZzalV407 video{display:block;height:58vh;width:auto;max-width:72vw;object-fit:contain;border-radius:1.4vh;border:.45vh solid #f5b82e;background:#000;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 6vh rgba(245,184,46,.55)}`,
+        `#winZzalV407.is-multi img,#winZzalV407.is-multi video{height:auto;max-height:44vh;max-width:30vw}`,
+        `#winZzalV407.is-out{animation:wzOutV407 .4s ease-in both}`,
+        `body.win-zzal-on-v407 .ovl-win{align-items:flex-end;padding-bottom:9vh}`,
+        `body.win-zzal-on-v407 .ovl-win-names{padding-top:10px}`,
+        `body.win-zzal-on-v407 .ovl-win-name b{font-size:clamp(34px,4.8vw,72px)}`,
+        `@keyframes wzInV407{0%{opacity:0;transform:scale(.5) translateY(8vh)}100%{opacity:1;transform:none}}`,
+        `@keyframes wzOutV407{from{opacity:1}to{opacity:0}}`
+      ].join("\n");
+      document.head.appendChild(style);
     }
 
     function ensureWinnerSplashStyleV377() {
@@ -14760,8 +14852,17 @@ function normalizePlayerForFinal(player, extra = {}) {
       overlayResultShowV307 = { target, group: fresh[fresh.length - 1], until: Date.now() + options.resultSeconds * 1000, winnerAt: Date.now(), winnerUntil: Date.now() + Math.min(options.winnerSeconds, options.resultSeconds) * 1000 };
       clearTimeout(overlayResultTimerV307);
       clearTimeout(overlayWinnerTimerV377);
-      if (options.winnerSeconds > 0 && options.winnerSeconds < options.resultSeconds) {
-        overlayWinnerTimerV377 = setTimeout(() => renderBroadcastOverlayV301(overlayLastPayloadV307), options.winnerSeconds * 1000 + 50);
+      stopWinZzalV407();
+      let winnerSeconds = options.winnerSeconds;
+      const zzals = options.winZzal && winnerSeconds > 0 ? winZzalItemsV407(overlayResultShowV307) : [];
+      if (zzals.length) {
+        // v407: a winner with a 짤 keeps the winner screen up a little longer so the GIF is seen.
+        winnerSeconds = Math.min(Math.max(winnerSeconds, 6), options.resultSeconds);
+        overlayResultShowV307.winnerUntil = Date.now() + winnerSeconds * 1000;
+        startWinZzalV407(overlayResultShowV307, zzals);
+      }
+      if (winnerSeconds > 0 && winnerSeconds < options.resultSeconds) {
+        overlayWinnerTimerV377 = setTimeout(() => renderBroadcastOverlayV301(overlayLastPayloadV307), winnerSeconds * 1000 + 50);
       }
       overlayResultTimerV307 = setTimeout(() => {
         overlayResultShowV307 = null;
@@ -15231,7 +15332,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         return;
       }
       const options = getBroadcastOverlayOptionsV301();
-      if (options.intro) watchEntranceV399(db);
+      if (options.intro || (options.winZzal && options.winnerSeconds > 0)) watchEntranceV399(db);
       if (options.intro && options.career) setTimeout(loadEntranceCareerV402, 1500);
       const normalize = raw => {
         if (!raw) return null;
