@@ -53,13 +53,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 396,
-    label: "BUILD v396 ROUND POINTS",
-    title: "MINI4WD TOURNAMENT MAKER - v396 ROUND POINTS",
+    version: 397,
+    label: "BUILD v397 CLASS RANKS",
+    title: "MINI4WD TOURNAMENT MAKER - v397 CLASS RANKS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 396,
+      build: 397,
       app: 396,
       css: 364,
       operatorMobileCss: 358,

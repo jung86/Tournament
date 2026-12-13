@@ -619,7 +619,7 @@
         }
       });
       const day = recordDay(record);
-      events.push({ day, name: record.tournamentName || "대회", venue: record.venueName || "", tier, trophy: record.trophy === true, grand: record.grand === true, points: points[tier], inSeason: day >= season.start && day <= season.end });
+      events.push({ day, name: record.tournamentName || "대회", venue: record.venueName || "", raceClass: recordClass(record), tier, trophy: record.trophy === true, grand: record.grand === true, points: points[tier], inSeason: day >= season.start && day <= season.end });
     });
     events.sort((a, b) => b.day.localeCompare(a.day));
     const totals = seasonTotals(records);
@@ -628,7 +628,17 @@
     let rank = 0;
     if (mine) rank = 1 + list.filter(([, v]) => v.points > mine.points || (v.points === mine.points && (v.champion > mine.champion || (v.champion === mine.champion && v.finalist > mine.finalist)))).length;
     const seasonEvents = events.filter(item => item.inSeason);
+    // v396: the same season rank inside each 종목 (class) this member raced in.
+    const classRanks = Array.from(new Set(seasonEvents.map(item => item.raceClass))).map(raceClass => {
+      const classTotals = seasonTotals(records.filter(record => recordClass(record) === raceClass));
+      const classList = Array.from(classTotals.values());
+      const me = classTotals.get(`member#${no}`);
+      if (!me) return null;
+      const r = 1 + classList.filter(v => v.points > me.points || (v.points === me.points && (v.champion > me.champion || (v.champion === me.champion && v.finalist > me.finalist)))).length;
+      return { raceClass, points: me.points, rank: r, ranked: classList.length, events: me.events };
+    }).filter(Boolean).sort((a, b) => b.points - a.points);
     return {
+      classRanks,
       season, rank, ranked: list.length, seasonPoints: mine ? mine.points : 0,
       seasonEvents: seasonEvents.length, total: events.length,
       champion: events.filter(item => item.tier === "champion").length,
@@ -658,11 +668,12 @@
       return `${title}<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>${ui.recordsAll ? "아직 기록이 없어요" : "이번 시즌 기록이 없어요"}</b><div class="muted" style="margin-top:6px">대회에 <b style="color:#eee9df">#${member.no}</b>로 나가면<br>대회가 끝난 뒤 여기에 성적이 쌓여요.<br>이름만 적고 나가면 안 쌓여요.</div></div>${olderBtn}`;
     }
     const list = ui.statsMore ? s.events : s.events.slice(0, 10);
-    const rows = list.map(item => `<div class="ev ev-${item.tier}"><div class="ev-main"><b>${esc(item.name)}</b><span>${esc(item.day.slice(5).replace("-", "."))} · ${esc(item.venue)}${item.grand ? " · 👑 왕중왕전" : item.trophy ? " · 🏆 상패전" : ""}</span></div><div class="ev-res"><b>${TIER_LABEL[item.tier]}</b>${item.inSeason ? `<span>+${item.points}점</span>` : ""}</div></div>`).join("");
+    const rows = list.map(item => `<div class="ev ev-${item.tier}"><div class="ev-main"><b>${esc(item.name)}</b><span>${esc(item.day.slice(5).replace("-", "."))} · ${esc(item.venue)} · ${esc(item.raceClass)}${item.grand ? " · 👑 왕중왕전" : item.trophy ? " · 🏆 상패전" : ""}</span></div><div class="ev-res"><b>${TIER_LABEL[item.tier]}</b>${item.inSeason ? `<span>+${item.points}점</span>` : ""}</div></div>`).join("");
     const heatRate = s.heats ? Math.round((s.heatWins / s.heats) * 100) : 0;
     return `${title}
       <div class="card season-card"><div class="muted">${esc(s.season.name)} 포인트</div>
         <div class="season-row"><div><span class="big">${s.seasonPoints}</span>점</div><div class="rank">${s.rank ? `전체 <b>${s.rank}위</b><span>/ ${s.ranked}명</span>` : "<span>아직 순위 없음</span>"}</div></div>
+        ${s.classRanks.length ? `<div class="class-ranks-v396">${s.classRanks.map(c => `<button type="button" class="class-rank-v396" data-seasonclass="${esc(c.raceClass)}"><span class="cr-name">${esc(c.raceClass)}</span><span class="cr-pt"><b>${c.points}</b>점</span><span class="cr-rank"><b>${c.rank}위</b> / ${c.ranked}명</span></button>`).join("")}</div>` : ""}
         <button type="button" class="link" data-menu="season">전체 순위 보기 →</button></div>
       <div class="stat-grid">
         <div><b>${s.total}</b><span>${ui.recordsAll ? "대회" : "시즌 대회"}</span></div>
@@ -1093,7 +1104,7 @@
   }
 
   root.addEventListener("click", event => {
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -1115,6 +1126,7 @@
     if (target.dataset.act === "stats-more") { ui.statsMore = true; return render(); }
     if (target.dataset.act === "season-more") { ui.seasonMore = true; return render(); }
     if (target.dataset.act === "results-more") { ui.resultsMore = true; return render(); }
+    if (target.dataset.seasonclass !== undefined) { ui.seasonClass = target.dataset.seasonclass; return openSeason(); }
     if (target.dataset.class !== undefined) { ui.seasonClass = target.dataset.class; ui.seasonMore = false; ui.resultsMore = false; return render(); }
     if (target.dataset.act === "older-records") return loadRecords(true, true);
     if (target.dataset.act === "install") { if (window.mtmInstallV342) window.mtmInstallV342.prompt().then(outcome => { if (outcome === "accepted") ui.installed = true; render(); }); return; }
