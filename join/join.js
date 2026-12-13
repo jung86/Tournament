@@ -588,7 +588,7 @@
     const records = ui.seasonClass ? inSeason.filter(record => recordClass(record) === ui.seasonClass) : inSeason;
     const chips = classes.length > 1 ? `<div class="who-pick">${[["", "전체 종목"], ...classes.map(c => [c, c])].map(([key, label]) => `<button type="button" class="${ui.seasonClass === key ? "on" : ""}" data-class="${esc(key)}">${esc(label)}</button>`).join("")}</div>` : "";
     if (!records.length) return `${title}${chips}<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>${esc(season.name)} 대회 기록이 아직 없어요</b><div class="muted" style="margin-top:6px">대회가 끝나면 여기에 순위가 쌓여요.</div></div>`;
-    const mine = new Set(ui.family.map(item => `member#${item.no}`));
+    const mine = new Set(ui.family.map(item => `member#${mergedNo(item.no)}`));
     const list = Array.from(seasonTotals(records).entries()).sort(byPoints);
     let rank = 0;
     const ranked = list.map(([key, item], index) => {
@@ -619,13 +619,15 @@
 
   function memberStats(no) {
     const records = ui.records || [];
+    const myKey = `member#${mergedNo(no)}`;
     const points = seasonPoints(ui.seasonSettings);
     const season = currentSeason(ui.seasonSettings);
     const events = [];
     let heats = 0;
     let heatWins = 0;
     records.forEach(record => {
-      const mine = record.rows.filter(row => row && row.회원 === true && Number(row.선수번호) === no && row.결과 !== "빈 레인");
+      // v402: rows count as mine when they are this member number, a merged number, or a venue player linked to it.
+      const mine = record.rows.filter(row => row && row.결과 !== "빈 레인" && rowKey(row, record) === myKey);
       if (!mine.length) return;
       let tier = "participant";
       mine.forEach(row => {
@@ -642,7 +644,7 @@
     events.sort((a, b) => b.day.localeCompare(a.day));
     const totals = seasonTotals(records);
     const list = Array.from(totals.entries()).sort(byPoints);
-    const mine = totals.get(`member#${no}`);
+    const mine = totals.get(myKey);
     let rank = 0;
     if (mine) rank = 1 + list.filter(([, v]) => v.points > mine.points || (v.points === mine.points && (v.champion > mine.champion || (v.champion === mine.champion && v.finalist > mine.finalist)))).length;
     const seasonEvents = events.filter(item => item.inSeason);
@@ -650,7 +652,7 @@
     const classRanks = Array.from(new Set(seasonEvents.map(item => item.raceClass))).map(raceClass => {
       const classTotals = seasonTotals(records.filter(record => recordClass(record) === raceClass));
       const classList = Array.from(classTotals.values());
-      const me = classTotals.get(`member#${no}`);
+      const me = classTotals.get(myKey);
       if (!me) return null;
       const r = 1 + classList.filter(v => v.points > me.points || (v.points === me.points && (v.champion > me.champion || (v.champion === me.champion && v.finalist > me.finalist)))).length;
       return { raceClass, points: me.points, rank: r, ranked: classList.length, events: me.events };

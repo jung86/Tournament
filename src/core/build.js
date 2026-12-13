@@ -54,13 +54,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 401,
-    label: "BUILD v401 ENTRANCE PAGE",
-    title: "MINI4WD TOURNAMENT MAKER - v401 ENTRANCE PAGE",
+    version: 402,
+    label: "BUILD v402 LINKED STATS",
+    title: "MINI4WD TOURNAMENT MAKER - v402 LINKED STATS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 401,
+      build: 402,
       app: 401,
       css: 364,
       operatorMobileCss: 358,
