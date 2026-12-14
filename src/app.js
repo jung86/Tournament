@@ -9219,6 +9219,14 @@ function parseBooleanCell(value, defaultValue = false) {
       if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; });
     }
 
+    // v410: link/merge prompts look members up in memberCacheV331; right after the page opens it may still be loading.
+    async function waitMembersLoadedV410(maxMs = 6000) {
+      ensureMemberSyncV331();
+      const start = Date.now();
+      while (!memberLoadedV331 && Date.now() - start < maxMs) await new Promise(resolve => setTimeout(resolve, 150));
+      return memberLoadedV331;
+    }
+
     function isMemberNoV331(no) {
       const n = Number(no);
       return Number.isInteger(n) && n >= MEMBER_FIRST_NO_V331;
@@ -9573,7 +9581,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const key = seasonLinkKeyV384(venueId, rosterNo);
       const settings = await readSeasonSettingsLiteV401(db, true);
       if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`links/${key}`]: memberNo || null, updatedAt: Date.now() });
-      else if (memberNo) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], links: { [key]: memberNo }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+      else if (memberNo) await db.ref(SEASON_SETTINGS_PATH).update({ points: { ...SEASON_DEFAULT_POINTS_V306 }, [`links/${key}`]: memberNo, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
       const roster = loadRoster();
       let changed = null;
       const next = roster.map(item => {
@@ -9586,6 +9594,7 @@ function parseBooleanCell(value, defaultValue = false) {
     async function linkRosterV384(key) {
       const player = rosterByKeyV383(key);
       if (!player) return showError("선수를 찾지 못했어요.");
+      if (!(await waitMembersLoadedV410())) return showError("회원 목록을 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.");
       const candidates = linkCandidatesV384(player);
       const hint = candidates.length ? `같은 이름 회원: ${candidates.map(item => `#${item.no} ${item.nickname || ""}`).join(", ")}` : "같은 이름 회원이 없어요. 회원번호를 직접 넣어 주세요.";
       const answer = prompt(`${player.nickname || player.name} 선수를 연결할 회원번호\n${hint}\n연결하면 지난 기록이 그 회원 기록으로 합쳐져요.`, candidates.length === 1 ? String(candidates[0].no) : "");
@@ -10448,7 +10457,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!db || !isAdminUser()) throw new Error("관리자 계정에서만 바꿀 수 있어요.");
       const settings = await readSeasonSettingsLiteV401(db, true);
       if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`entranceV399/${no}`]: value, updatedAt: Date.now() });
-      else if (value) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], entranceV399: { [no]: value }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+      else if (value) await db.ref(SEASON_SETTINGS_PATH).update({ points: { ...SEASON_DEFAULT_POINTS_V306 }, [`entranceV399/${no}`]: value, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
       entranceMapV399 = { ...(entranceMapV399 || {}), [no]: value };
       if (!value) delete entranceMapV399[no];
     }
@@ -11044,6 +11053,7 @@ function parseBooleanCell(value, defaultValue = false) {
 
     async function mergeMemberV387(no) {
       if (!isAdminUser()) return showError("관리자 계정에서만 합칠 수 있어요.");
+      if (!(await waitMembersLoadedV410())) return showError("회원 목록을 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.");
       no = Number(no);
       const twins = memberTwinsV387(no);
       const hint = twins.length ? `같은 본명 회원: ${twins.map(memberLabelV387).join(", ")}` : "같은 사람의 다른 회원번호를 넣어 주세요.";
@@ -11099,7 +11109,7 @@ function parseBooleanCell(value, defaultValue = false) {
         if (settings.merges?.[keep]) updates[`merges/${keep}`] = null;
         await db.ref(SEASON_SETTINGS_PATH).update(updates);
       } else {
-        await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], merges: { [drop]: keep }, updatedAt: now, updatedBy: String(currentAuthUser?.uid || "") });
+        await db.ref(SEASON_SETTINGS_PATH).update({ points: { ...SEASON_DEFAULT_POINTS_V306 }, [`merges/${drop}`]: keep, updatedAt: now, updatedBy: String(currentAuthUser?.uid || "") });
       }
       const memberUpdates = { [`members/${drop}`]: null, [`memberPrivate/${drop}`]: null, [`memberLogin/${drop}`]: null };
       if (dropMember.parentNo) memberUpdates[`members/${dropMember.parentNo}/children/${drop}`] = null;
@@ -12532,7 +12542,7 @@ function exportTournamentCsv() {
         });
       });
       const players = Array.from(player.values());
-      const oneLane = players.map(p => { const top = Object.entries(p.lanes).sort((a,b)=>b[1]-a[1])[0] || ["",0]; return { ...p, mainLane: top[0], mainLaneCount: top[1], laneRate: p.matches ? top[1] / p.matches : 0 }; }).filter(p => p.matches >= 3).sort((a,b)=>b.laneRate-a.laneRate || b.matches-a.matches);
+      const oneLane = players.map(p => { const top = Object.entries(p.lanes).sort((a,b)=>b[1]-a[1])[0] || ["",0]; return { ...p, mainLane: top[0], mainLaneCount: top[1], laneRate: p.matches ? top[1] / p.matches : 0 }; }).filter(p => p.matches >= 5).sort((a,b)=>b.laneRate-a.laneRate || b.matches-a.matches);
       return { players, laneStats: Array.from(lane.values()).sort((a,b)=>Number(a.lane)-Number(b.lane)), mostWins: [...players].sort((a,b)=>b.wins-a.wins), mostChampions: [...players].sort((a,b)=>b.championships-a.championships), mostLosses: [...players].sort((a,b)=>b.losses-a.losses), mostParticipants: [...players].sort((a,b)=>b.matches-a.matches), mostPoints: [...players].sort((a,b)=>b.points-a.points), oneLane };
     }
 
@@ -12792,7 +12802,7 @@ function exportTournamentCsv() {
     }
     async function linkPodiumV405(venueId, rosterNo, name) {
       if (!isAdminUser()) return showError("관리자 계정에서만 연결할 수 있어요.");
-      ensureMemberSyncV331();
+      if (!(await waitMembersLoadedV410())) return showError("회원 목록을 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.");
       const key = seasonLinkKeyV384(venueId, rosterNo);
       const current = Number(seasonLinksV405?.links?.[key]) || 0;
       const answer = prompt(`${name} (등록 #${rosterNo}) 을(를) 연결할 회원번호나 닉네임\n${current ? `지금 #${current}에 연결돼 있어요. 비우면 연결을 끊어요.` : "연결하면 이 선수의 지난 기록이 그 회원 기록으로 합쳐져요."}`, current ? String(current) : "");
@@ -12809,7 +12819,7 @@ function exportTournamentCsv() {
       try {
         const settings = await readSeasonSettingsLiteV401(db, true);
         if (settings?.points) await db.ref(SEASON_SETTINGS_PATH).update({ [`links/${key}`]: memberNo || null, updatedAt: Date.now() });
-        else if (memberNo) await db.ref(SEASON_SETTINGS_PATH).set({ points: { ...SEASON_DEFAULT_POINTS_V306 }, seasons: [], links: { [key]: memberNo }, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
+        else if (memberNo) await db.ref(SEASON_SETTINGS_PATH).update({ points: { ...SEASON_DEFAULT_POINTS_V306 }, [`links/${key}`]: memberNo, updatedAt: Date.now(), updatedBy: String(currentAuthUser?.uid || "") });
         const roster = loadRoster();
         let touched = false;
         const next = roster.map(item => {

@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 409,
-    label: "BUILD v409 SAME LANE AVOIDED",
-    title: "MINI4WD TOURNAMENT MAKER - v409 SAME LANE AVOIDED",
+    version: 410,
+    label: "BUILD v410 SAFER LINKS",
+    title: "MINI4WD TOURNAMENT MAKER - v410 SAFER LINKS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 409,
-      app: 409,
+      build: 410,
+      app: 410,
       css: 364,
       operatorMobileCss: 358,
       og: 51
