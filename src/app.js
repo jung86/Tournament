@@ -9662,14 +9662,24 @@ function parseBooleanCell(value, defaultValue = false) {
         return [String(playerNoOfV329(player) || ""), player.nickname, player.realName, player.team].some(v => String(v || "").toLowerCase().includes(q));
       }).sort((a, b) => Number(rosterInListV383(b)) - Number(rosterInListV383(a)) || Number(b.favorite) - Number(a.favorite) || (playerNoOfV329(a) || 9999) - (playerNoOfV329(b) || 9999));
     }
+    // v414: a registered player linked to a member is that member now, so the list hides it (the member card is the one to use).
+    // A line at the bottom shows them again, for "연결 끊기".
+    let rosterShowLinkedV414 = false;
+    function toggleRosterLinkedV414() {
+      rosterShowLinkedV414 = !rosterShowLinkedV414;
+      refreshMembersPageV382();
+    }
     function renderRosterListV383() {
       const draft = String(state.tournament?.status || "draft") === "draft";
-      const rows = rosterFilteredV383();
+      const all = rosterFilteredV383();
+      const linkedCount = all.filter(player => linkedMemberNoV384(player)).length;
+      const rows = rosterShowLinkedV414 ? all : all.filter(player => !linkedMemberNoV384(player));
       const shown = rows.slice(0, 120);
       const cards = shown.map(player => rosterCardHtmlV383(player)).join("");
-      const more = rows.length > shown.length ? `<p class="mp-hint-v382">${rows.length - shown.length}명 더 있어요. 검색으로 좁혀 보세요.</p>` : "";
+      const more = (rows.length > shown.length ? `<p class="mp-hint-v382">${rows.length - shown.length}명 더 있어요. 검색으로 좁혀 보세요.</p>` : "")
+        + (linkedCount ? `<p class="mp-hint-v382">회원과 연결된 등록 선수 ${linkedCount}명은 ${rosterShowLinkedV414 ? "같이 보여요" : "회원으로 보여서 여기선 숨겼어요"}. <button type="button" class="ghost" onclick="toggleRosterLinkedV414()">${rosterShowLinkedV414 ? "숨기기" : "보기"}</button></p>` : "");
       const empty = membersSearchV382.trim() ? "찾는 선수가 없어요." : "이 경기장에 등록한 선수가 없어요. '+ 선수 등록'으로 넣어요.";
-      return `<div id="mpListV382">${cards ? `<ul class="mp-list-v382">${cards}</ul>${more}` : `<p class="mp-empty-v382">${escapeHtml(empty)}</p>`}</div>`;
+      return `<div id="mpListV382">${cards ? `<ul class="mp-list-v382">${cards}</ul>${more}` : `<p class="mp-empty-v382">${escapeHtml(empty)}</p>${more}`}</div>`;
     }
     function rosterCardHtmlV383(player, showSource = false) {
         const draft = String(state.tournament?.status || "draft") === "draft";
@@ -9720,7 +9730,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function renderMembersTabsV383() {
       const searching = membersSearchV382.trim() !== "";
       const memberCount = searching ? membersFilteredV382().length : Object.keys(memberCacheV331 || {}).filter(isMemberNoV331).length;
-      const rosterCount = searching ? rosterFilteredV383().length : venueRosterV383().length;
+      const rosterCount = (searching ? rosterFilteredV383() : venueRosterV383()).filter(player => !linkedMemberNoV384(player)).length;
       const allCount = allPeopleV383().length;
       const tab = (id, label, count, sub) => `<button type="button" role="tab" aria-selected="${membersTabV383 === id ? "true" : "false"}" class="mp-tab-v383 ${membersTabV383 === id ? "is-on" : ""}" onclick="setMembersTabV383('${id}')"><b>${label} <em>${count}</em></b><small>${sub}</small></button>`;
       return `<div class="mp-tabs-v383" id="mpTabsV383" role="tablist">${tab("all", "전체", allCount, "한 번에 보기")}${tab("members", "가입 회원", memberCount, "#1001~")}${tab("roster", "등록 선수", rosterCount, "경기장 등록")}</div>`;

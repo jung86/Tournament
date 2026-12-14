@@ -829,6 +829,13 @@ async function inspectMembersV331(page, failures, viewport) {
     await linkRosterV384(rosterRecordKey(player));
     const stored = window.__qaFirebaseStore.seasonSettings?.links?.[`${venueId}__${rosterNo}`];
     const linkedNo = loadRoster().find(item => item.id === "qa-link-v384")?.memberNo;
+    // v414: the 등록 선수 list hides a linked player and offers to show it again.
+    rosterShowLinkedV414 = false;
+    const hiddenHtml = renderRosterListV383();
+    const hidden = !/#77</.test(hiddenHtml) && /연결된 등록 선수 1명/.test(hiddenHtml);
+    rosterShowLinkedV414 = true;
+    const shownAgain = /#77</.test(renderRosterListV383());
+    rosterShowLinkedV414 = false;
     const settings = normalizeSeasonSettingsV306(window.__qaFirebaseStore.seasonSettings);
     const key = seasonPlayerKeyV306({ 선수명: "코너킹", 선수번호: rosterNo }, { venueId }, settings.links);
     const ranking = computeSeasonRankingV306([
@@ -843,7 +850,7 @@ async function inspectMembersV331(page, failures, viewport) {
     window.__qaFirebaseStore.seasonSettings = keepSettings;
     saveRoster(keepRoster);
     const rows = Array.isArray(ranking) ? ranking : (ranking?.rows || ranking?.players || []);
-    return { rosterNo, stored, linkedNo, key, people: rows.length, first: rows[0] ? { key: rows[0].key, events: rows[0].events } : null, afterUnlink: afterUnlink === undefined || afterUnlink === null };
+    return { hidden, shownAgain, rosterNo, stored, linkedNo, key, people: rows.length, first: rows[0] ? { key: rows[0].key, events: rows[0].events } : null, afterUnlink: afterUnlink === undefined || afterUnlink === null };
   });
   // v387: two member numbers of one person merge; the removed number's records count as the kept number.
   const merge = await page.evaluate(async () => {
@@ -873,7 +880,7 @@ async function inspectMembersV331(page, failures, viewport) {
     return result;
   });
   if (merge.twins !== "1101" || !merge.ok || merge.merges !== '{"1102":1101}' || merge.link !== 1101 || !merge.gone || merge.team !== "합칠팀" || merge.people !== 1 || merge.events !== 2) failures.push(`v387 member merge ${JSON.stringify(merge)}`);
-  if (link.stored !== 1003 || link.linkedNo !== 1003 || link.key !== "member#1003" || link.people !== 1 || link.first?.events !== 2 || !link.afterUnlink) failures.push(`v384 roster member link ${JSON.stringify(link)}`);
+  if (link.stored !== 1003 || link.linkedNo !== 1003 || link.key !== "member#1003" || link.people !== 1 || link.first?.events !== 2 || !link.afterUnlink || !link.hidden || !link.shownAgain) failures.push(`v384 roster member link ${JSON.stringify(link)}`);
   if (!/등록 선수/.test(tabs.on) || tabs.rosterCards !== 1 || !/가입 회원\s*0/.test(tabs.memberTab) || !tabs.joined || !tabs.allHas || tabs.lightning !== 1 || tabs.overflow) failures.push(`v383 member tabs ${JSON.stringify(tabs)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v382-members-${viewport.width}.png`), fullPage: false });
   await page.evaluate(() => { dbSearchText = ""; renderDbPage(); });
