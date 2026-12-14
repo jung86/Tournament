@@ -137,3 +137,5 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .zzal-status.wait{border-color:#6b5a1e}
 .zzal-status.ok{border-color:#2f6b45}
 .zzal-status.no{border-color:#7a2f3a}
+/* v414: 내 차례 알림 카드 */
+.push-v414 .push-btns-v414{display:grid;grid-template-columns:1fr 1fr;gap:8px}.push-v414 .push-btns-v414 .btn{margin-top:0;padding:12px 8px;font-size:15px}.push-v414 .btn.gold,.push-v414 a.btn{margin-top:4px}

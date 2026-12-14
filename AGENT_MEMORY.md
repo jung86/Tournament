@@ -56,6 +56,7 @@
 
 ## Recent durable changes
 
+- 2026-12-14 v414: 회원 사이트 내 차례 알림(web push). 내 가족 화면 "🔔 내 차례 알림" 카드(pushCard): 알림 켜기 → join/push-sw.js(scope join/) 등록, firebase-messaging-compat를 그때만 불러 기본 VAPID 키로 FCM 토큰을 받아 memberAccounts/{uid}/pushV414/{sha256 앞 12바이트}={token,at,ua}에 저장(본인 계정 노드, 규칙 변경 없음), 시험 알림은 memberAccounts/{uid}/pushTestV414. 서버는 functions/(firebase deploy --only functions, Blaze 요금제 필요, asia-southeast1): turnNoticeV414가 publicLive/{id} 쓰기마다 functions/turns.js(join.js의 groupDone/liveTarget과 같은 규칙)로 지금 조=now, 1~2조 뒤=soon을 골라 members/{no}/ownerUid 계정의 토큰에 보내고 pushSentV414/{liveId}/{key} transaction으로 한 번만 보냄(publicLive 삭제 시 같이 지움). 죽은 토큰은 지움. 알림을 누르면 join/?go=live. 아이폰은 홈 화면에 추가한 앱에서만 됨. qa:push(tools/qa-push-turns.cjs)가 qa:all에 들어감. join.js v26, join.css v14.
 - 2026-12-11 v367: 3레인 9강 4·5·10·11명은 조당 1명 진출로 3명 결승이 안 되므로 pickCrowGroupCountV365의 마지막 대안으로 부전승 조를 쓴다(4·5명 → 3개 조, 10·11명 → 2명 조로 5명까지 줄인 뒤 2·2·1). crow에서는 1명 조 합치기를 하지 않는다.
 - 2026-12-11 v366: 9강 실제 추첨(buildCandidateGroups)이 팀·재대결 점수 때문에 조 하나를 비워(6명 → 3+3+0) 계획한 조 수보다 적게 뽑아 2·3라운드 결승이 2명이 되던 문제를 balanceCrowGroupsV366(crow만, 조 인원 차 1 이하로 맞춤)로 막았다. qa:match가 13·14·15·18명 3라운드 실제 추첨까지 검사한다.
 - 2026-12-11 v365: 토너먼트(9강, crow)는 라운드 결승에 3명이 남아야 1~3위를 뽑는다. calculateGroupCountV280이 crow이고 강제 조 수가 없으면 pickCrowGroupCountV365로 기본 조 수에 가장 가까우면서 3명 결승까지 이어지는 조 수를 고른다(3레인 100명: 34→12→6→3→결승 3명). 4·5·10·11명은 조당 1명 진출로는 3명 결승이 안 돼 기본값 그대로다. qa:match가 6~150명 연쇄를 검사한다.

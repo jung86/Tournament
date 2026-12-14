@@ -54,13 +54,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 413,
-    label: "BUILD v413 PODIUM MEMBERS SHOWN",
-    title: "MINI4WD TOURNAMENT MAKER - v413 PODIUM MEMBERS SHOWN",
+    version: 414,
+    label: "BUILD v414 TURN PUSH",
+    title: "MINI4WD TOURNAMENT MAKER - v414 TURN PUSH",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 413,
+      build: 414,
       app: 413,
       css: 364,
       operatorMobileCss: 358,

@@ -59,7 +59,10 @@
     orderOpen: false,
     zzalNo: 0,            // v405: whose broadcast 짤 the "zzal" view shows
     zzal: null,           // { live: [src], request: { images, status, at } }
-    zzalPick: []          // pictures chosen on this phone, not sent yet (data URLs)
+    zzalPick: [],         // pictures chosen on this phone, not sent yet (data URLs)
+    pushBusy: false,      // v414: 내 차례 알림
+    pushError: "",
+    pushMessage: ""
   };
 
   function esc(value) {
@@ -880,6 +883,136 @@
     }).join("");
   }
 
+  /* ---------- v414: 내 차례 알림 (web push) ----------
+     "알림 켜기" asks this phone for notification permission, registers join/push-sw.js and stores the FCM token at
+     memberAccounts/{uid}/pushV414/{key} = { token, at, ua } (own account node: existing rules, no rule change).
+     The "turn" Cloud Function (functions/index.js) watches publicLive and sends to every token of the account
+     that owns members/{memberNo} (ownerUid) when that member is 2 heats away and when it is their turn.
+     "시험 알림" writes memberAccounts/{uid}/pushTestV414 = time; the function answers with one test push. */
+  const PUSH_SDK = "https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js";
+  const PUSH_LOCAL_KEY = "mtmPushV414";
+  let pushSdkPromise = null;
+  function pushEnv() {
+    const inst = window.mtmInstallV342;
+    const ios = inst ? inst.ios() : /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+    const standalone = inst ? inst.standalone() : false;
+    const basic = "serviceWorker" in navigator && "Notification" in window && "PushManager" in window;
+    return { ios, standalone, inApp: inAppBrowser(), basic, permission: basic ? Notification.permission : "unsupported" };
+  }
+  function pushLocal() {
+    try { return JSON.parse(localStorage.getItem(PUSH_LOCAL_KEY) || "null"); } catch (error) { return null; }
+  }
+  function loadPushSdk() {
+    if (window.firebase && firebase.messaging) return Promise.resolve();
+    if (!pushSdkPromise) {
+      pushSdkPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = PUSH_SDK;
+        script.crossOrigin = "anonymous";
+        script.onload = () => resolve();
+        script.onerror = () => { pushSdkPromise = null; reject(new Error("push-sdk")); };
+        document.head.appendChild(script);
+      });
+    }
+    return pushSdkPromise;
+  }
+  async function pushKey(token) {
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      return Array.from(new Uint8Array(digest)).slice(0, 12).map(b => b.toString(16).padStart(2, "0")).join("");
+    } catch (error) {
+      let h = 2166136261;
+      for (let i = 0; i < token.length; i++) { h ^= token.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+      return "f" + h.toString(16) + token.length;
+    }
+  }
+  async function pushToken() {
+    await loadPushSdk();
+    if (firebase.messaging.isSupported && !(await firebase.messaging.isSupported())) throw new Error("push-unsupported");
+    const reg = await navigator.serviceWorker.register("push-sw.js?v=1", { scope: "./" });
+    await navigator.serviceWorker.ready;
+    // No vapidKey: the Firebase SDK uses its default web push key, so no Firebase console step is needed.
+    return firebase.messaging(fbApp).getToken({ serviceWorkerRegistration: reg });
+  }
+  function pushErrorText(error) {
+    const msg = String(error && (error.code || error.message) || error);
+    if (/permission|denied|blocked/i.test(msg)) return "알림이 막혀 있어요. 휴대폰 설정 → 앱/사이트 알림에서 이 사이트 알림을 허용해 주세요.";
+    if (/unsupported/i.test(msg)) return "이 브라우저는 알림을 못 받아요. 안드로이드는 크롬, 아이폰은 홈 화면에 추가한 아이콘으로 열어 주세요.";
+    if (/push-sdk|network|fetch/i.test(msg)) return "인터넷 연결을 확인하고 다시 눌러 주세요.";
+    return "알림을 켜지 못했어요. 잠시 뒤 다시 눌러 주세요.";
+  }
+  async function enablePush() {
+    const uid = auth.currentUser && auth.currentUser.uid;
+    if (!uid) return go("login");
+    ui.pushBusy = true; ui.pushError = ""; ui.pushMessage = ""; render();
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") throw new Error("permission-denied");
+      const token = await pushToken();
+      if (!token) throw new Error("no-token");
+      const key = await pushKey(token);
+      const old = pushLocal();
+      if (old && old.key && old.key !== key && old.uid === uid) await db.ref(`memberAccounts/${uid}/pushV414/${old.key}`).remove().catch(() => null);
+      await db.ref(`memberAccounts/${uid}/pushV414/${key}`).set({ token, at: TS, ua: String(navigator.userAgent || "").slice(0, 160) });
+      localStorage.setItem(PUSH_LOCAL_KEY, JSON.stringify({ key, uid, at: Date.now() }));
+      ui.pushMessage = "알림을 켰어요 ✓ 내 차례 2조 전과 내 차례일 때 알려 드려요.";
+    } catch (error) {
+      console.warn("push enable failed", error);
+      ui.pushError = pushErrorText(error);
+    }
+    ui.pushBusy = false; render();
+  }
+  async function disablePush() {
+    const uid = auth.currentUser && auth.currentUser.uid;
+    const local = pushLocal();
+    ui.pushBusy = true; ui.pushError = ""; ui.pushMessage = ""; render();
+    try {
+      if (uid && local && local.key) await db.ref(`memberAccounts/${uid}/pushV414/${local.key}`).remove();
+      try { if (window.firebase && firebase.messaging) await firebase.messaging(fbApp).deleteToken(); } catch (error) { /* token already gone */ }
+      localStorage.removeItem(PUSH_LOCAL_KEY);
+      ui.pushMessage = "이 휴대폰 알림을 껐어요.";
+    } catch (error) {
+      console.warn("push disable failed", error);
+      ui.pushError = "알림을 끄지 못했어요. 다시 눌러 주세요.";
+    }
+    ui.pushBusy = false; render();
+  }
+  async function testPush() {
+    const uid = auth.currentUser && auth.currentUser.uid;
+    if (!uid) return;
+    ui.pushBusy = true; ui.pushError = ""; ui.pushMessage = ""; render();
+    try {
+      await db.ref(`memberAccounts/${uid}/pushTestV414`).set(TS);
+      ui.pushMessage = "시험 알림을 보냈어요. 10초 안에 알림이 안 오면 관리자에게 알려 주세요.";
+    } catch (error) {
+      ui.pushError = "시험 알림을 못 보냈어요. 다시 눌러 주세요.";
+    }
+    ui.pushBusy = false; render();
+  }
+  function pushCard() {
+    const env = pushEnv();
+    const local = pushLocal();
+    const uid = auth.currentUser && auth.currentUser.uid;
+    const on = env.permission === "granted" && local && local.uid === uid;
+    const dis = ui.pushBusy ? "disabled" : "";
+    let body;
+    if (env.inApp) {
+      body = `<div class="muted">카카오톡 같은 앱 안에서는 알림을 못 받아요.</div><a class="btn" href="${esc(chromeUrl())}">🌐 크롬으로 열기</a>`;
+    } else if (env.ios && !env.standalone) {
+      body = `<div class="muted">아이폰은 사파리 아래 <b style="color:#eee9df">공유 버튼 → 홈 화면에 추가</b>를 한 뒤, 홈 화면 아이콘으로 열어서 여기서 알림을 켜 주세요.</div>`;
+    } else if (!env.basic) {
+      body = `<div class="muted">이 브라우저는 알림을 못 받아요. 안드로이드는 크롬으로 열어 주세요.</div>`;
+    } else if (env.permission === "denied") {
+      body = `<div class="muted">알림이 막혀 있어요. 휴대폰 <b style="color:#eee9df">설정 → 알림</b>에서 이 사이트(앱) 알림을 허용한 뒤 다시 눌러 주세요.</div><button type="button" class="btn g" data-act="push-on" ${dis}>다시 켜 보기</button>`;
+    } else if (on) {
+      body = `<div class="ok-msg" style="margin:6px 0 10px">이 휴대폰에 알림이 켜져 있어요 ✓</div><div class="push-btns-v414"><button type="button" class="btn g" data-act="push-test" ${dis}>시험 알림</button><button type="button" class="btn g" data-act="push-off" ${dis}>알림 끄기</button></div>`;
+    } else {
+      body = `<div class="muted" style="margin:6px 0 10px">대회 날 우리 가족 <b style="color:#eee9df">차례 2조 전</b>과 <b style="color:#eee9df">내 차례</b>에 휴대폰으로 알려 드려요.</div><button type="button" class="btn gold" data-act="push-on" ${dis}>${ui.pushBusy ? "켜는 중…" : "🔔 알림 켜기"}</button>`;
+    }
+    const msg = ui.pushError ? `<div class="err" style="margin-top:8px">${esc(ui.pushError)}</div>` : ui.pushMessage ? `<div class="hint">${esc(ui.pushMessage)}</div>` : "";
+    return `<div class="card push-v414"><b>🔔 내 차례 알림</b>${body}${msg}</div>`;
+  }
+
   /* ---------- helpers ---------- */
   function fail(message) {
     ui.error = message;
@@ -1106,6 +1239,7 @@
       ${ui.checkin ? `<button type="button" class="btn gold" data-go="checkin" style="margin:0 0 6px">${esc(ui.checkin.venueName)} 오늘 참석하기</button>` : ""}
       ${notes()}
       ${liveBanner()}
+      ${pushCard()}
       <div class="card">${familyRows(false) || `<div class="muted">회원 정보를 못 불러왔어요. 다시 로그인해 주세요.</div>`}</div>
       ${ui.checkin ? "" : `<div class="card muted">경기장에 가면 붙어 있는 <b>참석 QR</b>을 찍어서 참석을 눌러요. 참석한 사람만 그날 경기에 나갈 수 있어요.</div>`}
       ${shareCard()}
@@ -1295,6 +1429,9 @@
       return go(view === "family" && ui.checkin && ui.view === "done" ? "checkin" : view);
     }
     if (target.dataset.act === "logout") return logout();
+    if (target.dataset.act === "push-on") return enablePush();
+    if (target.dataset.act === "push-off") return disablePush();
+    if (target.dataset.act === "push-test") return testPush();
     if (target.dataset.act === "share") return shareLink();
     if (target.dataset.act === "shareqr") return showShareQr();
     if (target.dataset.act === "closeshare") { ui.shareQr = false; return render(); }
@@ -1327,6 +1464,9 @@
 
   // v357: keep the "진행 순서 전체" box open across the 20-second refresh.
   root.addEventListener("toggle", event => { if (event.target.classList?.contains("ord-box")) ui.orderOpen = event.target.open; }, true);
+
+  // v414: tapping a turn notification while the site is open shows 오늘 경기.
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", event => { if (event.data && event.data.type === "mtm-push-open" && auth.currentUser && ui.family.length) go("live"); });
 
   window.addEventListener("mtm-install-change", () => { if (["done", "signup", "login", "family"].includes(ui.view)) render(); });
 
@@ -1369,7 +1509,9 @@
     first = false;
     if (user) {
       try { await loadFamily(); } catch (error) { console.warn("family load failed", error); }
-      if (ui.family.length) return go(ui.checkin ? "checkin" : "family");
+      // v414: a turn notification opens ?go=live (오늘 경기).
+      const startLive = new URLSearchParams(location.search).get("go") === "live";
+      if (ui.family.length) return go(ui.checkin ? "checkin" : startLive ? "live" : "family");
     }
     go(ui.checkin ? "login" : "signup");
   });
