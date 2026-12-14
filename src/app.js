@@ -9959,7 +9959,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, winzzal: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, winzzal: true, barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -9985,7 +9985,13 @@ function parseBooleanCell(value, defaultValue = false) {
         team: o.team !== false,
         intro: o.intro !== false,
         career: o.career !== false,
-        winzzal: o.winzzal !== false
+        winzzal: o.winzzal !== false,
+        // v421: 하단 제목 바 크기 · 길이 · 내용을 관리자가 직접 고른다.
+        barSize: ["0.8", "1", "1.3", "1.6", "2"].includes(String(o.barSize)) ? String(o.barSize) : "1",
+        barLen: ["auto", "short", "long", "xlong"].includes(o.barLen) ? o.barLen : "auto",
+        barText: ["auto", "custom"].includes(o.barText) ? o.barText : "auto",
+        barCustom: String(o.barCustom || "").replace(/\s+/g, " ").trim().slice(0, 40),
+        barSub: o.barSub !== false
       };
     }
 
@@ -10012,7 +10018,13 @@ function parseBooleanCell(value, defaultValue = false) {
       if (o.style === "basic" && o.pos === "top") params.push("pos=top");
       if (o.scale !== "auto") params.push(`scale=${o.scale}`);
       if (o.bar === "off") params.push("banner=0");
-      else if (o.bar !== "setting") params.push("banner=1", `bar=${o.bar}`);
+      else if (o.bar !== "setting") params.push(`banner=${o.barText === "custom" && o.barCustom ? encodeURIComponent(o.barCustom) : "1"}`, `bar=${o.bar}`);
+      else if (o.barText === "custom" && o.barCustom) params.push(`bartext=${encodeURIComponent(o.barCustom)}`);
+      if (o.bar !== "off") {
+        if (o.barSize !== "1") params.push(`barsize=${o.barSize}`);
+        if (o.barLen !== "auto") params.push(`barlen=${o.barLen}`);
+        if (!o.barSub) params.push("barsub=0");
+      }
       if (o.winner !== 4) params.push(`winner=${o.winner}`);
       if (o.result !== 10) params.push(`result=${o.result}`);
       if (!o.team) params.push("team=0");
@@ -10088,6 +10100,11 @@ function parseBooleanCell(value, defaultValue = false) {
         ${o.style === "race" ? row("순위표 크기", "scale", [["auto", "자동"], ["1", "작게"], ["1.3", "보통"], ["1.6", "크게"], ["2", "아주 크게"]]) : ""}
         ${row("순위표 위치", "pos", [["top", "위"], ["bottom", "아래"]])}
         ${o.style === "race" ? row("하단 제목 바", "bar", [["setting", "설정대로"], ["off", "끄기"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]]) : ""}
+        ${o.style === "race" && o.bar !== "off" ? row("하단 바 크기", "barSize", [["0.8", "작게"], ["1", "보통"], ["1.3", "크게"], ["1.6", "아주 크게"], ["2", "최대"]]) : ""}
+        ${o.style === "race" && o.bar !== "off" ? row("하단 바 길이", "barLen", [["auto", "글자만큼"], ["short", "짧게"], ["long", "길게"], ["xlong", "아주 길게"]]) : ""}
+        ${o.style === "race" && o.bar !== "off" ? row("하단 바 내용", "barText", [["auto", "대회 이름"], ["custom", "직접 쓰기"]]) : ""}
+        ${o.style === "race" && o.bar !== "off" && o.barText === "custom" ? `<label class="obs-row-v392 obs-name-v392"><span>바에 쓸 글</span><input class="mini-input" value="${escapeAttr(o.barCustom)}" maxlength="40" placeholder="예: GEEKS 12월 정기전" onchange="setObsOptV392('barCustom', this.value)" /></label>` : ""}
+        ${o.style === "race" && o.bar !== "off" ? row("경기 단계 줄", "barSub", [["true", "보이기"], ["false", "숨기기"]]) : ""}
         ${o.style === "race" ? row("승자 이름", "winner", [[0, "끄기"], [3, "3초"], [4, "4초"], [6, "6초"], [10, "10초"]]) : ""}
         ${o.winner > 0 ? row("승자 움짤", "winzzal", [["true", "켜기"], ["false", "끄기"]]) : ""}
         ${row("결과 표시", "result", [[0, "끄기"], [5, "5초"], [10, "10초"], [20, "20초"]])}
@@ -15061,6 +15078,11 @@ function normalizePlayerForFinal(player, extra = {}) {
         // v377: seconds the winner's name stays big in the middle of the screen when a heat ends; &winner=0 turns it off.
         // v380: where the event bar sits (center is the default when the tower is on top).
         barFromSetting: !params.has("bar") && !params.has("banner"),
+        // v421: 하단 제목 바 크기(&barsize), 길이(&barlen), 직접 쓴 글(&bartext), 경기 단계 줄(&barsub=0).
+        barSize: (() => { const v = Number(params.get("barsize")); return Number.isFinite(v) && v >= 0.5 && v <= 2.5 ? v : 1; })(),
+        barLen: ["short", "long", "xlong"].includes(params.get("barlen")) ? params.get("barlen") : "",
+        barText: String(params.get("bartext") || "").trim().slice(0, 40),
+        barSub: params.get("barsub") !== "0",
         barSide: ["left", "right", "center"].includes(params.get("bar")) ? params.get("bar") : (!params.has("banner") && overlayBarSettingV389() !== "off" ? overlayBarSettingV389() : ""),
         // v399: &intro=0 turns off the players' entrance images.
         intro: params.get("intro") !== "0",
@@ -15443,18 +15465,19 @@ function normalizePlayerForFinal(player, extra = {}) {
     }
     function raceBannerShownV376(options) {
       if (!options?.banner) return false;
-      return String(options.banner === "1" ? raceBannerInfoV373.name : options.banner).trim() !== "";
+      return String(options.banner === "1" ? (options.barText || raceBannerInfoV373.name) : options.banner).trim() !== "";
     }
 
     function raceEventBannerV373(options) {
       if (!options.banner) return "";
-      const name = options.banner === "1" ? raceBannerInfoV373.name : options.banner;
+      const name = options.banner === "1" ? (options.barText || raceBannerInfoV373.name) : options.banner;
       if (!String(name || "").trim()) return "";
       // v380: the bar sits bottom-centre by default; &bar=left or &bar=right puts it in a corner.
       const side = ["left", "right", "center"].includes(options.barSide) ? options.barSide : (options.position === "bottom" ? "right" : "center");
       // v380: the centred bar is drawn 1.4x larger than the corner bar.
-      const evScale = (side === "center" || options.barFromSetting) ? Math.round(options.scale * 1.4 * 100) / 100 : options.scale;
-      return `<div class="ovl-ev side-${side}" style="--ev-scale:${evScale}" data-scale="${evScale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
+      const evScale = Math.round(((side === "center" || options.barFromSetting) ? options.scale * 1.4 : options.scale) * (options.barSize || 1) * 100) / 100;
+      const evMin = { short: 280, long: 480, xlong: 720 }[options.barLen] || 0;
+      return `<div class="ovl-ev side-${side}" style="--ev-scale:${evScale}" data-scale="${evScale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"${evMin ? ` style="min-width:${evMin}px"` : ""}><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub && options.barSub !== false ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
     }
 
     function raceTowerV317(target, group, laneCount, options, mode) {
