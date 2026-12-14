@@ -739,7 +739,7 @@ async function inspectMembersV331(page, failures, viewport) {
     await until(() => !document.getElementById("podiumLinkV411"));
     const cleared = window.__qaFirebaseStore.seasonSettings?.links?.["qa-venue__19"];
     window.prompt = keep.prompt; window.confirm = keep.confirm; window.rerenderDashboardKeepOpenV345 = keep.rerender;
-    return { button: /야멍 회원 연결/.test(before), noNumber: /무번호 · 번호 없음/.test(before), memberHidden: !/번개/.test(before), saved, linked: /→ #1003/.test(after), cleared: cleared == null, rowsBefore, filtered, marked };
+    return { button: /야멍 회원 연결/.test(before), noNumber: /무번호 · 번호 없음/.test(before), memberHidden: /번개 ✓ 회원 #1001/.test(before), saved, linked: /→ #1003/.test(after), cleared: cleared == null, rowsBefore, filtered, marked };
   });
   if (!podiumLink.button || !podiumLink.noNumber || !podiumLink.memberHidden || podiumLink.saved !== 1003 || !podiumLink.linked || !podiumLink.cleared || podiumLink.rowsBefore < 3 || podiumLink.filtered !== "1003" || !podiumLink.marked) failures.push(`v405/v411 podium link ${JSON.stringify(podiumLink)}`);
   // v345: admins fix a member's team name from the member table.

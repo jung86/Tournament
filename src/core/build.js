@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 412,
-    label: "BUILD v412 GIF SHRINK",
-    title: "MINI4WD TOURNAMENT MAKER - v412 GIF SHRINK",
+    version: 413,
+    label: "BUILD v413 PODIUM MEMBERS SHOWN",
+    title: "MINI4WD TOURNAMENT MAKER - v413 PODIUM MEMBERS SHOWN",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 412,
-      app: 412,
+      build: 413,
+      app: 413,
       css: 364,
       operatorMobileCss: 358,
       og: 51

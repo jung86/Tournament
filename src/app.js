@@ -12799,10 +12799,12 @@ function exportTournamentCsv() {
     }
     function renderPodiumLinksV405(record) {
       if (!isAdminUser() || !record?.id) return "";
-      const entries = podiumEntriesV405(record).filter(item => !item.member);
+      // v413: podium finishers who raced as members are shown too ("✓ 회원 #1037"), so a row never looks unfinished.
+      const entries = podiumEntriesV405(record);
       if (!entries.length) return "";
-      if (!seasonLinksV405) loadSeasonLinksV405();
+      if (entries.some(item => !item.member) && !seasonLinksV405) loadSeasonLinksV405();
       const chips = entries.map(item => {
+        if (item.member) return `<span class="pl-member-v413">${item.medal} ${escapeHtml(item.name)} ✓ 회원 #${item.no}</span>`;
         if (!item.no || !item.venueId) return `<span class="pl-none-v405">${item.medal} ${escapeHtml(item.name)} · 번호 없음</span>`;
         const linked = Number(seasonLinksV405?.links?.[seasonLinkKeyV384(item.venueId, item.no)]);
         const target = isMemberNoV331(linked) ? memberMergeTargetV387(linked, seasonLinksV405?.merges) : 0;
@@ -13152,7 +13154,7 @@ html body #podiumLinkV411 .plk-actions-v411 button.danger{border-color:#dc2626!i
         "#app .dr-sub-v345{width:100%;font-size:13px;color:#64748b}",
         "#app .dr-admin-v345{display:flex;flex-wrap:wrap;gap:6px;width:100%}",
         "#app .dr-admin-v345 button{width:auto!important;min-height:36px!important;padding:0 12px!important;font-size:13px!important;white-space:nowrap!important}",
-        "#app .dr-podium-link-v405{align-items:center;margin-top:6px}#app .dr-podium-link-v405 small{font-weight:800;color:#6b7280;margin-right:2px}#app .dr-podium-link-v405 .pl-on-v405{border-color:#86efac!important;background:#f0fdf4!important;color:#166534!important}#app .pl-none-v405{font-size:12px;color:#9ca3af}",
+        "#app .dr-podium-link-v405{align-items:center;margin-top:6px}#app .dr-podium-link-v405 small{font-weight:800;color:#6b7280;margin-right:2px}#app .dr-podium-link-v405 .pl-on-v405{border-color:#86efac!important;background:#f0fdf4!important;color:#166534!important}#app .pl-none-v405{font-size:12px;color:#9ca3af}#app .pl-member-v413{display:inline-flex;align-items:center;min-height:36px;padding:4px 10px;border-radius:10px;font-size:13px;font-weight:700;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0}",
         "#app .dr-class-v398{align-items:center;margin-top:6px}#app .dr-class-v398 small{font-weight:800;color:#6b7280;margin-right:2px}#app .dr-class-v398 button.is-on{background:#1d4ed8!important;color:#fff!important;border-color:#1d4ed8!important}",
         "#app .dr-empty-v345{padding:12px 2px;font-size:16px;color:#64748b;border-top:1px solid #e2e8f0}",
         "#app .dr-more-v345{margin-top:8px;width:100%;min-height:40px}",
