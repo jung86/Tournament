@@ -919,6 +919,30 @@ async function runViewport(browser, viewport) {
         [[1, 1, 1, 3, 5, 5, 7], "1/1/1 | 3/5 | 5/7 # 5"],
         [[1, 3, 5, 5], "1/3 | 5/5 # "]
       ].forEach(([totals, expected]) => assert(treePlan(totals) === expected, `tree plan ${totals}: ${treePlan(totals)} !== ${expected}`));
+      {
+        // v416: 4+ tied racers split into heats (4 → 2·2); heat winners then race each other.
+        const totals = [1, 3, 3, 3, 3, 5, 5];
+        const ranking = totals.map((total, index) => ({ id: `tie${index}`, name: `tie${index}`, team: "", total }));
+        const fakeRound = { index: 9, stages: [] };
+        const tie = makePointTreeTieBreakStage(ranking, fakeRound);
+        const sizes = tie.groups.map(g => g.slots.length).join(",");
+        assert(sizes === "2,2", `4 tied should race 2+2, got ${sizes}`);
+        assert(tieBreakNeedsWinnersRaceV416(tie), "split tie should need a winners race");
+        // heat 1: tie1 low, tie2 wins; heat 2: tie4 low, tie3 wins
+        tie.groups[0].advanceIds = [tie.groups[0].slots[0].id, tie.groups[0].slots[1].id];
+        tie.groups[1].advanceIds = [tie.groups[1].slots[1].id, tie.groups[1].slots[0].id];
+        const first = resolvePointTreeTieBreak(tie);
+        assert(first.winners.length === 1 && first.winners[0].map(p => p.id).join(",") === "tie2,tie3", `heat winners wrong ${JSON.stringify(first.winners)}`);
+        const winnersStage = makePointTreeTieBreakStage(first.ranking, fakeRound, first.winners, "동점자 승자전");
+        assert(winnersStage.groups.length === 1 && winnersStage.groups[0].slots.length === 2, "winners race should be one heat of 2");
+        winnersStage.groups[0].advanceIds = ["tie3", "tie2"]; // tie3 lower, tie2 wins
+        const final = resolvePointTreeTieBreak(winnersStage);
+        assert(!final.winners.length, "winners race should finish the tie");
+        const order = final.ranking.map(p => p.id).join(",");
+        assert(order === "tie0,tie1,tie4,tie3,tie2,tie5,tie6", `tie ranking wrong ${order}`);
+        const five = makePointTreeTieBreakStage([1, 3, 3, 3, 3, 3, 5, 5].map((total, index) => ({ id: `f${index}`, name: `f${index}`, team: "", total })), fakeRound);
+        assert(five.groups.map(g => g.slots.length).join(",") === "3,2", "5 tied should race 3+2");
+      }
       let treeGuard = 0;
       while (!isPointFinalDecisionStage(lastStage(0)) && treeGuard++ < 12) {
         const treeStage = lastStage(0);

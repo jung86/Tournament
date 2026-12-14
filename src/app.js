@@ -1848,33 +1848,65 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       });
     }
 
-    function makePointTreeTieBreakStage(ranking, round) {
-      const tieGroups = getPointTreeSplitTieGroupsV320(ranking);
+    // v416: 동점자가 한 조(레인 수, 보통 3명)를 넘으면 고르게 여러 조로 나눈다(4명 → 2·2, 5명 → 3·2).
+    // 조가 여러 개면 각 조 1위끼리 "동점자 승자전"을 한 번 더 하고, 그 결과가 동점 그룹의 위쪽 순위가 된다.
+    function splitTieHeatsV416(players) {
+      const lanes = Math.max(2, Math.min(3, Number(state?.settings?.laneCount) || 3));
+      const count = Math.max(1, Math.ceil(players.length / lanes));
+      const base = Math.floor(players.length / count);
+      const extra = players.length % count;
+      const heats = [];
+      let cursor = 0;
+      for (let i = 0; i < count; i += 1) {
+        const size = base + (i < extra ? 1 : 0);
+        heats.push(players.slice(cursor, cursor + size));
+        cursor += size;
+      }
+      return heats;
+    }
+
+    function makePointTieHeatGroupsV416(roundIndex, players, label) {
+      const heats = splitTieHeatsV416(players);
+      return heats.map((heat, index) => ({
+        id: `point-tie-${roundIndex}-${Math.random().toString(36).slice(2, 10)}`,
+        name: heats.length > 1 ? `${label} ${index + 1}조` : label,
+        slots: heat.map((player, playerIndex) => ({
+          id: player.id,
+          name: player.name,
+          team: player.team,
+          lane: playerIndex + 1
+        })),
+        advanceIds: [],
+        tiedScore: heat[0].total
+      }));
+    }
+
+    function tieBreakNeedsWinnersRaceV416(stage) {
+      if (stage?.type !== "pointTieBreak") return false;
+      const counts = new Map();
+      (stage.groups || []).forEach(group => counts.set(String(group.tiedScore), (counts.get(String(group.tiedScore)) || 0) + 1));
+      return [...counts.values()].some(count => count > 1);
+    }
+
+    function makePointTreeTieBreakStage(ranking, round, tieGroups = getPointTreeSplitTieGroupsV320(ranking), name = "동점자 순위 결정전") {
+      const isWinners = name !== "동점자 순위 결정전";
       return {
         id: `q${round.index}-s${round.stages.length + 1}-${Math.random().toString(36).slice(2, 8)}`,
         qualifierIndex: round.index,
         stageIndex: round.stages.length + 1,
-        name: "동점자 순위 결정전",
+        name,
         type: "pointTieBreak",
         pointTreeRanking: ranking.map(player => ({ id: player.id, name: player.name, team: player.team, total: player.total })),
-        groups: tieGroups.map((players, index) => ({
-          id: `point-tie-${round.index}-${index + 1}-${Math.random().toString(36).slice(2, 8)}`,
-          name: `${players[0].total}P 동점`,
-          slots: players.map((player, playerIndex) => ({
-            id: player.id,
-            name: player.name,
-            team: player.team,
-            lane: playerIndex + 1
-          })),
-          advanceIds: [],
-          tiedScore: players[0].total
-        })),
+        groups: tieGroups.flatMap(players => makePointTieHeatGroupsV416(round.index, players, `${players[0].total}P ${isWinners ? "승자전" : "동점"}`)),
         meta: { attempts: 1, score: 0, sameTeam: 0, groupSize: state.settings.laneCount }
       };
     }
 
+    // Returns { ranking, winners } — winners lists, per tied score raced in several heats, the heat winners
+    // who still have to race each other (they already hold the top places of that score, in heat order).
     function resolvePointTreeTieBreak(stage) {
       const ranking = (stage.pointTreeRanking || []).map(player => ({ ...player }));
+      const byScore = new Map();
       for (const group of stage.groups || []) {
         const players = (group.slots || []).filter(player => !player.isEmptyLane);
         const orderedIds = group.advanceIds || [];
@@ -1883,16 +1915,34 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
           return null;
         }
         const order = new Map(orderedIds.map((id, index) => [String(id), index]));
-        const tiedIndexes = ranking
-          .map((player, index) => Number(player.total) === Number(group.tiedScore) ? index : -1)
-          .filter(index => index >= 0);
-        const orderedPlayers = players
+        const lowFirst = players
           .slice()
           .sort((a, b) => order.get(String(a.id)) - order.get(String(b.id)))
           .map(player => ranking.find(item => String(item.id) === String(player.id)) || player);
-        tiedIndexes.forEach((rankingIndex, index) => { ranking[rankingIndex] = orderedPlayers[index]; });
+        const key = String(group.tiedScore);
+        if (!byScore.has(key)) byScore.set(key, []);
+        byScore.get(key).push(lowFirst);
       }
-      return ranking;
+      const winners = [];
+      byScore.forEach(heats => {
+        const members = heats.flat();
+        const positions = members
+          .map(player => ranking.findIndex(item => String(item.id) === String(player.id)))
+          .filter(index => index >= 0)
+          .sort((a, b) => a - b);
+        let ordered;
+        if (heats.length === 1) ordered = heats[0];
+        else {
+          // Losers sit below every heat winner: a heat's 2nd place above any 3rd place, heats in order.
+          const losers = heats.flatMap((heat, heatIndex) => heat.slice(0, -1).map((player, i) => ({ player, place: heat.length - i, heatIndex })));
+          losers.sort((a, b) => b.place - a.place || a.heatIndex - b.heatIndex);
+          const heatWinners = heats.map(heat => heat[heat.length - 1]);
+          ordered = [...losers.map(item => item.player), ...heatWinners];
+          winners.push(heatWinners);
+        }
+        positions.forEach((rankingIndex, index) => { if (ordered[index]) ranking[rankingIndex] = ordered[index]; });
+      });
+      return { ranking, winners };
     }
 
     function makePointTreeLadderStage(round, ranking, stepIndex, survivor = null) {
@@ -1993,12 +2043,14 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
           round.stages.push(finalStage);
         }
       } else if (lastStage.type === "pointTieBreak") {
-        const ranking = resolvePointTreeTieBreak(lastStage);
-        if (!ranking) return;
-        const ladderStage = makePointTreeLadderStage(round, ranking, 1);
-        generatedStageName = ladderStage.name;
+        const resolved = resolvePointTreeTieBreak(lastStage);
+        if (!resolved) return;
+        const nextStage = resolved.winners.length
+          ? makePointTreeTieBreakStage(resolved.ranking, round, resolved.winners, "동점자 승자전")
+          : makePointTreeLadderStage(round, resolved.ranking, 1);
+        generatedStageName = nextStage.name;
         captureOperatorUndoSnapshotV266("다음 경기 진행");
-        round.stages.push(ladderStage);
+        round.stages.push(nextStage);
       } else if (lastStage.type === "pointLadder") {
         const selected = getSelectedFromStage(lastStage);
         if (selected.length !== 1) return showError("현재 트리타기 경기의 승자 1명을 선택하세요.");
@@ -4485,7 +4537,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const nextLabel = isFinalDecisionStage
         ? (round?.finalist ? "다음 라운드" : finalDecisionLabel)
         : currentStage?.type === "pointTieBreak"
-          ? "트리타기 시작"
+          ? (tieBreakNeedsWinnersRaceV416(currentStage) ? "승자전 진행" : "트리타기 시작")
           : currentStage?.type === "pointLadder"
             ? "다음 단계"
             : currentStage?.type === "revival"
@@ -5002,7 +5054,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const stageGuide = stage.type === "pointCutoffTie"
         ? `<div class="point-tree-guide-v150">동점자끼리 먼저 겨룹니다. 이긴 ${escapeHtml(stage.pointCutoffSpots || 1)}명이 ${escapeHtml((stage.pointCutoffSeeds || []).map(p => p.name).join(", "))} 선수와 함께 결정전에 올라갑니다.</div>`
         : stage.type === "pointTieBreak"
-        ? `<div class="point-tree-guide-v150">한 조에 다 못 들어가는 동점 선수끼리 겨룹니다. 낮은 순위부터 선택하면 먼저 고른 선수가 아래 조로 내려갑니다.</div>`
+        ? `<div class="point-tree-guide-v150">${tieBreakNeedsWinnersRaceV416(stage) ? "동점 선수가 많아 조를 나눴습니다. 각 조에서 낮은 순위부터 모두 선택하세요. 각 조 1위끼리 승자전을 한 번 더 합니다." : "한 조에 다 못 들어가는 동점 선수끼리 겨룹니다. 낮은 순위부터 선택하면 먼저 고른 선수가 아래 조로 내려갑니다."}</div>`
         : stage.type === "pointLadder"
           ? `<div class="point-tree-guide-v150">승자 1명을 선택하세요. 다음 순위와 이어집니다.</div>`
           : stage.type === "pointFinal" && !isConfirmableRoundFinalStageV228(stage)
