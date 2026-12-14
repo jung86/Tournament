@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 410,
-    label: "BUILD v410 SAFER LINKS",
-    title: "MINI4WD TOURNAMENT MAKER - v410 SAFER LINKS",
+    version: 411,
+    label: "BUILD v411 PODIUM LINK LIST",
+    title: "MINI4WD TOURNAMENT MAKER - v411 PODIUM LINK LIST",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 410,
-      app: 410,
+      build: 411,
+      app: 411,
       css: 364,
       operatorMobileCss: 358,
       og: 51

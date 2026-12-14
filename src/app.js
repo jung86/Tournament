@@ -12793,28 +12793,97 @@ function exportTournamentCsv() {
       }).join("");
       return `<div class="dr-admin-v345 dr-podium-link-v405"><small>입상자 연결</small>${chips}</div>`;
     }
-    function findMemberForLinkV405(answer) {
-      const text = String(answer || "").trim().replace(/^#/, "");
-      if (!text) return [];
-      if (/^\d+$/.test(text)) { const n = Number(text); return isMemberNoV331(n) && memberCacheV331[n] ? [n] : []; }
-      const key = normalizeKey(text.replace(/\s+/g, ""));
-      return Object.keys(memberCacheV331 || {}).map(Number).filter(n => isMemberNoV331(n) && normalizeKey(String(memberCacheV331[n]?.nickname || "").replace(/\s+/g, "")) === key);
-    }
+    // v411: "회원 연결" opens a member list to tap (same or similar nicknames first, with a search box) instead of a typed prompt.
     async function linkPodiumV405(venueId, rosterNo, name) {
       if (!isAdminUser()) return showError("관리자 계정에서만 연결할 수 있어요.");
       if (!(await waitMembersLoadedV410())) return showError("회원 목록을 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.");
       const key = seasonLinkKeyV384(venueId, rosterNo);
       const current = Number(seasonLinksV405?.links?.[key]) || 0;
-      const answer = prompt(`${name} (등록 #${rosterNo}) 을(를) 연결할 회원번호나 닉네임\n${current ? `지금 #${current}에 연결돼 있어요. 비우면 연결을 끊어요.` : "연결하면 이 선수의 지난 기록이 그 회원 기록으로 합쳐져요."}`, current ? String(current) : "");
-      if (answer === null) return;
-      let memberNo = 0;
-      if (String(answer).trim()) {
-        const found = findMemberForLinkV405(answer);
-        if (!found.length) return showError(`"${String(answer).trim()}" 회원을 찾지 못했어요.`);
-        if (found.length > 1) return alert(`같은 닉네임 회원이 여러 명이에요. 번호로 넣어 주세요.\n${found.map(n => memberLabelV387(n)).join("\n")}`);
-        memberNo = found[0];
-        if (!confirm(`${name} (등록 #${rosterNo})의 기록을 ${memberLabelV387(memberNo)} 기록으로 합칠까요?`)) return;
-      } else if (!current) return;
+      openPodiumLinkPickerV411({ venueId, rosterNo, name, current });
+    }
+    function podiumLinkCandidatesV411(name, query) {
+      // normalizeKey("") is "default", so empty text stays empty here.
+      const plain = text => { const raw = String(text || "").replace(/\s+/g, ""); return raw ? normalizeKey(raw) : ""; };
+      const target = plain(name);
+      const q = plain(String(query || "").replace(/^#/, ""));
+      const rows = Object.keys(memberCacheV331 || {}).map(Number).filter(no => isMemberNoV331(no) && memberCacheV331[no]).map(no => {
+        const m = memberCacheV331[no];
+        const nick = plain(m.nickname);
+        const real = plain(memberRealNamesV331[no]?.realName);
+        let rank = 3;
+        if (target && (nick === target || real === target)) rank = 0;
+        else if (target && nick && (nick.includes(target) || target.includes(nick))) rank = 1;
+        if (q && !(String(no).includes(q) || nick.includes(q) || real.includes(q) || plain(m.team).includes(q))) return null;
+        return { no, rank };
+      }).filter(Boolean);
+      return rows.sort((x, y) => x.rank - y.rank || x.no - y.no);
+    }
+    function openPodiumLinkPickerV411(ctx) {
+      document.getElementById("podiumLinkV411")?.remove();
+      if (!document.getElementById("podiumLinkStyleV411")) {
+        const style = document.createElement("style");
+        style.id = "podiumLinkStyleV411";
+        style.textContent = `.plk-v411{position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+.plk-card-v411{background:#fff;color:#111827;border-radius:16px;padding:16px;width:min(420px,100%);max-height:min(640px,calc(100vh - 32px));display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
+.plk-card-v411 h3{margin:0;font-size:18px}.plk-card-v411 .hint{font-size:13px;color:#4b5563;margin:0}
+html body #podiumLinkV411 input{min-height:44px;font-size:16px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;width:100%;box-sizing:border-box}
+.plk-list-v411{overflow:auto;display:flex;flex-direction:column;gap:6px;min-height:80px}
+html body #podiumLinkV411 .plk-row-v411{display:flex!important;align-items:center;justify-content:flex-start!important;gap:10px;width:100%!important;text-align:left!important;min-height:48px;padding:8px 12px!important;border:1px solid #e2e8f0!important;border-radius:10px!important;background:#f8fafc!important;color:#111827!important;text-align:left;cursor:pointer;font-weight:600}
+html body #podiumLinkV411 .plk-row-v411.is-match{border-color:#86efac!important;background:#f0fdf4!important}
+html body #podiumLinkV411 .plk-row-v411.is-on{border-color:#1d4ed8!important;background:#eff6ff!important}
+.plk-no-v411{font-weight:900;color:#1d4ed8;min-width:52px}html body #podiumLinkV411 .plk-row-v411 .plk-name-v411{flex:1 1 auto!important;min-width:0;display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;text-align:left!important}html body #podiumLinkV411 .plk-name-v411 small{display:block;color:#64748b;font-weight:500;font-size:12px}
+.plk-tag-v411{font-size:12px;color:#15803d;font-weight:800;white-space:nowrap}
+.plk-err-v411{color:#b91c1c;font-size:13px;min-height:1em}
+.plk-actions-v411{display:flex;gap:8px;justify-content:space-between}
+html body #podiumLinkV411 .plk-actions-v411 button{width:auto!important;flex:0 0 auto;min-height:44px!important;padding:8px 16px!important;border-radius:10px!important;font-weight:800!important;border:1px solid #1d4ed8!important;background:#fff!important;color:#1d4ed8!important;cursor:pointer}
+html body #podiumLinkV411 .plk-actions-v411 button.danger{border-color:#dc2626!important;color:#dc2626!important}`;
+        document.head.appendChild(style);
+      }
+      const box = document.createElement("div");
+      box.id = "podiumLinkV411";
+      box.className = "plk-v411";
+      box.innerHTML = `<div class="plk-card-v411" role="dialog" aria-label="회원 연결">
+        <h3>${escapeHtml(ctx.name)} <small style="color:#64748b">(등록 #${escapeHtml(ctx.rosterNo)})</small></h3>
+        <p class="hint">이 선수와 같은 사람인 회원을 눌러요. 연결하면 지난 기록이 그 회원 기록으로 합쳐져요.</p>
+        <input type="search" placeholder="닉네임, 본명, 회원번호로 찾기" autocomplete="off" />
+        <div class="plk-list-v411"></div>
+        <div class="plk-err-v411" role="alert"></div>
+        <div class="plk-actions-v411">${ctx.current ? `<button type="button" class="danger" data-unlink>연결 끊기</button>` : "<span></span>"}<button type="button" data-close>닫기</button></div>
+      </div>`;
+      document.body.appendChild(box);
+      const input = box.querySelector("input");
+      const list = box.querySelector(".plk-list-v411");
+      const err = box.querySelector(".plk-err-v411");
+      const draw = () => {
+        const rows = podiumLinkCandidatesV411(ctx.name, input.value);
+        const shown = rows.slice(0, 60);
+        list.innerHTML = shown.map(({ no, rank }) => {
+          const m = memberCacheV331[no] || {};
+          const real = memberRealNamesV331[no]?.realName || "";
+          const sub = [m.team, real].filter(Boolean).join(" · ");
+          const tag = no === ctx.current ? "지금 연결됨" : rank === 0 ? "같은 이름" : rank === 1 ? "비슷한 이름" : "";
+          return `<button type="button" class="plk-row-v411 ${no === ctx.current ? "is-on" : rank <= 1 ? "is-match" : ""}" data-no="${no}"><span class="plk-no-v411">#${no}</span><span class="plk-name-v411">${escapeHtml(m.nickname || "")}${sub ? `<small>${escapeHtml(sub)}</small>` : ""}</span>${tag ? `<span class="plk-tag-v411">${tag}</span>` : ""}</button>`;
+        }).join("") + (rows.length > shown.length ? `<p class="hint">${rows.length - shown.length}명 더 있어요. 위에서 찾아 주세요.</p>` : "") || `<p class="hint">찾는 회원이 없어요.</p>`;
+      };
+      const finish = async memberNo => {
+        err.textContent = "";
+        box.querySelectorAll("button").forEach(button => { button.disabled = true; });
+        const ok = await savePodiumLinkV411(ctx.venueId, ctx.rosterNo, memberNo);
+        if (ok === true) { box.remove(); return; }
+        err.textContent = String(ok || "연결하지 못했어요.");
+        box.querySelectorAll("button").forEach(button => { button.disabled = false; });
+      };
+      box.addEventListener("click", event => {
+        if (event.target === box || event.target.closest("[data-close]")) { box.remove(); return; }
+        if (event.target.closest("[data-unlink]")) { finish(0); return; }
+        const row = event.target.closest("[data-no]");
+        if (row) finish(Number(row.dataset.no));
+      });
+      input.addEventListener("input", draw);
+      draw();
+    }
+    async function savePodiumLinkV411(venueId, rosterNo, memberNo) {
+      const key = seasonLinkKeyV384(venueId, rosterNo);
       const db = initFirebase();
       try {
         const settings = await readSeasonSettingsLiteV401(db, true);
@@ -12830,11 +12899,12 @@ function exportTournamentCsv() {
         if (touched) { saveRoster(next); next.filter(item => String(item.venueId || "") === String(venueId) && playerNoOfV329(item) === Number(rosterNo)).forEach(item => persistAdminRosterPlayer(item)); }
       } catch (error) {
         console.warn("podium link failed", error);
-        return showError(String(error?.message || "연결하지 못했어요."));
+        return String(error?.message || "연결하지 못했어요.");
       }
       seasonLinksV405 = seasonLinksV405 || { links: {}, merges: {} };
       if (memberNo) seasonLinksV405.links[key] = memberNo; else delete seasonLinksV405.links[key];
       rerenderDashboardKeepOpenV345();
+      return true;
     }
 
     function recordPodiumV345(record) {

@@ -720,18 +720,28 @@ async function inspectMembersV331(page, failures, viewport) {
       { 선수명: "무번호", 결과: "3위" }
     ] };
     const before = renderPodiumLinksV405(record);
-    window.prompt = () => "코너킹";
-    window.confirm = () => true;
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const until = async test => { for (let i = 0; i < 40 && !test(); i += 1) await wait(50); };
+    // v411: the button opens a member list; typing filters it and tapping a row links.
     await linkPodiumV405("qa-venue", 19, "야멍");
+    const picker = document.getElementById("podiumLinkV411");
+    const rowsBefore = picker ? picker.querySelectorAll("[data-no]").length : 0;
+    const search = picker?.querySelector("input");
+    if (search) { search.value = "코너"; search.dispatchEvent(new Event("input")); }
+    const filtered = picker ? Array.from(picker.querySelectorAll("[data-no]")).map(row => row.dataset.no).join(",") : "";
+    picker?.querySelector('[data-no="1003"]')?.click();
+    await until(() => !document.getElementById("podiumLinkV411"));
     const saved = window.__qaFirebaseStore.seasonSettings?.links?.["qa-venue__19"];
     const after = renderPodiumLinksV405(record);
-    window.prompt = () => "";
     await linkPodiumV405("qa-venue", 19, "야멍");
+    const marked = !!document.querySelector('#podiumLinkV411 [data-no="1003"].is-on');
+    document.querySelector("#podiumLinkV411 [data-unlink]")?.click();
+    await until(() => !document.getElementById("podiumLinkV411"));
     const cleared = window.__qaFirebaseStore.seasonSettings?.links?.["qa-venue__19"];
     window.prompt = keep.prompt; window.confirm = keep.confirm; window.rerenderDashboardKeepOpenV345 = keep.rerender;
-    return { button: /야멍 회원 연결/.test(before), noNumber: /무번호 · 번호 없음/.test(before), memberHidden: !/번개/.test(before), saved, linked: /→ #1003/.test(after), cleared: cleared == null };
+    return { button: /야멍 회원 연결/.test(before), noNumber: /무번호 · 번호 없음/.test(before), memberHidden: !/번개/.test(before), saved, linked: /→ #1003/.test(after), cleared: cleared == null, rowsBefore, filtered, marked };
   });
-  if (!podiumLink.button || !podiumLink.noNumber || !podiumLink.memberHidden || podiumLink.saved !== 1003 || !podiumLink.linked || !podiumLink.cleared) failures.push(`v405 podium link ${JSON.stringify(podiumLink)}`);
+  if (!podiumLink.button || !podiumLink.noNumber || !podiumLink.memberHidden || podiumLink.saved !== 1003 || !podiumLink.linked || !podiumLink.cleared || podiumLink.rowsBefore < 3 || podiumLink.filtered !== "1003" || !podiumLink.marked) failures.push(`v405/v411 podium link ${JSON.stringify(podiumLink)}`);
   // v345: admins fix a member's team name from the member table.
   const teamEdit = await page.evaluate(async () => {
     const keepPrompt = window.prompt;
