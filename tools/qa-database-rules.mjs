@@ -1565,6 +1565,15 @@ try {
     await assertSucceeds(set(ref(dbM1, checkin), entry));
     await assertSucceeds(get(ref(unauthDb, checkin + "/garageId")));
     await assertFails(get(ref(unauthDb, checkin)));
+    // v423: a family member may race with another family member's approved car.
+    const familyCheckin = `checkins/${VENUE_A}/${day}/1003`;
+    const familyEntry = { ownerUid: "qa-member-1", nickname: "꼬마", k: "VenueKeyA1234", at: serverTimestamp(), garageId };
+    await assertFails(set(ref(dbM1, familyCheckin), familyEntry));
+    await assertSucceeds(set(ref(dbM1, familyCheckin), { ...familyEntry, garageNo: "1001" }));
+    await assertSucceeds(get(ref(unauthDb, familyCheckin + "/garageNo")));
+    await assertFails(set(ref(dbM1, familyCheckin), { ...familyEntry, garageNo: "1002" }));
+    await assertFails(set(ref(dbM1, familyCheckin), { ownerUid: "qa-member-1", nickname: "꼬마", k: "VenueKeyA1234", at: serverTimestamp(), garageNo: "1001" }));
+    await assertSucceeds(remove(ref(dbM1, familyCheckin)));
     await assertFails(remove(ref(dbM2, path)));
     await assertSucceeds(remove(ref(dbM1, path)));
     await assertFails(get(ref(unauthDb, path)));

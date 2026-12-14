@@ -15733,16 +15733,22 @@ function normalizePlayerForFinal(player, extra = {}) {
           watch.paint();
           const id = snapshot?.val();
           if (!/^[-_A-Za-z0-9]{20}$/.test(id)) return;
-          const ref = carRef = db.ref(`garageCars/${no}/${id}`);
-          listener = snap => {
-            if (ref !== carRef) return;
-            const car = snap?.val();
-            watch.car = car?.status === "approved" ? car : null;
-            watch.paint();
-            fitBroadcastOverlayV309(getBroadcastOverlayOptionsV301());
-          };
-          const onValue = listener;
-          ref.on("value", onValue, () => onValue(null));
+          // v423: a family member's car is stored with garageNo; both are written together at check-in.
+          const pending = carRef = { off() {} };
+          db.ref(key.replace(/garageId$/, "garageNo")).get().then(snap => snap?.val(), () => null).then(owner => {
+            if (carRef !== pending) return;
+            const from = /^[1-9]\d{3,6}$/.test(String(owner || "")) ? String(owner) : no;
+            const ref = carRef = db.ref(`garageCars/${from}/${id}`);
+            listener = snap => {
+              if (ref !== carRef) return;
+              const car = snap?.val();
+              watch.car = car?.status === "approved" ? car : null;
+              watch.paint();
+              fitBroadcastOverlayV309(getBroadcastOverlayOptionsV301());
+            };
+            const onValue = listener;
+            ref.on("value", onValue, () => onValue(null));
+          });
         }
         garageWatchesV422.set(key, watch);
         pick.on("value", onPick, () => onPick(null));

@@ -245,7 +245,11 @@
           "$no": {
             "garageId": {
               ".read": true,
-              ".validate": "newData.isString() && newData.val().matches(/^[-_A-Za-z0-9]{20}$/) && root.child('garageCars').child($no).child(newData.val()).child('status').val() == 'approved'"
+              ".validate": "newData.isString() && newData.val().matches(/^[-_A-Za-z0-9]{20}$/) && ((!newData.parent().child('garageNo').exists() && root.child('garageCars').child($no).child(newData.val()).child('status').val() == 'approved') || (newData.parent().child('garageNo').isString() && root.child('garageCars').child(newData.parent().child('garageNo').val()).child(newData.val()).child('status').val() == 'approved'))"
+            },
+            "garageNo": {
+              ".read": true,
+              ".validate": "newData.isString() && newData.val().matches(/^[1-9][0-9]{3,6}$/) && newData.parent().child('garageId').exists() && root.child('members').child(newData.val()).child('ownerUid').val() == root.child('members').child($no).child('ownerUid').val()"
             },
             ".read": "auth != null && data.child('ownerUid').val() == auth.uid",
             ".write": "auth != null && $no.matches(/^[1-9][0-9]{3,6}$/) && ((newData.exists() && root.child('members').child($no).child('ownerUid').val() == auth.uid && newData.child('ownerUid').val() == auth.uid && root.child('venueCheckin').child($venueId).child('key').isString() && newData.child('k').val() == root.child('venueCheckin').child($venueId).child('key').val() && newData.child('at').val() == now) || (!newData.exists() && data.child('ownerUid').val() == auth.uid))",

@@ -314,8 +314,10 @@
         const todayNick = cleanName(form.querySelector(`[name="nick-${no}"]`)?.value, 20);
         const nickname = todayNick || member?.nickname || "";
         try {
-          const garageId = form.querySelector(`[data-garage="${no}"]`)?.dataset.car;
-          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname, k: ui.checkin.key, at: TS, ...(garageId ? { garageId } : {}) });
+          const garageButtonEl = form.querySelector(`[data-garage="${no}"]`);
+          const garageId = garageButtonEl?.dataset.car;
+          const garageNo = garageId ? garageButtonEl.dataset.carNo : "";
+          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname, k: ui.checkin.key, at: TS, ...(garageId ? { garageId } : {}), ...(garageNo ? { garageNo } : {}) });
           ui.checkedIn[no] = { nickname };
           done.push(no);
         } catch (error) {
@@ -1275,17 +1277,23 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     dialog.showModal();
     const cars = db.ref(`garageCars/${no}`);
     let records = {};
+    // v423: approved cars of the other family members can be picked too (read-only here).
+    let shared = [];
     let locked = false;
     const status = { pending: "승인 대기", approved: "승인 완료", rejected: "반려 · 사진 수정 가능" };
     const close = '<button type="button" class="small-btn" data-close>닫기</button>';
-    function choose(id) {
-      button.dataset.car = id;
-      button.textContent = id ? "출전 차량 · " + records[id].chassis + " (변경)" : "출전 차량 선택 (선택 사항)";
+    function choose(id, from) {
+      const car = from ? shared.find(item => item.no === from && item.id === id)?.car : records[id];
+      if (id && !car) return;
+      if (id) button.dataset.car = id; else delete button.dataset.car;
+      if (id && from) button.dataset.carNo = String(from); else delete button.dataset.carNo;
+      const owner = from ? ui.family.find(item => item.no === from)?.nickname : "";
+      button.textContent = id ? "출전 차량 · " + car.chassis + (owner ? ` (${owner} 차)` : "") + " (변경)" : "출전 차량 선택 (선택 사항)";
       dialog.close();
     }
     function paint(message = "") {
       dialog.innerHTML = `<div class="top"><b>${esc(member.nickname)} · 내 차고</b>${close}</div>
-        <div class="hint">승인된 사진과 섀시는 공개되며 출전 차량으로 선택하면 방송에 표시됩니다. 차량 없이도 참석할 수 있어요. 참석 후 차량 변경은 참석 취소 후 다시 선택하세요.</div>
+        <div class="hint">승인된 사진과 섀시는 공개되며 출전 차량으로 선택하면 방송에 표시됩니다. 가족이 등록한 승인 차량도 고를 수 있어요. 차량 없이도 참석할 수 있어요. 참석 후 차량 변경은 참석 취소 후 다시 선택하세요.</div>
         ${message ? `<p role="status">${esc(message)}</p>` : ""}
         ${atCheckin ? '<button type="button" class="btn g" data-skip>차량 없이 참석</button>' : ""}
         ${Object.entries(records).map(([id, car]) => `<div class="card" data-id="${esc(id)}">
@@ -1294,7 +1302,13 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
           ${atCheckin && car.status === "approved" ? '<button class="btn gold" data-pick>이 차량으로 출전</button>' : ""}
           <div class="garage-actions"><button class="small-btn" data-edit>수정</button><button class="small-btn" data-delete>삭제</button></div>
         </div>`).join("")}
-        <button class="btn" data-add>+ 차량 등록</button>`;
+        <button class="btn" data-add>+ 차량 등록</button>
+        ${shared.length ? `<div class="hint garage-family-title">가족 차량 · 승인된 차만 보여요</div>` : ""}
+        ${shared.map(item => `<div class="card" data-id="${esc(item.id)}" data-from="${item.no}">
+          <img class="garage-img" alt="가족 차량" src="${esc(item.car.photo)}">
+          <b>${esc(item.car.chassis)} 섀시</b> · ${esc(item.nickname)}의 차
+          ${atCheckin ? '<button class="btn gold" data-pick>이 차량으로 출전</button>' : ""}
+        </div>`).join("")}`;
     }
     function edit(id) {
       const car = records[id];
@@ -1328,7 +1342,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       await db.ref().update(changes);
       if (id) delete records[id];
       if (car) records[key] = car;
-      if (id && button.dataset.car === id) {
+      if (id && button.dataset.car === id && !button.dataset.carNo) {
         delete button.dataset.car;
         button.textContent = "출전 차량 선택 (선택 사항)";
       }
@@ -1341,7 +1355,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       if (target.hasAttribute("data-close")) dialog.close();
       if (target.hasAttribute("data-back")) paint();
       if (target.hasAttribute("data-skip")) choose("");
-      if (target.hasAttribute("data-pick")) choose(id);
+      if (target.hasAttribute("data-pick")) choose(id, Number(target.closest("[data-from]")?.dataset.from) || 0);
       if (target.hasAttribute("data-add")) edit("");
       if (target.hasAttribute("data-edit")) edit(id);
       if (target.hasAttribute("data-delete") && confirm("차량 사진과 섀시를 삭제할까요?")) run(() => save(id, null));
@@ -1372,6 +1386,11 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     dialog.textContent = "차량을 불러오는 중…";
     await run(async () => {
       records = (await cars.get()).val() || {};
+      const others = ui.family.filter(item => item.no !== no);
+      const lists = await Promise.all(others.map(item => db.ref(`garageCars/${item.no}`).get().then(snap => snap.val() || {}, () => ({}))));
+      shared = others.flatMap((item, index) => Object.entries(lists[index])
+        .filter(([, car]) => car?.status === "approved")
+        .map(([id, car]) => ({ no: item.no, nickname: item.nickname, id, car })));
       paint();
     });
   }
