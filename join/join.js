@@ -192,7 +192,7 @@
   async function signup(form) {
     const realName = cleanName(form.realName.value, 30);
     const nickname = cleanName(form.nickname.value, 20);
-    const team = cleanName(form.team.value, 20);
+    const team = cleanName(canonicalTeamV418(form.team.value), 20);
     const pin = String(form.pin.value || "").trim();
     const pin2 = String(form.pin2.value || "").trim();
     if (!realName) return fail("본명을 써 주세요.");
@@ -284,7 +284,7 @@
   async function addChild(form) {
     const realName = cleanName(form.realName.value, 30);
     const nickname = cleanName(form.nickname.value, 20);
-    const team = cleanName(form.team.value, 20);
+    const team = cleanName(canonicalTeamV418(form.team.value), 20);
     const relation = cleanName(form.relation.value, 10) || "자녀";
     if (!realName) return fail("가족 본명을 써 주세요.");
     if (!nickname) return fail("가족 닉네임을 써 주세요.");
@@ -361,12 +361,155 @@
     render();
   }
 
+  /* v418: team-name autocomplete. Any input with data-team-suggest shows the team names already in use
+     (public results + this family) as tappable buttons once one letter is typed, and on change a name that
+     only differs by spaces or letter case snaps to the spelling already in use, so one team is written one way. */
+  function teamKeyV418(name) {
+    return String(name || "").replace(/\s+/g, "").toLowerCase();
+  }
+
+  // Team names come from the public results (members cannot read other members) plus this account's family.
+  let teamSourceV418 = null;
+  function loadTeamNamesV418() {
+  if (teamSourceV418) return teamSourceV418;
+  const from = new Date(Date.now() - 400 * 864e5).toISOString();
+  teamSourceV418 = db.ref("publicHistory").orderByChild("createdAt").startAt(from).get()
+    .then(s => { ui.teamRowsV418 = arr(s.val()).flatMap(item => arr(item?.rows).map(row => row?.팀명)); })
+    .catch(error => { console.warn("team names load failed", error); teamSourceV418 = null; });
+  return teamSourceV418;
+  }
+
+  function knownTeamsV418() {
+  const counts = new Map();
+  const add = name => {
+    const team = String(name || "").replace(/\s+/g, " ").trim();
+    if (!team) return;
+    const key = teamKeyV418(team);
+    const slot = counts.get(key) || new Map();
+    slot.set(team, (slot.get(team) || 0) + 1);
+    counts.set(key, slot);
+  };
+  (ui.teamRowsV418 || []).forEach(add);
+  (ui.records || []).forEach(record => arr(record.rows).forEach(row => add(row?.팀명)));
+  (ui.family || []).forEach(member => add(member.team));
+  return Array.from(counts.values()).map(slot => {
+    const [best] = Array.from(slot.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"));
+    return { name: best[0], uses: Array.from(slot.values()).reduce((sum, n) => sum + n, 0) };
+  }).sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name, "ko"));
+  }
+
+  function canonicalTeamV418(value) {
+    const team = String(value || "").replace(/\s+/g, " ").trim();
+    if (!team) return "";
+    const key = teamKeyV418(team);
+    return knownTeamsV418().find(item => teamKeyV418(item.name) === key)?.name || team;
+  }
+
+  function teamMatchesV418(text) {
+    const key = teamKeyV418(text);
+    if (!key) return [];
+    const all = knownTeamsV418();
+    const starts = all.filter(item => teamKeyV418(item.name).startsWith(key));
+    const inside = all.filter(item => !teamKeyV418(item.name).startsWith(key) && teamKeyV418(item.name).includes(key));
+    return [...starts, ...inside].filter(item => teamKeyV418(item.name) !== key || item.name !== String(text).trim()).slice(0, 6);
+  }
+
+  function closeTeamSuggestV418() {
+    document.getElementById("teamSuggestV418")?.remove();
+  }
+
+  function showTeamSuggestV418(input) {
+    const matches = teamMatchesV418(input.value);
+    if (!matches.length || document.activeElement !== input) return closeTeamSuggestV418();
+    if (!document.getElementById("teamSuggestStyleV418")) {
+      const style = document.createElement("style");
+      style.id = "teamSuggestStyleV418";
+      style.textContent = `.team-suggest-v418{position:fixed;z-index:2147483000;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.18);padding:4px;display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;font-family:inherit}
+.team-suggest-v418 .team-suggest-head-v418{font-size:12px;color:#64748b;padding:4px 8px 2px}
+html body .team-suggest-v418 button.team-suggest-item-v418{all:unset;box-sizing:border-box;display:block;width:100%;min-height:40px;padding:9px 10px;border-radius:8px;font-size:15px;font-weight:700;color:#0f172a;cursor:pointer;text-align:left}
+html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team-suggest-v418 button.team-suggest-item-v418:focus-visible{background:#eff6ff;color:#1d4ed8}`;
+      document.head.appendChild(style);
+    }
+    let box = document.getElementById("teamSuggestV418");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "teamSuggestV418";
+      box.className = "team-suggest-v418";
+      box.setAttribute("role", "listbox");
+      // pointerdown keeps the input focused so the tap lands on the button.
+      box.addEventListener("pointerdown", event => event.preventDefault());
+      box.addEventListener("mousedown", event => event.preventDefault());
+      box.addEventListener("click", event => {
+        const button = event.target.closest("[data-team-pick]");
+        const target = box.targetInput;
+        if (!button || !target) return;
+        target.value = button.dataset.teamPick;
+        closeTeamSuggestV418();
+        target.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      document.body.appendChild(box);
+    }
+    box.targetInput = input;
+    box.innerHTML = `<div class="team-suggest-head-v418">등록된 팀</div>${matches.map(item => `<button type="button" role="option" class="team-suggest-item-v418" data-team-pick="${esc(item.name)}">${esc(item.name)}</button>`).join("")}`;
+    const rect = input.getBoundingClientRect();
+    box.style.left = `${Math.max(8, rect.left)}px`;
+    box.style.width = `${Math.max(160, rect.width)}px`;
+    const below = window.innerHeight - rect.bottom;
+    if (below < 200 && rect.top > below) { box.style.top = ""; box.style.bottom = `${window.innerHeight - rect.top + 4}px`; }
+    else { box.style.bottom = ""; box.style.top = `${rect.bottom + 4}px`; }
+  }
+
+  document.addEventListener("input", event => {
+    if (event.target?.matches?.("[data-team-suggest]")) showTeamSuggestV418(event.target);
+  });
+  document.addEventListener("focusin", event => {
+    if (event.target?.matches?.("[data-team-suggest]")) { const input = event.target; showTeamSuggestV418(input); loadTeamNamesV418()?.then(() => { if (document.activeElement === input) showTeamSuggestV418(input); }); }
+    else if (!event.target?.closest?.("#teamSuggestV418")) closeTeamSuggestV418();
+  });
+  document.addEventListener("focusout", event => {
+    if (event.target?.matches?.("[data-team-suggest]")) setTimeout(() => { if (!document.activeElement?.matches?.("[data-team-suggest]")) closeTeamSuggestV418(); }, 150);
+  });
+  document.addEventListener("keydown", event => { if (event.key === "Escape") closeTeamSuggestV418(); });
+  // Phones scroll when the keyboard opens: move the list with the field instead of closing it.
+  const followTeamSuggestV418 = () => { const box = document.getElementById("teamSuggestV418"); if (box?.targetInput && document.activeElement === box.targetInput) showTeamSuggestV418(box.targetInput); else closeTeamSuggestV418(); };
+  window.addEventListener("scroll", event => { if (event.target?.id !== "teamSuggestV418") followTeamSuggestV418(); }, true);
+  window.addEventListener("resize", followTeamSuggestV418);
+  // Capture phase: runs before the field's own onchange, so the saved value already has the shared spelling.
+  document.addEventListener("change", event => {
+    const input = event.target;
+    if (!input?.matches?.("[data-team-suggest]")) return;
+    const team = canonicalTeamV418(input.value);
+    if (team !== input.value) input.value = team;
+  }, true);
+
+  // Team edit on the family page: a small dialog instead of prompt(), so the suggestions can show.
+  function askTeamV418(title, current) {
+    return new Promise(resolve => {
+      document.getElementById("askTeamV418")?.remove();
+      const box = document.createElement("div");
+      box.id = "askTeamV418";
+              box.style.cssText = "position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px";
+      box.innerHTML = `<form style="background:#fff;color:#111827;border-radius:16px;padding:18px;width:min(380px,100%);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.3)">
+        <h3 style="margin:0;font-size:18px">${esc(title)}</h3>
+        <input name="team" class="in" maxlength="20" autocomplete="off" data-team-suggest placeholder="팀이 없으면 비워 두세요" value="${esc(current || "")}" style="min-height:44px;font-size:16px" />
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="small-btn" data-close>취소</button><button type="submit" class="btn">저장</button></div>
+      </form>`;
+      document.body.appendChild(box);
+      const form = box.querySelector("form");
+      const finish = value => { closeTeamSuggestV418(); box.remove(); resolve(value); };
+      box.addEventListener("click", event => { if (event.target === box || event.target.closest("[data-close]")) finish(null); });
+      form.addEventListener("submit", event => { event.preventDefault(); finish(canonicalTeamV418(form.team.value)); });
+      setTimeout(() => { form.team.focus(); form.team.select(); }, 0);
+    });
+  }
+
   async function changeTeam(no) {
     const member = ui.family.find(item => item.no === no);
     if (!member) return;
-    const answer = window.prompt(`${member.nickname} 팀명 (팀이 없으면 비워 두세요)`, member.team || "");
+    const answer = await askTeamV418(`${member.nickname} 팀명`, member.team || "");
     if (answer === null) return;
     const team = cleanName(answer, 20);
+    if (team === member.team) return;
     await busy(async () => {
       await db.ref(`members/${no}/team`).set(team || null);
       member.team = team;
@@ -934,7 +1077,7 @@
         <label for="realName">본명</label><input class="in" id="realName" name="realName" maxlength="30" autocomplete="name" required />
         <div class="hint">🔒 본명은 관리자만 봐요. 대진표와 방송에는 닉네임만 나와요.</div>
         <label for="nickname">닉네임</label><input class="in" id="nickname" name="nickname" maxlength="20" autocomplete="nickname" required />
-        <label for="team">팀명</label><input class="in" id="team" name="team" maxlength="20" autocomplete="off" placeholder="팀이 없으면 비워 두세요" />
+        <label for="team">팀명</label><input class="in" id="team" name="team" maxlength="20" autocomplete="off" data-team-suggest placeholder="팀이 없으면 비워 두세요" />
         <div class="hint">같은 팀끼리는 되도록 같은 조에 안 붙게 대진을 짜요.</div>
         ${pinInput("pin", "비밀번호 (숫자 4자리)", "new-password")}
         ${pinInput("pin2", "비밀번호 확인", "new-password")}
@@ -1096,7 +1239,7 @@
       <label for="childNick">닉네임</label><input class="in" id="childNick" name="nickname" maxlength="20" placeholder="예: 하준" />
       <label for="childRel">관계</label><input class="in" id="childRel" name="relation" maxlength="10" list="relationsV399" autocomplete="off" placeholder="예: 자녀, 배우자, 형제" />
       <datalist id="relationsV399"><option value="자녀"><option value="배우자"><option value="형제"><option value="자매"><option value="남매"><option value="부모"><option value="친척"><option value="지인"></datalist>
-      <label for="childTeam">팀명</label><input class="in" id="childTeam" name="team" maxlength="20" value="${esc(ui.family.find(item => item.no === ui.primaryNo)?.team || "")}" placeholder="팀이 없으면 비워 두세요" />
+      <label for="childTeam">팀명</label><input class="in" id="childTeam" name="team" maxlength="20" autocomplete="off" data-team-suggest value="${esc(ui.family.find(item => item.no === ui.primaryNo)?.team || "")}" placeholder="팀이 없으면 비워 두세요" />
       <button class="btn" type="submit" style="margin-top:14px;padding:12px" ${dis()}>추가하고 회원번호 받기</button>
       <div class="hint">가족은 보호자 비밀번호로 같이 관리해요. 회원번호는 따로 나와요.</div></form>`;
   }

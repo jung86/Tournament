@@ -3347,7 +3347,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         if (state.finalRace || target?.stage?.type !== "ggpQualifier" || isRoundCompleteV275(state.qualifierRounds[target.roundIndex])) return showError("GGP 참가자 추가는 현재 라운드 예선에서만 가능합니다.");
       }
       const name = document.getElementById("emergencyAddName")?.value.trim();
-      const team = document.getElementById("emergencyAddTeam")?.value.trim();
+      const team = canonicalTeamV418(document.getElementById("emergencyAddTeam")?.value || "");
       const player = normalizeEmergencyParticipant(name, team);
       if (!player) return showError("추가할 선수명을 입력하세요.");
       if (player.absentV331) return showError(`#${memberNoFromIdV331(player.id)} 회원은 오늘 참석을 안 눌렀어요. 참석을 눌러야 경기에 나갈 수 있어요.`);
@@ -3460,7 +3460,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const players = getAllStagePlayers();
       const withdrawn = getWithdrawnPlayerIdSet();
       const options = players.map(player => `<option value="${escapeAttr(player.id)}">${escapeHtml(player.name)}${player.team ? " / " + escapeHtml(player.team) : ""}${withdrawn.has(String(player.id)) ? " · 제외됨" : ""}</option>`).join("");
-      return `<section class="card emergency-adjust-card-v99" id="emergencyAdjustCardV355"><h2>선수 빼기·추가</h2><div class="emergency-adjust-grid-v99"><div><label for="emergencyAddName">추가할 선수</label><input class="mini-input" id="emergencyAddName" placeholder="이름 또는 #회원번호" /></div><div><label for="emergencyAddTeam">팀명</label><input class="mini-input" id="emergencyAddTeam" placeholder="선택" /></div></div><button class="primary" style="width:100%; margin-top:8px;" onclick="emergencyAddParticipant()">경기 명단에 추가</button><div style="margin-top:12px;"><label for="emergencyWithdrawPlayer">빠지는 선수 (차량 고장 등)</label><select class="mini-input" id="emergencyWithdrawPlayer"><option value="">선수 선택</option>${options}</select></div><button class="danger" style="width:100%; margin-top:8px;" onclick="emergencyWithdrawParticipant()">이후 경기에서 제외</button>${withdrawn.size ? `<p class="hint" style="margin-top:8px;">제외 처리: ${Array.from(withdrawn).length}명</p>` : ""}</section>`;
+      return `<section class="card emergency-adjust-card-v99" id="emergencyAdjustCardV355"><h2>선수 빼기·추가</h2><div class="emergency-adjust-grid-v99"><div><label for="emergencyAddName">추가할 선수</label><input class="mini-input" id="emergencyAddName" placeholder="이름 또는 #회원번호" /></div><div><label for="emergencyAddTeam">팀명</label><input class="mini-input" id="emergencyAddTeam" placeholder="선택" autocomplete="off" data-team-suggest /></div></div><button class="primary" style="width:100%; margin-top:8px;" onclick="emergencyAddParticipant()">경기 명단에 추가</button><div style="margin-top:12px;"><label for="emergencyWithdrawPlayer">빠지는 선수 (차량 고장 등)</label><select class="mini-input" id="emergencyWithdrawPlayer"><option value="">선수 선택</option>${options}</select></div><button class="danger" style="width:100%; margin-top:8px;" onclick="emergencyWithdrawParticipant()">이후 경기에서 제외</button>${withdrawn.size ? `<p class="hint" style="margin-top:8px;">제외 처리: ${Array.from(withdrawn).length}명</p>` : ""}</section>`;
     }
 
     function setUiSurfaceV149(surface) {
@@ -11370,7 +11370,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
         <div class="hint">가입 사이트에서 가입한 것과 똑같이 회원번호가 나와요.</div>
         <label>본명<input name="realName" class="mini-input" maxlength="30" autocomplete="off" /></label>
         <label>닉네임<input name="nickname" class="mini-input" maxlength="20" autocomplete="off" /></label>
-        <label>팀명 (없으면 비워 두세요)<input name="team" class="mini-input" maxlength="20" autocomplete="off" /></label>
+        <label>팀명 (없으면 비워 두세요)<input name="team" class="mini-input" maxlength="20" autocomplete="off" data-team-suggest /></label>
         <label>비밀번호 숫자 4자리 (비우면 0000)<input name="pin" class="mini-input" inputmode="numeric" maxlength="4" autocomplete="off" /></label>
         <div class="add-member-err-v368" role="alert"></div>
         <div class="add-member-actions-v368"><button type="button" class="ghost" data-close>닫기</button><button type="submit">추가</button></div>
@@ -11388,7 +11388,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
         submit.textContent = "추가 중…";
         err.textContent = "";
         try {
-          const done = await createMemberAccountV368({ realName: form.realName.value, nickname: form.nickname.value, team: form.team.value, pin: form.pin.value });
+          const done = await createMemberAccountV368({ realName: form.realName.value, nickname: form.nickname.value, team: canonicalTeamV418(form.team.value), pin: form.pin.value });
           form.innerHTML = `<h3>추가됐어요 ✓</h3><div class="add-member-no-v368">#${done.no}</div><div><b>${escapeHtml(done.nickname)}</b></div>
             <div class="hint">가입 사이트 로그인: 회원번호 <b>${done.no}</b> + 비밀번호 <b>${escapeHtml(done.pin)}</b></div>
             <div class="add-member-actions-v368"><button type="button" class="ghost" data-again>한 명 더</button><button type="button" data-close>닫기</button></div>`;
@@ -11425,11 +11425,143 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
       }
     }
 
+    /* v418: team-name autocomplete. Any input with data-team-suggest shows the team names already in use
+       (members + this venue's roster) as tappable buttons once one letter is typed, and on change a name that
+       only differs by spaces or letter case snaps to the spelling already in use, so one team is written one way. */
+    function teamKeyV418(name) {
+      return String(name || "").replace(/\s+/g, "").toLowerCase();
+    }
+
+    function knownTeamsV418() {
+      const counts = new Map();
+      const add = name => {
+        const team = String(name || "").replace(/\s+/g, " ").trim();
+        if (!team) return;
+        const key = teamKeyV418(team);
+        const slot = counts.get(key) || new Map();
+        slot.set(team, (slot.get(team) || 0) + 1);
+        counts.set(key, slot);
+      };
+      Object.values(memberCacheV331 || {}).forEach(member => add(member?.team));
+      try { loadRoster().forEach(player => add(player.team)); } catch (error) { /* no roster */ }
+      // Most used spelling per team, then the most used teams first.
+      return Array.from(counts.values()).map(slot => {
+        const [best] = Array.from(slot.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ko"));
+        return { name: best[0], uses: Array.from(slot.values()).reduce((sum, n) => sum + n, 0) };
+      }).sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name, "ko"));
+    }
+
+    function canonicalTeamV418(value) {
+      const team = String(value || "").replace(/\s+/g, " ").trim();
+      if (!team) return "";
+      const key = teamKeyV418(team);
+      return knownTeamsV418().find(item => teamKeyV418(item.name) === key)?.name || team;
+    }
+
+    function teamMatchesV418(text) {
+      const key = teamKeyV418(text);
+      if (!key) return [];
+      const all = knownTeamsV418();
+      const starts = all.filter(item => teamKeyV418(item.name).startsWith(key));
+      const inside = all.filter(item => !teamKeyV418(item.name).startsWith(key) && teamKeyV418(item.name).includes(key));
+      return [...starts, ...inside].filter(item => teamKeyV418(item.name) !== key || item.name !== String(text).trim()).slice(0, 6);
+    }
+
+    function closeTeamSuggestV418() {
+      document.getElementById("teamSuggestV418")?.remove();
+    }
+
+    function showTeamSuggestV418(input) {
+      const matches = teamMatchesV418(input.value);
+      if (!matches.length || document.activeElement !== input) return closeTeamSuggestV418();
+      if (!document.getElementById("teamSuggestStyleV418")) {
+        const style = document.createElement("style");
+        style.id = "teamSuggestStyleV418";
+        style.textContent = `.team-suggest-v418{position:fixed;z-index:2147483000;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.18);padding:4px;display:flex;flex-direction:column;gap:2px;max-height:260px;overflow:auto;font-family:inherit}
+.team-suggest-v418 .team-suggest-head-v418{font-size:12px;color:#64748b;padding:4px 8px 2px}
+html body .team-suggest-v418 button.team-suggest-item-v418{all:unset;box-sizing:border-box;display:block;width:100%;min-height:40px;padding:9px 10px;border-radius:8px;font-size:15px;font-weight:700;color:#0f172a;cursor:pointer;text-align:left}
+html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team-suggest-v418 button.team-suggest-item-v418:focus-visible{background:#eff6ff;color:#1d4ed8}`;
+        document.head.appendChild(style);
+      }
+      let box = document.getElementById("teamSuggestV418");
+      if (!box) {
+        box = document.createElement("div");
+        box.id = "teamSuggestV418";
+        box.className = "team-suggest-v418";
+        box.setAttribute("role", "listbox");
+        // pointerdown keeps the input focused so the tap lands on the button.
+        box.addEventListener("pointerdown", event => event.preventDefault());
+        box.addEventListener("mousedown", event => event.preventDefault());
+        box.addEventListener("click", event => {
+          const button = event.target.closest("[data-team-pick]");
+          const target = box.targetInput;
+          if (!button || !target) return;
+          target.value = button.dataset.teamPick;
+          closeTeamSuggestV418();
+          target.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        document.body.appendChild(box);
+      }
+      box.targetInput = input;
+      box.innerHTML = `<div class="team-suggest-head-v418">등록된 팀</div>${matches.map(item => `<button type="button" role="option" class="team-suggest-item-v418" data-team-pick="${escapeAttr(item.name)}">${escapeHtml(item.name)}</button>`).join("")}`;
+      const rect = input.getBoundingClientRect();
+      box.style.left = `${Math.max(8, rect.left)}px`;
+      box.style.width = `${Math.max(160, rect.width)}px`;
+      const below = window.innerHeight - rect.bottom;
+      if (below < 200 && rect.top > below) { box.style.top = ""; box.style.bottom = `${window.innerHeight - rect.top + 4}px`; }
+      else { box.style.bottom = ""; box.style.top = `${rect.bottom + 4}px`; }
+    }
+
+    document.addEventListener("input", event => {
+      if (event.target?.matches?.("[data-team-suggest]")) showTeamSuggestV418(event.target);
+    });
+    document.addEventListener("focusin", event => {
+      if (event.target?.matches?.("[data-team-suggest]")) showTeamSuggestV418(event.target);
+      else if (!event.target?.closest?.("#teamSuggestV418")) closeTeamSuggestV418();
+    });
+    document.addEventListener("focusout", event => {
+      if (event.target?.matches?.("[data-team-suggest]")) setTimeout(() => { if (!document.activeElement?.matches?.("[data-team-suggest]")) closeTeamSuggestV418(); }, 150);
+    });
+    document.addEventListener("keydown", event => { if (event.key === "Escape") closeTeamSuggestV418(); });
+    // Phones scroll when the keyboard opens: move the list with the field instead of closing it.
+    const followTeamSuggestV418 = () => { const box = document.getElementById("teamSuggestV418"); if (box?.targetInput && document.activeElement === box.targetInput) showTeamSuggestV418(box.targetInput); else closeTeamSuggestV418(); };
+    window.addEventListener("scroll", event => { if (event.target?.id !== "teamSuggestV418") followTeamSuggestV418(); }, true);
+    window.addEventListener("resize", followTeamSuggestV418);
+    // Capture phase: runs before the field's own onchange, so the saved value already has the shared spelling.
+    document.addEventListener("change", event => {
+      const input = event.target;
+      if (!input?.matches?.("[data-team-suggest]")) return;
+      const team = canonicalTeamV418(input.value);
+      if (team !== input.value) input.value = team;
+    }, true);
+
+    // Admin team edit: a small dialog instead of prompt(), so the suggestions can show.
+    function askTeamV418(title, current) {
+      return new Promise(resolve => {
+        document.getElementById("askTeamV418")?.remove();
+        const box = document.createElement("div");
+        box.id = "askTeamV418";
+        box.className = "add-member-v368";
+        box.style.cssText = "position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px";
+        box.innerHTML = `<form style="background:#fff;color:#111827;border-radius:16px;padding:18px;width:min(380px,100%);display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.3)">
+          <h3 style="margin:0;font-size:18px">${escapeHtml(title)}</h3>
+          <input name="team" class="mini-input" maxlength="20" autocomplete="off" data-team-suggest placeholder="팀이 없으면 비워 두세요" value="${escapeAttr(current || "")}" style="min-height:44px;font-size:16px" />
+          <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="ghost" data-close>취소</button><button type="submit" class="primary">저장</button></div>
+        </form>`;
+        document.body.appendChild(box);
+        const form = box.querySelector("form");
+        const finish = value => { closeTeamSuggestV418(); box.remove(); resolve(value); };
+        box.addEventListener("click", event => { if (event.target === box || event.target.closest("[data-close]")) finish(null); });
+        form.addEventListener("submit", event => { event.preventDefault(); finish(canonicalTeamV418(form.team.value)); });
+        setTimeout(() => { form.team.focus(); form.team.select(); }, 0);
+      });
+    }
+
     async function editMemberTeamV345(no) {
       const db = initFirebase();
       const member = memberCacheV331[no];
       if (!db || !member || !isAdminUser()) return;
-      const answer = prompt(`#${no} ${member.nickname || ""} 팀명 (비우면 팀 없음)`, member.team || "");
+      const answer = await askTeamV418(`#${no} ${member.nickname || ""} 팀명`, member.team || "");
       if (answer === null) return;
       const team = String(answer).replace(/\s+/g, " ").trim().slice(0, 20);
       if (team === String(member.team || "")) return;
@@ -11571,7 +11703,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
       const realName = document.getElementById("dbRealName")?.value.trim();
       const contact = document.getElementById("dbContact")?.value.trim();
       const nickname = document.getElementById("dbNickname")?.value.trim();
-      const team = document.getElementById("dbTeam")?.value.trim();
+      const team = canonicalTeamV418(document.getElementById("dbTeam")?.value || "");
       const memo = document.getElementById("dbMemo")?.value.trim();
       // v329: an admin picks which venue the new player belongs to (numbers are per venue).
       const [adminVenueRawId, ...adminVenueNameParts] = String(document.getElementById("dbAdminVenue")?.value || "").split("||");
@@ -11808,7 +11940,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
                   : `<label>경기장</label><div class="db-fixed-value-v121">${escapeHtml(fixedVenueName)}</div>`}</div>
                 <div class="db-form-row-v121"><label for="dbRealName">실명</label><input class="mini-input" id="dbRealName" placeholder="입력" /></div>
                 <div class="db-form-row-v121"><label for="dbNickname">닉네임</label><input class="mini-input" id="dbNickname" placeholder="입력" /></div>
-                <div class="db-form-row-v121"><label for="dbTeam">팀명</label><input class="mini-input" id="dbTeam" list="dbTeamDatalist" placeholder="입력" autocomplete="off" /><datalist id="dbTeamDatalist">${teams.map(t => `<option value="${escapeAttr(t)}"></option>`).join("")}</datalist></div>
+                <div class="db-form-row-v121"><label for="dbTeam">팀명</label><input class="mini-input" id="dbTeam" placeholder="입력" autocomplete="off" data-team-suggest /></div>
                 <div class="db-form-row-v121"><label for="dbContact">연락처</label><input class="mini-input" id="dbContact" placeholder="입력" /></div>
                 <div class="db-form-row-v121"><label for="dbMemo">메모</label><input class="mini-input" id="dbMemo" placeholder="입력" /></div>
               </div>
@@ -11821,7 +11953,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
         const template = document.createElement("template");
         template.innerHTML = markup;
         const regions = [".db-titlebar-v132", ".db-roster-list-card-v99 .meta", ".db-bulk-toolbar", ".roster-table"];
-        if (update === "cloud") regions.push("#dbTeamDatalist", ".db-filter-actions select", ".db-stat-grid");
+        if (update === "cloud") regions.push(".db-filter-actions select", ".db-stat-grid");
         replaceFilterResults(template.content, regions);
         if (update === "cloud") updateSelectedPreview();
         return;
@@ -11881,7 +12013,7 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
       const key = rosterRecordKey(player);
       const activeAction = player.active ? "active" : "inactive";
       const venueCell = isAdminUser() ? `<td data-label="경기장">${venueSelectMarkupForRoster(player, key)}</td>` : "";
-      return `<tr><td data-label="참가"><input type="checkbox" data-roster-select value="${escapeAttr(key)}" ${dbSelectedIds.has(key) ? "checked" : ""} ${player.active ? "" : "disabled"} onchange="toggleDbSelected('${escapeAttr(key)}', this.checked)" /></td><td data-label="즐겨찾기"><button class="ghost roster-star-btn-v121" onclick="toggleRosterField('${escapeAttr(key)}', 'favorite')">${player.favorite ? "★" : "☆"}</button></td>${venueCell}<td data-label="실명"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.realName || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'realName', this.value)" /></td><td data-label="닉네임"><div class="roster-nick-v329">${playerNoBadgeV329(player)}<input class="mini-input" placeholder="입력" value="${escapeHtml(player.nickname || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'nickname', this.value)" /></div></td><td data-label="팀명"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.team || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'team', this.value)" /></td><td data-label="연락처"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.contact || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'contact', this.value)" /></td><td data-label="메모"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.memo || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'memo', this.value)" /></td><td data-label="상태&관리"><div class="roster-actions-v329"><select class="mini-input roster-action-select-v121 ${player.active ? "active" : "inactive"}" onchange="handleRosterAction('${escapeAttr(key)}', this.value)"><option value="active" ${activeAction === "active" ? "selected" : ""}>활성</option><option value="inactive" ${activeAction === "inactive" ? "selected" : ""}>비활성</option></select><button type="button" class="ghost roster-delete-v329" aria-label="${escapeAttr(`${player.nickname || player.realName || "선수"} 삭제`)}" onclick="deleteRosterPlayer('${escapeAttr(key)}')">삭제</button></div></td></tr>`;
+      return `<tr><td data-label="참가"><input type="checkbox" data-roster-select value="${escapeAttr(key)}" ${dbSelectedIds.has(key) ? "checked" : ""} ${player.active ? "" : "disabled"} onchange="toggleDbSelected('${escapeAttr(key)}', this.checked)" /></td><td data-label="즐겨찾기"><button class="ghost roster-star-btn-v121" onclick="toggleRosterField('${escapeAttr(key)}', 'favorite')">${player.favorite ? "★" : "☆"}</button></td>${venueCell}<td data-label="실명"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.realName || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'realName', this.value)" /></td><td data-label="닉네임"><div class="roster-nick-v329">${playerNoBadgeV329(player)}<input class="mini-input" placeholder="입력" value="${escapeHtml(player.nickname || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'nickname', this.value)" /></div></td><td data-label="팀명"><input class="mini-input" placeholder="입력" autocomplete="off" data-team-suggest value="${escapeHtml(player.team || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'team', this.value)" /></td><td data-label="연락처"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.contact || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'contact', this.value)" /></td><td data-label="메모"><input class="mini-input" placeholder="입력" value="${escapeHtml(player.memo || "")}" onchange="updateRosterInline('${escapeAttr(key)}', 'memo', this.value)" /></td><td data-label="상태&관리"><div class="roster-actions-v329"><select class="mini-input roster-action-select-v121 ${player.active ? "active" : "inactive"}" onchange="handleRosterAction('${escapeAttr(key)}', this.value)"><option value="active" ${activeAction === "active" ? "selected" : ""}>활성</option><option value="inactive" ${activeAction === "inactive" ? "selected" : ""}>비활성</option></select><button type="button" class="ghost roster-delete-v329" aria-label="${escapeAttr(`${player.nickname || player.realName || "선수"} 삭제`)}" onclick="deleteRosterPlayer('${escapeAttr(key)}')">삭제</button></div></td></tr>`;
     }
 
     function getCurrentTournamentId() {

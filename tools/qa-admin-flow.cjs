@@ -773,14 +773,34 @@ async function inspectMembersV331(page, failures, viewport) {
   const teamEdit = await page.evaluate(async () => {
     const keepPrompt = window.prompt;
     const buttons = document.querySelectorAll("#memberCardV331 button[onclick^='editMemberTeamV345']").length;
-    window.prompt = () => "  B팀  ";
-    await editMemberTeamV345(1003);
+    // v418: the team is typed in a small dialog (with team suggestions), not prompt().
+    const answerTeam = async value => {
+      const done = editMemberTeamV345(1003);
+      await new Promise(resolve => setTimeout(resolve, 30));
+      const form = document.querySelector("#askTeamV418 form");
+      form.team.value = value;
+      form.requestSubmit();
+      await done;
+    };
+    await answerTeam("  B팀  ");
     const set = window.__qaFirebaseStore.members[1003].team;
-    window.prompt = () => "";
-    await editMemberTeamV345(1003);
+    await answerTeam("");
     const cleared = window.__qaFirebaseStore.members[1003].team;
-    window.prompt = () => "A팀";
-    await editMemberTeamV345(1003);
+    await answerTeam("A팀");
+    // A name that only differs by spaces or letter case snaps to the spelling already in use.
+    document.getElementById("teamSuggestV418")?.remove();
+    const probe = document.createElement("input");
+    probe.setAttribute("data-team-suggest", "");
+    document.body.appendChild(probe);
+    probe.focus();
+    probe.value = "a";
+    probe.dispatchEvent(new Event("input", { bubbles: true }));
+    const suggested = Array.from(document.querySelectorAll("#teamSuggestV418 [data-team-pick]")).map(button => button.dataset.teamPick);
+    probe.value = " a 팀 ";
+    probe.dispatchEvent(new Event("change", { bubbles: true }));
+    const snapped = probe.value;
+    probe.remove();
+    document.getElementById("teamSuggestV418")?.remove();
     const keepAlert = window.alert;
     window.alert = () => {};
     window.prompt = () => "  새번개  ";
@@ -794,10 +814,10 @@ async function inspectMembersV331(page, failures, viewport) {
     window.alert = keepAlert;
     const nickButtons = document.querySelectorAll("#memberCardV331 button[onclick^='editMemberNickV359']").length;
     window.prompt = keepPrompt;
-    return { nick, nickKept, nickButtons, buttons, set, cleared: cleared === undefined || cleared === null, back: window.__qaFirebaseStore.members[1003].team, shown: /A팀/.test(document.getElementById("memberCardV331")?.innerText || "") };
+    return { nick, nickKept, nickButtons, buttons, set, cleared: cleared === undefined || cleared === null, back: window.__qaFirebaseStore.members[1003].team, suggested, snapped, shown: /A팀/.test(document.getElementById("memberCardV331")?.innerText || "") };
   });
   if (teamEdit.nick !== "새번개" || teamEdit.nickKept !== "새번개" || teamEdit.nickButtons !== 3) failures.push(`v359 member nickname edit ${JSON.stringify(teamEdit)}`);
-  if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
+  if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.suggested.includes("A팀") || teamEdit.snapped !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v345-members-${viewport.width}.png`), fullPage: false }); }
   // v382: the 회원관리 page searches members and shows today's participants.
   const membersPage = await page.evaluate(async () => {

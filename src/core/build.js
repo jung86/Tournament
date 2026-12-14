@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 417,
-    label: "BUILD v417 TREE TIE UP DOWN",
-    title: "MINI4WD TOURNAMENT MAKER - v417 TREE TIE UP DOWN",
+    version: 418,
+    label: "BUILD v418 TEAM AUTOCOMPLETE",
+    title: "MINI4WD TOURNAMENT MAKER - v418 TEAM AUTOCOMPLETE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 417,
-      app: 417,
+      build: 418,
+      app: 418,
       css: 364,
       operatorMobileCss: 358,
       og: 51
