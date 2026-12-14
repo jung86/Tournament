@@ -7821,8 +7821,9 @@ function parseBooleanCell(value, defaultValue = false) {
       const T = `${B} nav.toolbar.admin-unified-toolbar-v145.ui-actionbar-v211`;
       const N = `${B} nav.account-strip.dashboard-nav-v353`;
       style.textContent = [
-        `${H}{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;min-height:0!important;margin:0 0 12px!important;padding:12px 14px!important;border:0!important;border-radius:14px!important;background:linear-gradient(100deg,#e10600 0 60%,#1d4ed8 60%)!important;box-shadow:0 4px 12px rgba(15,23,42,.12)!important;overflow:hidden!important}`,
+        `${H}{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;min-height:0!important;margin:0 0 12px!important;padding:12px 14px!important;border:0!important;border-radius:8px!important;background:linear-gradient(115deg,#081634 0 58%,#134ede 58% 59.5%,#fff 59.5% 60.5%,#f01c36 60.5% 63%,transparent 63%),url(media/racer.webp) right center/auto 150% no-repeat,#0638ce!important;box-shadow:0 4px 12px rgba(15,23,42,.12)!important;overflow:hidden!important}`,
         `${H}::before,${H}::after{display:none!important;content:none!important}`,
+        `@media (max-width:600px){${H}{background-size:auto,auto 56px!important;background-position:0 0,right top!important}}`,
         `${H} .header-copy{display:flex!important;flex-direction:column!important;gap:6px!important;padding:0!important;margin:0!important;max-width:none!important;width:100%!important}`,
         `${H} .header-logo,${H} .eyebrow{display:none!important}`,
         `${H} .brand-line{display:contents!important}`,
@@ -9985,7 +9986,7 @@ function parseBooleanCell(value, defaultValue = false) {
         intro: o.intro !== false,
         career: o.career !== false,
         winzzal: o.winzzal !== false,
-        // v420: 하단 제목 바 크기 · 길이 · 내용을 관리자가 직접 고른다.
+        // v421: 하단 제목 바 크기 · 길이 · 내용을 관리자가 직접 고른다.
         barSize: ["0.8", "1", "1.3", "1.6", "2"].includes(String(o.barSize)) ? String(o.barSize) : "1",
         barLen: ["auto", "short", "long", "xlong"].includes(o.barLen) ? o.barLen : "auto",
         barText: ["auto", "custom"].includes(o.barText) ? o.barText : "auto",
@@ -10200,7 +10201,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const S = "html body #obsStudioV392";
       style.textContent = [
         `${S}{max-width:1100px}`,
-        `${S} .mp-head-v382{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:linear-gradient(100deg,#e10600 0 60%,#1d4ed8 60%);color:#fff}`,
+        `${S} .mp-head-v382{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:8px;background:linear-gradient(115deg,#081634 0 58%,#134ede 58% 59.5%,#fff 59.5% 60.5%,#f01c36 60.5% 63%,transparent 63%),url(media/racer.webp) right center/auto 160% no-repeat,#0638ce;color:#fff}`,
         `${S} .mp-head-v382 h1{--c-fg:#fff;margin:0;font-size:22px;font-weight:900;font-style:italic;color:#fff!important}`,
         `${S} .mp-head-v382 button{width:auto!important;min-height:34px!important;padding:4px 12px!important;border-radius:999px!important;background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.5)!important;color:#fff!important;font-weight:800!important}`,
         `${S} .obs-main-v392{display:grid;gap:12px}`,
@@ -11072,7 +11073,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const S = "html body #membersPageV382";
       style.textContent = [
         `${S}{max-width:760px;margin:0 auto;padding:12px 12px 40px;display:flex;flex-direction:column;gap:12px;color:#0f172a}`,
-        `${S} .mp-head-v382{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:linear-gradient(100deg,#e10600 0 60%,#1d4ed8 60%);color:#fff}`,
+        `${S} .mp-head-v382{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:8px;background:linear-gradient(115deg,#081634 0 58%,#134ede 58% 59.5%,#fff 59.5% 60.5%,#f01c36 60.5% 63%,transparent 63%),url(media/racer.webp) right center/auto 160% no-repeat,#0638ce;color:#fff}`,
         `${S} .mp-head-v382 h1{--c-fg:#fff;margin:0;font-size:22px;font-weight:900;font-style:italic;color:#fff!important}`,
         `${S} .mp-head-v382 span{margin-left:auto;padding:3px 10px;border-radius:999px;background:#facc15;color:#111;font-weight:900;font-size:13px}`,
         `${S} .mp-head-v382 button{width:auto!important;min-height:34px!important;padding:4px 12px!important;border-radius:999px!important;background:rgba(255,255,255,.18)!important;border:1px solid rgba(255,255,255,.5)!important;color:#fff!important;font-weight:800!important}`,
@@ -15077,7 +15078,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         // v377: seconds the winner's name stays big in the middle of the screen when a heat ends; &winner=0 turns it off.
         // v380: where the event bar sits (center is the default when the tower is on top).
         barFromSetting: !params.has("bar") && !params.has("banner"),
-        // v420: 하단 제목 바 크기(&barsize), 길이(&barlen), 직접 쓴 글(&bartext), 경기 단계 줄(&barsub=0).
+        // v421: 하단 제목 바 크기(&barsize), 길이(&barlen), 직접 쓴 글(&bartext), 경기 단계 줄(&barsub=0).
         barSize: (() => { const v = Number(params.get("barsize")); return Number.isFinite(v) && v >= 0.5 && v <= 2.5 ? v : 1; })(),
         barLen: ["short", "long", "xlong"].includes(params.get("barlen")) ? params.get("barlen") : "",
         barText: String(params.get("bartext") || "").trim().slice(0, 40),
