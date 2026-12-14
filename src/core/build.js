@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 419,
-    label: "BUILD v419 MINI4WD RACE DAY",
-    title: "MINI4WD TOURNAMENT MAKER - v419 MINI4WD RACE DAY",
+    version: 420,
+    label: "BUILD v420 OBS BAR CONTROLS",
+    title: "MINI4WD TOURNAMENT MAKER - v420 OBS BAR CONTROLS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 419,
-      app: 419,
+      build: 420,
+      app: 420,
       css: 364,
       operatorMobileCss: 358,
       og: 51
