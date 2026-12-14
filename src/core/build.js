@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 414,
-    label: "BUILD v414 LINKED ROSTER HIDDEN",
-    title: "MINI4WD TOURNAMENT MAKER - v414 LINKED ROSTER HIDDEN",
+    version: 415,
+    label: "BUILD v415 ZZAL APPROVAL PAGE",
+    title: "MINI4WD TOURNAMENT MAKER - v415 ZZAL APPROVAL PAGE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 414,
-      app: 414,
+      build: 415,
+      app: 415,
       css: 364,
       operatorMobileCss: 358,
       og: 51

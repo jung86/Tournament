@@ -742,6 +742,33 @@ async function inspectMembersV331(page, failures, viewport) {
     return { button: /야멍 회원 연결/.test(before), noNumber: /무번호 · 번호 없음/.test(before), memberHidden: /번개 ✓ 회원 #1001/.test(before), saved, linked: /→ #1003/.test(after), cleared: cleared == null, rowsBefore, filtered, marked };
   });
   if (!podiumLink.button || !podiumLink.noNumber || !podiumLink.memberHidden || podiumLink.saved !== 1003 || !podiumLink.linked || !podiumLink.cleared || podiumLink.rowsBefore < 3 || podiumLink.filtered !== "1003" || !podiumLink.marked) failures.push(`v405/v411 podium link ${JSON.stringify(podiumLink)}`);
+  // v415: the 짤 승인 page lists only member-sent 짤 and approves them.
+  const zzal = await page.evaluate(async () => {
+    const store = window.__qaFirebaseStore;
+    const keepHash = location.hash;
+    const keepPage = app.innerHTML;
+    const gif = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    store.memberAccounts = store.memberAccounts || {};
+    store.memberAccounts.u2 = { ...(store.memberAccounts.u2 || {}), entranceV405: { 1003: { images: [gif], status: "pending", at: 5 } } };
+    store.members[1003] = { ...store.members[1003], entranceAtV405: 5 };
+    memberCacheV331[1003] = { ...memberCacheV331[1003], entranceAtV405: 5 };
+    memberLoadedV331 = true;
+    history.replaceState(null, "", "#view=zzal-approve");
+    renderZzalApprovalPageV415();
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    for (let i = 0; i < 40 && !document.querySelector("#entrancePageV401 img.ent-thumb-v399"); i += 1) await wait(50);
+    const listed = document.querySelectorAll("#entrancePageV401 .ent-req-v405").length;
+    const thumb = !!document.querySelector("#entrancePageV401 img.ent-thumb-v399");
+    await approveEntranceRequestV405(1003);
+    const after = { flag: store.members[1003]?.entranceAtV405 ?? null, status: store.memberAccounts.u2.entranceV405[1003]?.status, live: (store.seasonSettings?.entranceV399?.[1003]?.images || []).length };
+    const empty = /승인 기다리는 짤이 없어요/.test(document.getElementById("entrancePageV401")?.innerText || "");
+    renderHomeMenuV326();
+    const tile = /짤 승인/.test(app.innerText);
+    history.replaceState(null, "", keepHash || "#");
+    app.innerHTML = keepPage;
+    return { listed, thumb, after, empty, tile };
+  });
+  if (zzal.listed !== 1 || !zzal.thumb || zzal.after.flag !== null || zzal.after.status !== "approved" || zzal.after.live !== 1 || !zzal.empty || !zzal.tile) failures.push(`v415 zzal approval page ${JSON.stringify(zzal)}`);
   // v345: admins fix a member's team name from the member table.
   const teamEdit = await page.evaluate(async () => {
     const keepPrompt = window.prompt;

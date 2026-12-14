@@ -7591,6 +7591,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (where === "dashboard") return openDashboardPage();
       if (where === "live") return openLiveLobbyPage();
       if (where === "admin") return openAdminPage();
+      if (where === "zzal") return openZzalApprovalV415();
       const target = { setup: "operatorSetupAreaV214", sensor: "operatorOpsAreaV183" }[where] || "operatorCurrentRoundV147";
       operatorMobileSectionV323 = OPERATOR_SECTION_BY_TARGET_V323[target] || "match";
       operatorLastStatusV323 = String(state.tournament?.status || "draft");
@@ -7628,6 +7629,7 @@ function parseBooleanCell(value, defaultValue = false) {
         { where: "obs", ic: "🎬", title: "방송 화면", sub: "OBS 화면 편집 · 미리보기" },
         { where: "sensor", ic: "⏱️", title: "랩 센서", sub: "센서 연결 · 설정" },
         { where: "setup", ic: "⚙️", title: "설정", sub: "레인 수 · 경기장" },
+        isAdminUser() ? { where: "zzal", ic: "📮", title: "짤 승인", sub: memberLoadedV331 && pendingEntranceNosV405().length ? `승인 기다림 ${pendingEntranceNosV405().length}개` : "회원이 보낸 짤" } : null,
         isAdminUser() ? { where: "admin", ic: "🛠️", title: "관리", sub: "계정 · 권한" } : null
       ].filter(Boolean).map(tile => `<button type="button" class="home-tile-v326" onclick="homeMenuGoV326('${tile.where}')"><span class="home-ic-v326">${tile.ic}</span><b>${escapeHtml(tile.title)}</b><small>${escapeHtml(tile.sub)}</small></button>`).join("");
       app.innerHTML = `<div class="wrap home-shell-v326">
@@ -10645,9 +10647,41 @@ function parseBooleanCell(value, defaultValue = false) {
       fitObsPreviewV392();
       loadEntranceMediaV401(entranceMediaKeysOfV401()).then(refreshEntrancePageV401);
     }
+    /* v415: 짤 승인 페이지(#view=zzal-approve). 회원이 보낸 짤만 모아 크게 보고 승인·거절한다. 관리 첫 화면 "📮 짤 승인"에서 연다. */
+    function openZzalApprovalV415() {
+      if (location.hash === "#view=zzal-approve") { renderZzalApprovalPageV415(); return; }
+      location.hash = "view=zzal-approve";
+    }
+    function renderZzalApprovalPageV415() {
+      setUiSurfaceV149("home");
+      document.body.classList.remove("tv-mode");
+      ensureMembersStyleV382();
+      ensureObsStudioStyleV392();
+      ensureEntranceEditorStyleV399();
+      ensureMemberSyncV331();
+      watchEntranceV399(initFirebase());
+      if (!document.getElementById("zzalApproveStyleV415")) {
+        const style = document.createElement("style");
+        style.id = "zzalApproveStyleV415";
+        style.textContent = "#obsStudioV392 .zzal-page-v415 .ent-thumb-v399{width:min(150px,40vw);height:min(150px,40vw);object-fit:contain}#obsStudioV392 .zzal-empty-v415{text-align:center;padding:28px 12px;color:#6b7280}#obsStudioV392 .zzal-empty-v415 b{display:block;font-size:17px;color:#111827;margin-bottom:6px}";
+        document.head.appendChild(style);
+      }
+      app.innerHTML = `<div class="wrap mp-wrap-v382" id="obsStudioV392">
+        <header class="mp-head-v382"><button type="button" class="ghost" onclick="openHomeMenuV326()">‹ 메뉴</button><h1>짤 승인</h1></header>
+        <div id="entrancePageV401" class="zzal-page-v415">${renderZzalApprovalBodyV415()}</div>
+      </div>`;
+    }
+    function renderZzalApprovalBodyV415() {
+      if (!isAdminUser()) return `<p class="mp-empty-v382">관리자 계정에서만 볼 수 있어요.</p>`;
+      if (!memberLoadedV331) return `<p class="mp-empty-v382">회원 정보를 불러오는 중이에요…</p>`;
+      const list = renderEntranceRequestsV405();
+      return (list || `<section class="obs-card-v392 zzal-empty-v415"><b>승인 기다리는 짤이 없어요</b>회원이 회원 사이트에서 짤을 보내면 여기에 나와요.</section>`)
+        + `<p class="obs-hint-v392" style="text-align:center"><button type="button" class="ghost" onclick="openEntrancePageV401()">🎬 선수별 등장 짤 전체 보기 ›</button></p>`;
+    }
     function refreshEntrancePageV401() {
       const box = document.getElementById("entrancePageV401");
       if (!box) return;
+      if ((getHashParams().get("view") || "") === "zzal-approve") { box.innerHTML = renderZzalApprovalBodyV415(); return; }
       const no = Number(getHashParams().get("no")) || 0;
       const search = document.getElementById("entSearchV401");
       if (search && document.activeElement === search) { const list = document.getElementById("entFoundV401"); if (list) list.outerHTML = renderEntranceFoundV401(search.value); return; }
@@ -10872,7 +10906,7 @@ function parseBooleanCell(value, defaultValue = false) {
       });
     }
 
-    Object.assign(window, { approveEntranceRequestV405, rejectEntranceRequestV405 });
+    Object.assign(window, { approveEntranceRequestV405, rejectEntranceRequestV405, openZzalApprovalV415, renderZzalApprovalPageV415 });
     Object.assign(window, { openEntrancePageV401, renderEntrancePageV401, searchEntranceV401, uploadEntranceFilesV401, removeEntranceImageV401, moveEntranceImageV401, setEntranceSecondsV401, addEntranceUrlV401 });
 
     Object.assign(window, { previewEntranceV399, toggleEntranceV399 });
@@ -13343,6 +13377,7 @@ function flattenPrivateResultLogs(raw = {}) {
         if (view === "members") { renderMembersPageV382(); return; }
         if (view === "obs-studio") { renderObsStudioV392(); return; }
         if (view === "entrance") { renderEntrancePageV401(); return; }
+        if (view === "zzal-approve") { renderZzalApprovalPageV415(); return; }
         if (view === "print") { renderPrintView(); return; }
         const pending = localStorage.getItem(PENDING_PARTICIPANTS_KEY);
         if (pending) { state.inputText = pending; localStorage.removeItem(PENDING_PARTICIPANTS_KEY); }
@@ -18553,7 +18588,7 @@ function stopLiveLobbyRealtimeV50() {
         try {
           const view = getHashParams().get("view") || "";
           if (view === "home" || (!view && typeof homeMenuSeenV326 === "function" && !homeMenuSeenV326())) return false;
-          return !["db", "members", "obs-studio", "entrance", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
+          return !["db", "members", "obs-studio", "entrance", "zzal-approve", "admin", "admin-matches", "dashboard", "print", "tv-live", "mobile-live", "live", "live-list", "live-lobby", "lobby", "overlay", "season"].includes(view);
         } catch (error) {
           return true;
         }
