@@ -7734,7 +7734,7 @@ function parseBooleanCell(value, defaultValue = false) {
         { where: "obs", ic: "🎬", title: "방송 화면", sub: "OBS 화면 편집 · 미리보기" },
         { where: "sensor", ic: "⏱️", title: "랩 센서", sub: "센서 연결 · 설정" },
         { where: "setup", ic: "⚙️", title: "설정", sub: "레인 수 · 경기장" },
-        isAdminUser() ? { where: "zzal", ic: "📮", title: "짤 승인", sub: memberLoadedV331 && pendingEntranceNosV405().length ? `승인 기다림 ${pendingEntranceNosV405().length}개` : "회원이 보낸 짤" } : null,
+        isAdminUser() ? { where: "zzal", ic: "📮", title: "짤 승인 · 차량", sub: memberLoadedV331 && pendingEntranceNosV405().length ? `승인 기다림 ${pendingEntranceNosV405().length}개` : "회원이 보낸 짤" } : null,
         isAdminUser() ? { where: "admin", ic: "🛠️", title: "관리", sub: "계정 · 권한" } : null
       ].filter(Boolean).map(tile => `<button type="button" class="home-tile-v326" onclick="homeMenuGoV326('${tile.where}')"><span class="home-ic-v326">${tile.ic}</span><b>${escapeHtml(tile.title)}</b><small>${escapeHtml(tile.sub)}</small></button>`).join("");
       app.innerHTML = `<div class="wrap home-shell-v326">
@@ -10788,15 +10788,60 @@ function parseBooleanCell(value, defaultValue = false) {
         document.head.appendChild(style);
       }
       app.innerHTML = `<div class="wrap mp-wrap-v382" id="obsStudioV392">
-        <header class="mp-head-v382"><button type="button" class="ghost" onclick="openHomeMenuV326()">‹ 메뉴</button><h1>짤 승인</h1></header>
+        <header class="mp-head-v382"><button type="button" class="ghost" onclick="openHomeMenuV326()">‹ 메뉴</button><h1>짤 승인 · 차량</h1></header>
         <div id="entrancePageV401" class="zzal-page-v415">${renderZzalApprovalBodyV415()}</div>
       </div>`;
     }
+    // Keep the queue light: only fetch private photos on the admin review page.
+    async function loadGarageReviewV422(box) {
+      if (!isAdminUser() || !box?.isConnected) return;
+      const db = initFirebase();
+      try {
+        const queue = (await db.ref("garageQueue").get()).val() || {};
+        const list = document.createElement("div");
+        for (const [no, ids] of Object.entries(queue)) {
+          for (const id of Object.keys(ids)) {
+            if (!box.isConnected || !isAdminUser()) return;
+            if (!memberCacheV331?.[no]) continue;
+            const ref = db.ref(`garageCars/${no}/${id}`);
+            const car = (await ref.get()).val();
+            if (car?.status !== "pending") continue;
+            const item = document.createElement("div");
+            item.className = "ent-row-v399";
+            item.innerHTML = `<b>#${escapeHtml(no)} · ${escapeHtml(entranceNickV401(no))} · ${escapeHtml(car.chassis)} 섀시</b>
+              <img style="width:100%;max-height:240px;object-fit:contain" alt="승인 요청 차량" src="${escapeAttr(car.photo)}">
+              <div class="ent-row-acts-v399"><button data-decision="approved">승인 · 공개</button><button class="ghost" data-decision="rejected">반려</button></div>`;
+            item.onclick = async event => {
+              const decision = event.target.dataset.decision;
+              if (!decision || !isAdminUser()) return;
+              item.querySelectorAll("button").forEach(b => b.disabled = true);
+              try {
+                // A stale review must never approve a photo replaced since the page loaded.
+                const result = await ref.transaction(current => {
+                  if (!current) return current;
+                  if (current.status !== "pending" || current.photo !== car.photo || current.chassis !== car.chassis) return;
+                  return { ...current, status: decision };
+                }, undefined, false);
+                if (!result.committed || !result.snapshot.exists()) throw new Error("stale");
+                await db.ref(`garageQueue/${no}/${id}`).remove();
+                item.textContent = decision === "approved" ? "승인 완료" : "반려 완료";
+              } catch {
+                item.textContent = "요청이 변경됐거나 처리하지 못했습니다. 목록을 새로고침하세요.";
+              }
+            };
+            list.append(item);
+          }
+        }
+        box.replaceChildren(list.childElementCount ? list : "대기 중인 차량 사진이 없습니다.");
+      } catch { box.textContent = "차량 승인 목록을 불러오지 못했습니다."; }
+    }
+
     function renderZzalApprovalBodyV415() {
       if (!isAdminUser()) return `<p class="mp-empty-v382">관리자 계정에서만 볼 수 있어요.</p>`;
       if (!memberLoadedV331) return `<p class="mp-empty-v382">회원 정보를 불러오는 중이에요…</p>`;
       const list = renderEntranceRequestsV405();
-      return (list || `<section class="obs-card-v392 zzal-empty-v415"><b>승인 기다리는 짤이 없어요</b>회원이 회원 사이트에서 짤을 보내면 여기에 나와요.</section>`)
+      setTimeout(() => loadGarageReviewV422(document.getElementById("garageReview")), 0);
+      return `<section class="obs-card-v392"><b>차량 사진 승인</b> <button class="ghost" onclick="refreshEntrancePageV401()">새로고침</button><div id="garageReview">불러오는 중…</div></section>` + (list || `<section class="obs-card-v392 zzal-empty-v415"><b>승인 기다리는 짤이 없어요</b>회원이 회원 사이트에서 짤을 보내면 여기에 나와요.</section>`)
         + `<p class="obs-hint-v392" style="text-align:center"><button type="button" class="ghost" onclick="openEntrancePageV401()">🎬 선수별 등장 짤 전체 보기 ›</button></p>`;
     }
     function refreshEntrancePageV401() {
@@ -15129,7 +15174,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "");
       const head = isFinalBoard ? "CHAMPION" : winners.length > 1 ? "QUALIFIED" : "WINNER";
       const where = [stageLabel, isFinalBoard ? "" : group.name || ""].filter(Boolean).join(" · ");
-      const names = winners.slice(0, 3).map(row => `<div class="ovl-win-name"><b>${escapeHtml(row.player.name || "")}</b>${row.player.team ? `<small>${escapeHtml(row.player.team)}</small>` : ""}${isPoints && row.score != null ? `<em>${escapeHtml(row.score)}P</em>` : ""}</div>`).join("");
+      const names = winners.slice(0, 3).map(row => `<div class="ovl-win-name">${garageSlotV422(row.player.memberNo)}<b>${escapeHtml(row.player.name || "")}</b>${row.player.team ? `<small>${escapeHtml(row.player.team)}</small>` : ""}${isPoints && row.score != null ? `<em>${escapeHtml(row.score)}P</em>` : ""}</div>`).join("");
       // Re-renders during the splash keep the entrance animation's progress instead of replaying it.
       const elapsed = Math.max(0, (Date.now() - (Number(show.winnerAt) || Date.now())) / 1000);
       return `<div class="ovl-win${isFinalBoard ? " is-champ" : ""}${winners.length > 1 ? " is-multi" : ""}" style="--win-t:${elapsed.toFixed(2)}s"><div class="ovl-win-card"><div class="ovl-win-head"><span>${escapeHtml(head)}</span>${where ? `<small>${escapeHtml(where)}</small>` : ""}</div><div class="ovl-win-names">${names}</div><div class="ovl-win-flag"></div></div></div>`;
@@ -15500,7 +15545,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         if (row.best && fastest && row.best === fastest) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
         if (row.won) val += ` <span class="ovl-rc-adv">${isFinalBoard ? "WIN" : "진출"}</span>`;
         const pos = settled ? `P${index + 1}` : `${player.lane}`;
-        return `<div class="ovl-rc-row${settled && index === 0 ? " p1" : ""}${t && t.co ? " is-dnf" : ""}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-rc-pos">${escapeHtml(pos)}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(player.name || "")}</strong>${team ? `<span>${escapeHtml(team)}</span>` : ""}</span><span class="ovl-rc-val">${val}</span></div>`;
+        return `<div class="ovl-rc-row${settled && index === 0 ? " p1" : ""}${t && t.co ? " is-dnf" : ""}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-rc-pos">${escapeHtml(pos)}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name">${garageSlotV422(player.memberNo)}<strong>${escapeHtml(player.name || "")}</strong>${team ? `<span>${escapeHtml(team)}</span>` : ""}</span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
       const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || target.title || "");
       const title = isFinalBoard ? "FINAL" : group.name || "";
@@ -15546,7 +15591,8 @@ function normalizePlayerForFinal(player, extra = {}) {
       return age >= 0 && age < 15000 ? live : age < 0 && age > -60000 ? live : null;
     }
 
-    function raceLiveTowerV318(live, options) {
+    function raceLiveTowerV318(live, options, group) {
+      const slots = group && String(group.id) === String(live.groupId) && Array.isArray(group.slots) ? group.slots : [];
       const rows = live.rows.slice().sort((a, b) => {
         const rank = row => row.finished ? 0 : row.co ? 2 : 1;
         if (rank(a) !== rank(b)) return rank(a) - rank(b);
@@ -15562,7 +15608,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         else if (row.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
         else val = row.laps ? `<em>L${escapeHtml(row.laps)}</em> ${escapeHtml(raceTimeV317(row.lastLapMs))}` : `<em>START</em>`;
         if (row.bestMs && best && row.bestMs === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.bestMs))}</span>`;
-        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}${row.co ? " is-dnf" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name"><strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
+        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}${row.co ? " is-dnf" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name">${garageSlotV422(slots.find(slot => slot && Number(slot.lane) === Number(row.lane))?.memberNo)}<strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
       const status = live.waiting ? "READY" : live.done ? "CHEQUERED FLAG" : `LAP ${lapNow}/${live.laps || "-"}`;
       const top = `<div class="ovl-rc-top"><b>${escapeHtml(live.groupName || "LIVE")}</b><small>LIVE</small></div>`;
@@ -15577,7 +15623,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       ensureLiveTimingWatchV318(String(payload?.tournament?.venueId || "").trim() || options.venueId);
       const live = freshLiveTimingV318();
       if (live && !(overlayResultShowV307 && overlayResultShowV307.until > Date.now())) {
-        app.innerHTML = raceWrapV317(options, `live|${live.groupId}`, raceLiveTowerV318(live, options));
+        app.innerHTML = raceWrapV317(options, `live|${live.groupId}`, raceLiveTowerV318(live, options, getBroadcastOverlayGroupV301(payload)?.group));
         fitBroadcastOverlayV309(options);
         return;
       }
@@ -15619,7 +15665,101 @@ function normalizePlayerForFinal(player, extra = {}) {
       fitBroadcastOverlayV309(options);
     }
 
+    // Subscribe only for visible race rows. Never query a member's full garage from OBS.
+    const garageWatchesV422 = new Map();
+    function garageSlotV422(no) {
+      return /^[1-9]\d{3,6}$/.test(String(no)) ? `<span data-car-no="${no}" hidden></span>` : "";
+    }
+    function syncGarageV422(venue) {
+      const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      const visible = new Map();
+      if (venue && !/[.#$\[\]\/]/.test(venue) && !getHashParams().has("demo")) {
+        app.querySelectorAll("[data-car-no]").forEach(node => {
+          const no = node.dataset.carNo;
+          const key = `checkins/${venue}/${day}/${no}/garageId`;
+          if (!visible.has(key)) visible.set(key, []);
+          visible.get(key).push(node);
+        });
+      }
+      for (const [key, watch] of garageWatchesV422) {
+        if (!visible.has(key)) {
+          watch.stop();
+          garageWatchesV422.delete(key);
+        }
+      }
+      for (const [key, nodes] of visible) {
+        const existing = garageWatchesV422.get(key);
+        if (existing) {
+          existing.nodes = nodes;
+          existing.paint();
+          continue;
+        }
+        const db = initFirebase();
+        if (!db) return;
+        const no = nodes[0].dataset.carNo;
+        const pick = db.ref(key);
+        let carRef, listener;
+        const watch = {
+          nodes, car: null,
+          paint() {
+            this.nodes.forEach(node => {
+              node.hidden = !this.car;
+              node.replaceChildren();
+              if (!this.car) return;
+              const winner = node.closest(".ovl-win-name");
+              const image = new Image();
+              image.src = this.car.photo;
+              image.alt = this.car.chassis;
+              image.style.cssText = winner ? "width:14vw;height:9vh;object-fit:contain;display:block" : "width:48px;height:28px;object-fit:contain;display:block";
+              node.style.alignSelf = "center";
+              node.append(image);
+              if (winner) {
+                const label = document.createElement("small");
+                label.textContent = this.car.chassis + " 섀시";
+                node.append(label);
+              }
+            });
+          },
+          stop() {
+            pick.off("value", onPick);
+            if (carRef) carRef.off("value", listener);
+            carRef = null;
+          }
+        };
+        function onPick(snapshot) {
+          if (carRef) carRef.off("value", listener);
+          carRef = null;
+          watch.car = null;
+          watch.paint();
+          const id = snapshot?.val();
+          if (!/^[-_A-Za-z0-9]{20}$/.test(id)) return;
+          const ref = carRef = db.ref(`garageCars/${no}/${id}`);
+          listener = snap => {
+            if (ref !== carRef) return;
+            const car = snap?.val();
+            watch.car = car?.status === "approved" ? car : null;
+            watch.paint();
+            fitBroadcastOverlayV309(getBroadcastOverlayOptionsV301());
+          };
+          const onValue = listener;
+          ref.on("value", onValue, () => onValue(null));
+        }
+        garageWatchesV422.set(key, watch);
+        pick.on("value", onPick, () => onPick(null));
+      }
+    }
+
     function renderBroadcastOverlayV301(payload, message = "") {
+      try {
+        return renderOverlayContentV422(payload, message);
+      } finally {
+        const overlay = getHashParams().get("view") === "overlay";
+        const venue = (payload || overlayLastPayloadV307)?.tournament?.venueId || getBroadcastOverlayOptionsV301().venueId;
+        syncGarageV422(overlay ? venue : "");
+      }
+    }
+
+    function renderOverlayContentV422(payload, message) {
       if ((getHashParams().get("view") || "") !== "overlay") return;
       // Inline !important beats page-level !important backgrounds, so OBS sees real transparency.
       document.documentElement.style.setProperty("background", "transparent", "important");
@@ -15654,7 +15794,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const empty = !!player.isEmptyLane;
         const sub = options.showTeam && !empty ? String(player.team || "").trim() : "";
         const classes = ["ovl-v301-lane", empty ? "is-empty" : "", !empty && advanced.has(String(player.id)) ? "is-advanced" : ""].filter(Boolean).join(" ");
-        return `<div class="${classes}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-v301-no">${escapeHtml(player.lane)}</span><div class="ovl-v301-name"><strong>${escapeHtml(empty ? "-" : player.name || "")}</strong>${sub ? `<span>${escapeHtml(sub)}</span>` : ""}</div></div>`;
+        return `<div class="${classes}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-v301-no">${escapeHtml(player.lane)}</span>${empty ? "" : garageSlotV422(player.memberNo)}<div class="ovl-v301-name"><strong>${escapeHtml(empty ? "-" : player.name || "")}</strong>${sub ? `<span>${escapeHtml(sub)}</span>` : ""}</div></div>`;
       }).join("");
       const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || target.title || "");
       const head = options.showTitle
@@ -15705,6 +15845,7 @@ function normalizePlayerForFinal(player, extra = {}) {
     }
 
     function stopBroadcastOverlayWatchV301() {
+      syncGarageV422("");
       if (broadcastOverlayRefV301 && broadcastOverlayHandlerV301) {
         try { broadcastOverlayRefV301.off("value", broadcastOverlayHandlerV301); } catch (error) { /* ignore */ }
       }

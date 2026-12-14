@@ -314,10 +314,12 @@
         const todayNick = cleanName(form.querySelector(`[name="nick-${no}"]`)?.value, 20);
         const nickname = todayNick || member?.nickname || "";
         try {
-          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname, k: ui.checkin.key, at: TS });
+          const garageId = form.querySelector(`[data-garage="${no}"]`)?.dataset.car;
+          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname, k: ui.checkin.key, at: TS, ...(garageId ? { garageId } : {}) });
           ui.checkedIn[no] = { nickname };
           done.push(no);
         } catch (error) {
+          if (form.querySelector(`[data-garage="${no}"]`)?.dataset.car) return fail("참석하지 못했어요. 차량 승인 상태와 경기장 QR을 확인한 뒤 다시 선택하세요.");
           return fail("참석이 안 됐어요. QR이 바뀌었을 수 있어요. 경기장에 붙은 QR을 다시 찍어 주세요.");
         }
       }
@@ -1224,12 +1226,12 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
       const teamText = member.team ? ` · ${esc(member.team)}` : "";
-      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>${member.no === ui.primaryNo ? "" : `<button type="button" class="small-btn" data-relation="${member.no}" ${dis()}>관계 바꾸기</button>`}<button type="button" class="small-btn zzal-btn-v405" data-zzal="${member.no}">🎬 방송 짤</button></div>`;
+      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>${member.no === ui.primaryNo ? "" : `<button type="button" class="small-btn" data-relation="${member.no}" ${dis()}>관계 바꾸기</button>`}${garageButton(member.no, false)}<button type="button" class="small-btn zzal-btn-v405" data-zzal="${member.no}">🎬 방송 짤</button></div>`;
       const shownToday = checked ? checked.nickname : (withCheck ? "" : getTodayNick(member.no));
       const todayName = shownToday && shownToday !== member.nickname ? ` → 오늘 <b class="today">${esc(shownToday)}</b>` : "";
       const row = `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}${todayName}</span></div>${right}${edit}</${tag}>`;
       const nick = withCheck && !checked ? `<input class="in today-nick" name="nick-${member.no}" maxlength="20" autocomplete="off" value="${esc(getTodayNick(member.no))}" placeholder="오늘 닉네임 (그대로면 비워 두세요)" aria-label="${esc(member.nickname)} 오늘 닉네임" />` : "";
-      return row + nick;
+      return row + nick + (withCheck && !checked ? garageButton(member.no, true) : "");
     }).join("");
   }
 
@@ -1253,6 +1255,125 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       ${ui.checkin ? "" : `<div class="card muted">경기장에 가면 붙어 있는 <b>참석 QR</b>을 찍어서 참석을 눌러요. 참석한 사람만 그날 경기에 나갈 수 있어요.</div>`}
       ${shareCard()}
       ${addChildCard()}`;
+  }
+
+  // The dialog lives outside the check-in form so opening it preserves picks and nicknames.
+  function garageButton(no, checkin) {
+    return `<button type="button" class="small-btn garage-btn" data-garage="${no}" ${dis()}>${checkin ? "출전 차량 선택 (선택 사항)" : "🏎 내 차고"}</button>`;
+  }
+
+  async function openGarage(no, button) {
+    const member = ui.family.find(item => item.no === no);
+    if (!member || !auth.currentUser || ui.busy) return;
+    const uid = auth.currentUser.uid;
+    const atCheckin = ui.view === "checkin";
+    const dialog = document.createElement("dialog");
+    dialog.className = "garage-dialog";
+    dialog.setAttribute("aria-label", "내 차고");
+    document.body.append(dialog);
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.showModal();
+    const cars = db.ref(`garageCars/${no}`);
+    let records = {};
+    let locked = false;
+    const status = { pending: "승인 대기", approved: "승인 완료", rejected: "반려 · 사진 수정 가능" };
+    const close = '<button type="button" class="small-btn" data-close>닫기</button>';
+    function choose(id) {
+      button.dataset.car = id;
+      button.textContent = id ? "출전 차량 · " + records[id].chassis + " (변경)" : "출전 차량 선택 (선택 사항)";
+      dialog.close();
+    }
+    function paint(message = "") {
+      dialog.innerHTML = `<div class="top"><b>${esc(member.nickname)} · 내 차고</b>${close}</div>
+        <div class="hint">승인된 사진과 섀시는 공개되며 출전 차량으로 선택하면 방송에 표시됩니다. 차량 없이도 참석할 수 있어요. 참석 후 차량 변경은 참석 취소 후 다시 선택하세요.</div>
+        ${message ? `<p role="status">${esc(message)}</p>` : ""}
+        ${atCheckin ? '<button type="button" class="btn g" data-skip>차량 없이 참석</button>' : ""}
+        ${Object.entries(records).map(([id, car]) => `<div class="card" data-id="${esc(id)}">
+          <img class="garage-img" alt="차량" src="${esc(car.photo)}">
+          <b>${esc(car.chassis)} 섀시</b> · ${status[car.status] || "확인 중"}
+          ${atCheckin && car.status === "approved" ? '<button class="btn gold" data-pick>이 차량으로 출전</button>' : ""}
+          <div class="garage-actions"><button class="small-btn" data-edit>수정</button><button class="small-btn" data-delete>삭제</button></div>
+        </div>`).join("")}
+        <button class="btn" data-add>+ 차량 등록</button>`;
+    }
+    function edit(id) {
+      const car = records[id];
+      dialog.innerHTML = `<div class="top"><b>차량 ${car ? "수정" : "등록"}</b>${close}</div>
+        <form data-edit-id="${esc(id)}">
+          <img class="garage-img" alt="차량 미리보기" ${car ? `src="${esc(car.photo)}"` : "hidden"}>
+          <label>차량 사진<input type="file" class="in" accept="image/jpeg,image/png,image/webp" ${car ? "" : "required"}></label>
+          <label>섀시<input class="in" name="chassis" maxlength="16" required placeholder="MA, MS, VZ 등" value="${esc(car?.chassis || "")}"></label>
+          <p class="hint">저장하면 관리자가 검토합니다. 승인 후 사진과 섀시는 공개됩니다. 수정하면 다시 승인받고 출전 차량을 다시 선택해야 해요.</p>
+          <button class="btn" type="submit">저장하고 승인 요청</button>
+          <button type="button" class="btn g" data-back>돌아가기</button>
+        </form>`;
+    }
+    async function run(task) {
+      if (locked) return;
+      locked = true;
+      dialog.setAttribute("aria-busy", "true");
+      try { await task(); }
+      catch (error) { paint(friendlyError(error)); }
+      finally { locked = false; dialog.removeAttribute("aria-busy"); }
+    }
+    async function save(id, car) {
+      if (auth.currentUser?.uid !== uid) return dialog.close();
+      // A replacement gets a new key so a past check-in cannot point to a different car.
+      const key = car ? cars.push().key : id;
+      const changes = { [`garageCars/${no}/${key}`]: car, [`garageQueue/${no}/${key}`]: car ? true : null };
+      if (id && id !== key) {
+        changes[`garageCars/${no}/${id}`] = null;
+        changes[`garageQueue/${no}/${id}`] = null;
+      }
+      await db.ref().update(changes);
+      if (id) delete records[id];
+      if (car) records[key] = car;
+      if (id && button.dataset.car === id) {
+        delete button.dataset.car;
+        button.textContent = "출전 차량 선택 (선택 사항)";
+      }
+      paint(car ? "사진 승인 요청을 보냈어요." : "삭제했어요.");
+    }
+    dialog.onclick = event => {
+      const target = event.target.closest("button");
+      if (!target || locked) return;
+      const id = target.closest("[data-id]")?.dataset.id;
+      if (target.hasAttribute("data-close")) dialog.close();
+      if (target.hasAttribute("data-back")) paint();
+      if (target.hasAttribute("data-skip")) choose("");
+      if (target.hasAttribute("data-pick")) choose(id);
+      if (target.hasAttribute("data-add")) edit("");
+      if (target.hasAttribute("data-edit")) edit(id);
+      if (target.hasAttribute("data-delete") && confirm("차량 사진과 섀시를 삭제할까요?")) run(() => save(id, null));
+    };
+    dialog.onchange = event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const preview = dialog.querySelector("img");
+      const url = URL.createObjectURL(file);
+      preview.onload = preview.onerror = () => URL.revokeObjectURL(url);
+      preview.src = url;
+      preview.hidden = false;
+    };
+    dialog.onsubmit = event => {
+      event.preventDefault();
+      const form = event.target;
+      const id = form.dataset.editId;
+      const chassis = form.elements.chassis.value.trim();
+      if (!chassis) return alert("섀시를 입력하세요.");
+      const file = form.querySelector("input[type=file]").files[0];
+      run(async () => {
+        if (file && !/^image\/(jpeg|png|webp)$/.test(file.type)) return alert("JPG, PNG, WebP 사진을 선택하세요.");
+        const photo = file ? await zzalFileData(file, 720) : records[id]?.photo;
+        if (!photo || photo.length > 400000) return alert("더 작은 사진을 골라 주세요.");
+        await save(id, { photo, chassis, status: "pending" });
+      });
+    };
+    dialog.textContent = "차량을 불러오는 중…";
+    await run(async () => {
+      records = (await cars.get()).val() || {};
+      paint();
+    });
   }
 
   function viewCheckin() {
@@ -1323,7 +1444,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     }
     return gifShrinkLoading;
   }
-  function zzalFileData(file) {
+  function zzalFileData(file, limit = 1080) {
     return new Promise((resolve, reject) => {
       const type = String(file?.type || "");
       if (!/^image\//.test(type)) return reject(Object.assign(new Error("사진이나 GIF만 올릴 수 있어요."), { zzal: true }));
@@ -1344,7 +1465,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, 1080 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const scale = Math.min(1, limit / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
         canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -1430,6 +1551,8 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   }
 
   root.addEventListener("click", event => {
+    const garage = event.target.closest("[data-garage]");
+    if (garage) return openGarage(Number(garage.dataset.garage), garage);
     const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation],[data-zzal],[data-zzal-drop]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {

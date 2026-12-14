@@ -205,6 +205,37 @@
         ".validate": "!newData.exists() || (newData.child('key').isString() && newData.child('key').val().length >= 6)"
       }
     },
+    "garageCars": {
+      "$no": {
+        ".read": "(auth != null && ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true))) || (auth != null && root.child('members').child($no).child('ownerUid').val() == auth.uid)",
+        "$id": {
+          ".read": "root.child('members').child($no).exists() && data.child('status').val() == 'approved'",
+          ".write": "(auth != null && ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true))) || ((auth != null && root.child('members').child($no).child('ownerUid').val() == auth.uid) && (!newData.exists() || newData.child('status').val() == 'pending'))",
+          ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.hasChildren(['photo','chassis','status'])",
+          "photo": {
+            ".validate": "newData.isString() && newData.val().length <= 400000 && newData.val().beginsWith('data:image/jpeg;base64,')"
+          },
+          "chassis": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
+          },
+          "status": {
+            ".validate": "newData.val() == 'pending' || newData.val() == 'approved' || newData.val() == 'rejected'"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "garageQueue": {
+      ".read": "auth != null && ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true))",
+      "$no": {
+        "$id": {
+          ".write": "(auth != null && ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true))) || (auth != null && root.child('members').child($no).child('ownerUid').val() == auth.uid)",
+          ".validate": "$id.matches(/^[-_A-Za-z0-9]{20}$/) && newData.val() == true"
+        }
+      }
+    },
     "checkins": {
       "$venueId": {
         ".read": "auth != null && (((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true)) || (root.child('userProfiles').child(auth.uid).child('role').val() == 'venue' && root.child('userProfiles').child(auth.uid).child('approved').val() == true && root.child('userProfiles').child(auth.uid).child('venueId').val() == $venueId))",
@@ -212,6 +243,10 @@
         "$date": {
           ".validate": "$date.matches(/^20[0-9]{2}-[01][0-9]-[0-3][0-9]$/)",
           "$no": {
+            "garageId": {
+              ".read": true,
+              ".validate": "newData.isString() && newData.val().matches(/^[-_A-Za-z0-9]{20}$/) && root.child('garageCars').child($no).child(newData.val()).child('status').val() == 'approved'"
+            },
             ".read": "auth != null && data.child('ownerUid').val() == auth.uid",
             ".write": "auth != null && $no.matches(/^[1-9][0-9]{3,6}$/) && ((newData.exists() && root.child('members').child($no).child('ownerUid').val() == auth.uid && newData.child('ownerUid').val() == auth.uid && root.child('venueCheckin').child($venueId).child('key').isString() && newData.child('k').val() == root.child('venueCheckin').child($venueId).child('key').val() && newData.child('at').val() == now) || (!newData.exists() && data.child('ownerUid').val() == auth.uid))",
             ".validate": "!newData.exists() || (newData.child('at').isNumber() && newData.child('ownerUid').isString())"
