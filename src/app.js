@@ -10548,16 +10548,35 @@ function parseBooleanCell(value, defaultValue = false) {
       return Object.values(list).flatMap(item => item.off ? [] : item.images.map(entranceMediaKeyV401)).filter(Boolean);
     }
 
+    let gifShrinkLoadingV412 = null;
+    function loadGifShrinkV412() {
+      if (window.mtmShrinkGifV412) return Promise.resolve(window.mtmShrinkGifV412);
+      if (!gifShrinkLoadingV412) {
+        gifShrinkLoadingV412 = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "src/core/gif-shrink.js?v=412";
+          script.onload = () => (window.mtmShrinkGifV412 ? resolve(window.mtmShrinkGifV412) : reject(new Error("GIF 줄이는 도구를 못 불러왔어요.")));
+          script.onerror = () => { gifShrinkLoadingV412 = null; reject(new Error("GIF 줄이는 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.")); };
+          document.head.appendChild(script);
+        });
+      }
+      return gifShrinkLoadingV412;
+    }
     function fileToEntranceDataV401(file) {
       return new Promise((resolve, reject) => {
         const type = String(file?.type || "");
         if (!/^image\//.test(type)) return reject(new Error("사진이나 GIF만 올릴 수 있어요."));
         if (type === "image/gif") {
-          if (file.size > ENTRANCE_GIF_MAX_V401) return reject(new Error(`GIF가 너무 커요(${(file.size / 1048576).toFixed(1)}MB). 5MB보다 작은 GIF를 골라 주세요.`));
-          const reader = new FileReader();
-          reader.onload = () => resolve({ data: String(reader.result || ""), type: "image/gif" });
-          reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
-          reader.readAsDataURL(file);
+          // v412: a GIF over the limit is shrunk (size first, then frames) instead of refused.
+          const ready = file.size > ENTRANCE_GIF_MAX_V401
+            ? loadGifShrinkV412().then(shrink => shrink(file, ENTRANCE_GIF_MAX_V401, text => { entranceBusyV401 = text; refreshEntrancePageV401(); }))
+            : Promise.resolve(file);
+          ready.then(gif => {
+            const reader = new FileReader();
+            reader.onload = () => resolve({ data: String(reader.result || ""), type: "image/gif" });
+            reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
+            reader.readAsDataURL(gif);
+          }, reject);
           return;
         }
         const url = URL.createObjectURL(file);
@@ -10687,7 +10706,7 @@ function parseBooleanCell(value, defaultValue = false) {
           <div class="ent-tiles-v401">${images.map((src, index) => admin ? entranceThumbV401(src, index, no) : entranceThumbV401(src)).join("") || `<p class="obs-hint-v392">아직 짤이 없어요.${admin ? " 아래 버튼으로 올려 주세요." : ""}</p>`}</div>
           ${busy}
           ${admin ? `<label class="ent-upload-v401"><input type="file" accept="image/*" multiple onchange="uploadEntranceFilesV401(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />📷 사진 · GIF 올리기</label>
-          <p class="obs-hint-v392">여러 장 고르면 차례로 나와요. 사진은 자동으로 줄여서 올려요. GIF는 5MB까지예요.</p>
+          <p class="obs-hint-v392">여러 장 고르면 차례로 나와요. 사진은 자동으로 줄여서 올려요. GIF가 5MB를 넘으면 화질을 최대한 지키며 줄여서 올려요.</p>
           <div class="obs-row-v392"><span>나오는 시간</span><div class="obs-seg-v392">${ENTRANCE_SECONDS_V399.map(n => `<button type="button" class="${n === seconds ? "is-on" : ""}" onclick="setEntranceSecondsV401(${no}, ${n})" ${images.length ? "" : "disabled"}>${n}초</button>`).join("")}</div></div>
           <details class="ent-url-v401"><summary>인터넷 주소로 넣기</summary><div class="ent-form-row-v399"><input class="mini-input" id="entUrlV401" placeholder="https://...gif" /><button type="button" onclick="addEntranceUrlV401(${no})">넣기</button></div></details>
           ${item && !item.off && images.length ? `<button type="button" class="ghost obs-del-v392 ent-off-v401" onclick="toggleEntranceV399(${no}, false)">이 선수 짤 ${item.builtIn ? "끄기" : "모두 지우기"}</button>` : ""}

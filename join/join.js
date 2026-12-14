@@ -1166,16 +1166,36 @@
     }
     if (ui.view === "zzal" && ui.zzalNo === no) render();
   }
+  let gifShrinkLoading = null;
+  function loadGifShrink() {
+    if (window.mtmShrinkGifV412) return Promise.resolve(window.mtmShrinkGifV412);
+    if (!gifShrinkLoading) {
+      gifShrinkLoading = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "../src/core/gif-shrink.js?v=412";
+        script.onload = () => (window.mtmShrinkGifV412 ? resolve(window.mtmShrinkGifV412) : reject(new Error("GIF 줄이는 도구를 못 불러왔어요.")));
+        script.onerror = () => { gifShrinkLoading = null; reject(new Error("GIF 줄이는 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.")); };
+        document.head.appendChild(script);
+      });
+    }
+    return gifShrinkLoading;
+  }
   function zzalFileData(file) {
     return new Promise((resolve, reject) => {
       const type = String(file?.type || "");
       if (!/^image\//.test(type)) return reject(Object.assign(new Error("사진이나 GIF만 올릴 수 있어요."), { zzal: true }));
       if (type === "image/gif") {
-        if (file.size > ZZAL_GIF_MAX) return reject(Object.assign(new Error(`GIF가 너무 커요(${(file.size / 1048576).toFixed(1)}MB). 3MB보다 작은 GIF를 골라 주세요.`), { zzal: true }));
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
-        reader.readAsDataURL(file);
+        // v412: a GIF over 3MB is shrunk (size first, then frames) instead of refused.
+        const ready = file.size > ZZAL_GIF_MAX
+          ? loadGifShrink().then(shrink => shrink(file, ZZAL_GIF_MAX, text => { ui.message = text; render(); }))
+          : Promise.resolve(file);
+        ready.then(gif => {
+          if (gif !== file) ui.message = `GIF를 ${(gif.size / 1048576).toFixed(1)}MB로 줄였어요.`;
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
+          reader.readAsDataURL(gif);
+        }, error => reject(Object.assign(error instanceof Error ? error : new Error(String(error)), { zzal: true })));
         return;
       }
       const url = URL.createObjectURL(file);
@@ -1255,7 +1275,7 @@
         ${ui.zzalPick.length ? thumbs(ui.zzalPick, true) : ""}
         <label class="btn g zzal-pick">📷 사진 · GIF 고르기<input type="file" accept="image/*" multiple data-zzal-file ${dis()} /></label>
         <button type="button" class="btn gold" data-act="zzal-send" ${ui.zzalPick.length && !ui.busy ? "" : "disabled"}>${ui.busy ? "보내는 중…" : "관리자에게 승인 요청 보내기"}</button>
-        <div class="hint">사진은 자동으로 줄여서 보내요. GIF는 3MB까지예요. 다른 사람이 불쾌할 수 있는 짤은 승인되지 않아요.</div>
+        <div class="hint">사진은 자동으로 줄여서 보내요. GIF가 3MB를 넘으면 화질을 최대한 지키며 줄여서 보내요. 다른 사람이 불쾌할 수 있는 짤은 승인되지 않아요.</div>
       </div>`}`;
   }
 
