@@ -1,0 +1,40 @@
+/* Shared race-day identity for the public landing page and racer portal. */
+.race-banner {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  background:linear-gradient(115deg,#081634 0 37%,#134ede 37% 39%,white 39% 40%,#f01c36 40% 43%,#0638ce 43%);
+  color:white;
+  border-radius:10px;
+  padding:18px 4%;
+}
+.race-banner::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0 0 0 37%;
+  background:url(media/racer.webp) center / cover no-repeat;
+  clip-path:polygon(17% 0,100% 0,100% 100%,0 100%);
+}
+.race-banner::after {
+  content:"";
+  display:block;
+  width:70px;
+  height:14px;
+  margin-top:12px;
+  background:repeating-conic-gradient(white 0 25%, transparent 0 50%) 0 0/14px 14px;
+  transform:skew(-14deg);
+}
+.race-banner strong {
+  display:block;
+  font:italic 1000 clamp(26px,8vw,38px)/.88 Arial,sans-serif;
+  letter-spacing:-1px;
+  text-shadow:2px 2px #174ced;
+}
+.race-banner em {color:#ffda24;font-size:1.24em}
+.race-banner small {
+  display:block;
+  margin-top:9px;
+  font:900 italic clamp(9px,2.6vw,12px)/1 Arial,sans-serif;
+  letter-spacing:1px;
+}

@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 418,
-    label: "BUILD v418 TEAM AUTOCOMPLETE",
-    title: "MINI4WD TOURNAMENT MAKER - v418 TEAM AUTOCOMPLETE",
+    version: 419,
+    label: "BUILD v419 MINI4WD RACE DAY",
+    title: "MINI4WD TOURNAMENT MAKER - v419 MINI4WD RACE DAY",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 418,
-      app: 418,
+      build: 419,
+      app: 419,
       css: 364,
       operatorMobileCss: 358,
       og: 51
