@@ -1226,12 +1226,12 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       const box = withCheck && !checked ? `<input type="checkbox" name="who" value="${member.no}" aria-label="${esc(member.nickname)} 참석" />` : "";
       const tag = withCheck && !checked ? "label" : "div";
       const teamText = member.team ? ` · ${esc(member.team)}` : "";
-      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>${member.no === ui.primaryNo ? "" : `<button type="button" class="small-btn" data-relation="${member.no}" ${dis()}>관계 바꾸기</button>`}<button type="button" class="small-btn zzal-btn-v405" data-zzal="${member.no}">🎬 방송 짤</button></div>`;
+      const edit = withCheck ? "" : `<div class="mem-btns"><button type="button" class="small-btn" data-qr="${member.no}">내 QR</button><button type="button" class="small-btn" data-nick="${member.no}">오늘 닉네임</button><button type="button" class="small-btn" data-team="${member.no}" ${dis()}>팀 ${member.team ? "바꾸기" : "넣기"}</button>${member.no === ui.primaryNo ? "" : `<button type="button" class="small-btn" data-relation="${member.no}" ${dis()}>관계 바꾸기</button>`}${garageButton(member.no, false)}<button type="button" class="small-btn zzal-btn-v405" data-zzal="${member.no}">🎬 방송 짤</button></div>`;
       const shownToday = checked ? checked.nickname : (withCheck ? "" : getTodayNick(member.no));
       const todayName = shownToday && shownToday !== member.nickname ? ` → 오늘 <b class="today">${esc(shownToday)}</b>` : "";
       const row = `<${tag} class="mem ${box ? "pick" : ""}">${box}<div class="no">${member.no}</div><div class="nm"><b>${esc(member.nickname)}</b><span>${esc(member.realName)} · ${role}${teamText}${todayName}</span></div>${right}${edit}</${tag}>`;
       const nick = withCheck && !checked ? `<input class="in today-nick" name="nick-${member.no}" maxlength="20" autocomplete="off" value="${esc(getTodayNick(member.no))}" placeholder="오늘 닉네임 (그대로면 비워 두세요)" aria-label="${esc(member.nickname)} 오늘 닉네임" />` : "";
-      return row + nick + (!checked || !withCheck ? garageButton(member.no, withCheck) : "");
+      return row + nick + (withCheck && !checked ? garageButton(member.no, true) : "");
     }).join("");
   }
 

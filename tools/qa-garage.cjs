@@ -49,6 +49,12 @@ const root = path.resolve(__dirname, "..");
       };
     });
     await page.goto("http://localhost/join/index.html");
+    for (const [no, nickname] of [[1001,"썬더"],[1002,"스피드"]]) {
+      const buttons = page.locator(".mem-btns").filter({has:page.locator(`[data-zzal="${no}"]`)});
+      await buttons.locator(`[data-garage="${no}"]`).click();
+      assert.match(await page.innerText("dialog .top"), new RegExp(nickname));
+      await page.click("dialog [data-close]");
+    }
     await page.click('[data-garage="1001"]');
     for (const chassis of ["MA","MS"]) {
       await page.click("[data-add]");

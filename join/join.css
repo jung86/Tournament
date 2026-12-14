@@ -144,10 +144,12 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .zzal-status.ok{border-color:#2f6b45}
 .zzal-status.no{border-color:#7a2f3a}
 
-.garage-btn{margin:6px 0 12px}
+.mem-btns .garage-btn{background:#1547bc;border-color:#5388ff;color:white;font-weight:800}
+.mem-btns .garage-btn:nth-child(odd){grid-column:1/-1}
+.card > .garage-btn{margin:6px 0 12px;min-height:42px}
 .garage-dialog{background:#0b1730;color:#f5f8ff;border:1px solid #364e79;border-radius:18px;width:min(94vw,420px);max-height:88dvh;padding:18px;overflow:auto}
 .garage-dialog::backdrop{background:#020916c9}
 .garage-dialog[aria-busy=true]{pointer-events:none;opacity:.8}
 .garage-img{width:100%;max-height:200px;object-fit:contain;background:#050c19;border-radius:10px;margin-bottom:10px}
 .garage-actions{display:flex;gap:10px;margin-top:12px}
-.garage-actions button,.garage-btn{min-height:42px}
+.garage-actions button{min-height:42px}
