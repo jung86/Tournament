@@ -8069,7 +8069,7 @@ function parseBooleanCell(value, defaultValue = false) {
       // v313: visitors come first. LIVE, season ranking and records are big cards on top; login sits below.
       app.innerHTML = `
         <div class="wrap app-shell-v212 auth-shell-v212 home-v313">
-          <header class="home-brand-v313"><b>MINI4WD 대진표</b><span class="home-pill-v313">경기 결과 · 랭킹</span></header>
+          <div class="race-banner"><strong>MINI<br><em>4WD</em></strong><small>RACE DAY</small></div>
           <section class="home-hero-v313">
             <h1>오늘의 경기</h1>
             <p>로그인 없이 바로 볼 수 있어요</p>
@@ -8081,7 +8081,7 @@ function parseBooleanCell(value, defaultValue = false) {
             <button type="button" class="home-tile-v313 tone-blue" onclick="openDashboardPage()"><span class="home-ic-v313" aria-hidden="true">📋</span><span><b>대회 기록</b><small>지난 대회 결과</small></span></button>
           </nav>
           <form class="card auth-card ui-panel-v212 home-login-v313" onsubmit="event.preventDefault(); loginWithEmailPassword()">
-            <h2>🔒 운영자 로그인</h2>
+            <h2>운영자 로그인</h2>
             <p class="hint">${escapeHtml(message)}</p>
             <label for="loginEmail">이메일</label><input class="mini-input" id="loginEmail" type="email" autocomplete="username" />
             <label for="loginPassword">비밀번호</label><input class="mini-input" id="loginPassword" type="password" autocomplete="current-password" />
@@ -8127,30 +8127,28 @@ function parseBooleanCell(value, defaultValue = false) {
       const style = document.createElement("style");
       style.id = "menu-style-v313";
       style.textContent = `
-#app .home-v313{max-width:560px;margin:0 auto}
-#app .home-brand-v313{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid #e5e7eb;border-radius:18px;padding:14px 16px;margin-top:12px}
-#app .home-brand-v313 b{font-size:16px;color:#111827}
-#app .home-pill-v313{font-size:12px;font-weight:700;padding:4px 10px;border-radius:99px;background:#e7effd;color:#1853be}
-#app .home-hero-v313{background:linear-gradient(135deg,#1853be,#7c3aed);color:#fff;border-radius:20px;padding:18px;margin-top:12px}
+#app .home-v313{max-width:560px!important;margin:0 auto;gap:10px}
+#app .home-v313 .race-banner{padding-block:clamp(18px,5vw,34px)}
+#app .home-hero-v313{background:linear-gradient(115deg,#073abb 70%,#124bda 70% 74%,#073abb 74% 76%,#124bda 76%);color:#fff;border-radius:10px;padding:15px}
 #app .home-v313 .home-hero-v313 h1{margin:0!important;font-size:24px!important;color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important}
 #app .home-v313 .home-hero-v313 p{margin:6px 0 0!important;font-size:14px!important;color:#fff!important;opacity:.92}
-#app .home-v313 button.home-live-v313{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;height:auto!important;min-height:44px!important;margin-top:12px!important;background:rgba(255,255,255,.2)!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:14px!important;padding:11px 12px!important;font-size:14px!important;font-weight:700!important;color:#fff!important;box-shadow:none!important;text-align:left!important}
+#app .home-v313 button.home-live-v313{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:10px!important;width:100%!important;height:auto!important;min-height:44px!important;margin-top:12px!important;background:rgba(255,255,255,.2)!important;border:1px solid rgba(255,255,255,.35)!important;border-radius:7px!important;padding:11px 12px!important;font-size:14px!important;font-weight:700!important;color:#fff!important;box-shadow:none!important;text-align:left!important}
 #app .home-v313 .home-live-v313 span:nth-child(2){flex:1;color:#fff}
 #app .home-dot-v313{width:10px;height:10px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 4px rgba(34,197,94,.35);flex:none}
 #app .home-dot-v313.is-idle{background:#e5e7eb;box-shadow:none}
-#app .home-v313 .home-tiles-v313{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important;margin-top:12px!important;padding:0!important;background:none!important;border:0!important}
-#app .home-v313 button.home-tile-v313{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:6px!important;height:auto!important;min-height:104px!important;width:100%!important;background:#fff!important;border:1px solid #e5e7eb!important;border-radius:18px!important;padding:16px 14px!important;color:#111827!important;text-align:left!important;box-shadow:0 1px 2px rgba(0,0,0,.04)!important}
+#app .home-v313 .home-tiles-v313{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important;margin-top:0!important;padding:0!important;background:none!important;border:0!important}
+#app .home-v313 button.home-tile-v313{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:flex-start!important;gap:6px!important;height:auto!important;min-height:104px!important;width:100%!important;background:#fff!important;border:1px solid #e5e7eb!important;border-radius:10px!important;padding:16px 14px!important;color:#111827!important;text-align:left!important;box-shadow:0 1px 2px rgba(0,0,0,.04)!important}
 #app .home-v313 button.home-tile-v313.is-big{grid-column:1/-1!important;flex-direction:row!important;align-items:center!important;gap:14px!important;min-height:80px!important}
 #app .home-v313 .home-tile-v313 b{display:block;font-size:17px;color:#111827}
 #app .home-v313 .home-tile-v313 small{display:block;color:#6b7280;font-size:12px;margin-top:2px;font-weight:500}
 #app .home-ic-v313{font-size:28px;line-height:1}
 #app .home-v313 .home-tile-v313 > span:last-child{display:flex!important;flex-direction:column!important;align-items:flex-start!important;gap:2px!important;text-align:left!important}
 #app .home-v313 .home-live-v313 > span{text-align:left!important;justify-content:flex-start!important}
-#app .home-v313 button.home-tile-v313.tone-red{border-left:6px solid #ef4444!important}
+#app .home-v313 button.home-tile-v313.tone-red{border-left:6px solid #ed173b!important}
 #app .home-v313 button.home-tile-v313.tone-gold{border-left:6px solid #f59e0b!important}
-#app .home-v313 button.home-tile-v313.tone-blue{border-left:6px solid #3b82f6!important}
+#app .home-v313 button.home-tile-v313.tone-blue{border-left:6px solid #114df2!important}
 #app .home-tile-v313:focus-visible,#app .home-live-v313:focus-visible{outline:3px solid #2563eb!important;outline-offset:2px}
-#app .home-login-v313{margin-top:12px!important}
+#app .home-login-v313{margin-top:0!important;border-top:4px solid #102455}
 #app .operator-mobile-top-route-v233 button.op-tab-v313{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:2px!important;height:auto!important;min-height:60px!important;padding:6px 2px!important;font-size:12px!important;font-weight:700!important;line-height:1.2!important}
 #app .op-tab-v313::before{content:attr(data-ic);display:block;font-size:21px;line-height:1.1;margin-bottom:2px}
 #app .op-icon-btn-v313::before{content:attr(data-ic);margin-right:6px}
