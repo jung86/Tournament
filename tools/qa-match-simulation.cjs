@@ -920,28 +920,44 @@ async function runViewport(browser, viewport) {
         [[1, 3, 5, 5], "1/3 | 5/5 # "]
       ].forEach(([totals, expected]) => assert(treePlan(totals) === expected, `tree plan ${totals}: ${treePlan(totals)} !== ${expected}`));
       {
-        // v416: 4+ tied racers split into heats (4 → 2·2); heat winners then race each other.
-        const totals = [1, 3, 3, 3, 3, 5, 5];
-        const ranking = totals.map((total, index) => ({ id: `tie${index}`, name: `tie${index}`, team: "", total }));
+        // v416/v417: 4+ tied racers split into heats (4 → 2·2); each heat's 위칸 race again.
+        // 앨 rule: all finish → only 1st up; 1–2 finish → finishers up; all out → last out up. Downs join the line below.
+        const mark = (group, finish, out) => {
+          group.tieFinishIds = finish; group.tieOutIds = out;
+          group.advanceIds = [...out, ...finish.slice().reverse()];
+        };
+        const heatOf = ids => ({ slots: ids.map(id => ({ id })) });
+        const upCase = (finish, out) => { const g = heatOf([...finish, ...out]); mark(g, finish, out); return tieHeatUpCountV417(g); };
+        assert(upCase(["a", "b", "c"], []) === 1, "3 finish → 1 up");
+        assert(upCase(["a", "b"], ["c"]) === 2, "2 finish 1 out → 2 up");
+        assert(upCase(["a"], ["b", "c"]) === 1, "1 finish 2 out → 1 up");
+        assert(upCase([], ["b", "c", "a"]) === 1, "all out → 1 up");
         const fakeRound = { index: 9, stages: [] };
-        const tie = makePointTreeTieBreakStage(ranking, fakeRound);
-        const sizes = tie.groups.map(g => g.slots.length).join(",");
-        assert(sizes === "2,2", `4 tied should race 2+2, got ${sizes}`);
+        const make = totals => totals.map((total, index) => ({ id: `tie${index}`, name: `tie${index}`, team: "", total }));
+        const heatsText = ranking => { let i = 0; return planPointTreeHeatsV320(ranking).map(n => ranking.slice(i, i += n).map(p => p.id).join("/")).join(" | "); };
+        const tie = makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 5, 5]), fakeRound);
+        assert(tie.groups.map(g => g.slots.length).join(",") === "2,2", "4 tied should race 2+2");
         assert(tieBreakNeedsWinnersRaceV416(tie), "split tie should need a winners race");
-        // heat 1: tie1 low, tie2 wins; heat 2: tie4 low, tie3 wins
-        tie.groups[0].advanceIds = [tie.groups[0].slots[0].id, tie.groups[0].slots[1].id];
-        tie.groups[1].advanceIds = [tie.groups[1].slots[1].id, tie.groups[1].slots[0].id];
+        const ids = g => g.slots.map(p => p.id);
+        mark(tie.groups[0], [ids(tie.groups[0])[1], ids(tie.groups[0])[0]], []); // tie2 1st, tie1 2nd
+        mark(tie.groups[1], [ids(tie.groups[1])[0]], [ids(tie.groups[1])[1]]);   // tie3 finishes, tie4 out
         const first = resolvePointTreeTieBreak(tie);
         assert(first.winners.length === 1 && first.winners[0].map(p => p.id).join(",") === "tie2,tie3", `heat winners wrong ${JSON.stringify(first.winners)}`);
         const winnersStage = makePointTreeTieBreakStage(first.ranking, fakeRound, first.winners, "동점자 승자전");
         assert(winnersStage.groups.length === 1 && winnersStage.groups[0].slots.length === 2, "winners race should be one heat of 2");
-        winnersStage.groups[0].advanceIds = ["tie3", "tie2"]; // tie3 lower, tie2 wins
+        mark(winnersStage.groups[0], [], ["tie3", "tie2"]); // both out, tie2 last → tie2 up
         const final = resolvePointTreeTieBreak(winnersStage);
         assert(!final.winners.length, "winners race should finish the tie");
-        const order = final.ranking.map(p => p.id).join(",");
-        assert(order === "tie0,tie1,tie4,tie3,tie2,tie5,tie6", `tie ranking wrong ${order}`);
-        const five = makePointTreeTieBreakStage([1, 3, 3, 3, 3, 3, 5, 5].map((total, index) => ({ id: `f${index}`, name: `f${index}`, team: "", total })), fakeRound);
-        assert(five.groups.map(g => g.slots.length).join(",") === "3,2", "5 tied should race 3+2");
+        const order = final.ranking.map(p => `${p.id}:${p.lineTotal ?? p.total}`).join(",");
+        assert(order === "tie0:1,tie1:1,tie4:1,tie3:1,tie2:3,tie5:5,tie6:5", `tie ranking wrong ${order}`);
+        const three = makePointTreeTieBreakStage(make([1, 1, 1, 3, 3, 3, 5]), fakeRound);
+        assert(three.groups.length === 1 && three.groups[0].slots.length === 3, "3 tied in the middle race once");
+        const t = ids(three.groups[0]);
+        mark(three.groups[0], [t[2]], [t[0], t[1]]); // 1 finish 2 out → finisher up
+        const r3 = resolvePointTreeTieBreak(three);
+        assert(r3.ranking.filter(p => p.lineTotal === 1).length === 2 && r3.ranking.find(p => p.id === t[2]).lineTotal == null, "1 finisher should stay up, 2 go down");
+        assert(heatsText(r3.ranking) === `tie0/tie1/tie2 | ${r3.ranking[3].id}/${r3.ranking[4].id} | ${t[2]}/tie6`, `3-tie heats wrong ${heatsText(r3.ranking)}`);
+        assert(makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 3, 5, 5]), fakeRound).groups.map(g => g.slots.length).join(",") === "3,2", "5 tied should race 3+2");
       }
       let treeGuard = 0;
       while (!isPointFinalDecisionStage(lastStage(0)) && treeGuard++ < 12) {

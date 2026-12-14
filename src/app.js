@@ -1807,8 +1807,10 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
     function planPointTreeHeatsV320(ranking) {
       const lanes = Number(state?.settings?.laneCount) || 3;
       const sizes = [];
+      // v417: 동점자 대결에서 아래칸으로 내려간 선수는 lineTotal(아래 출발선)로 묶는다.
+      const lineKey = player => Number(player.lineTotal ?? player.total);
       (ranking || []).forEach((player, index) => {
-        if (index && Number(player.total) === Number(ranking[index - 1].total)) sizes[sizes.length - 1] += 1;
+        if (index && lineKey(player) === lineKey(ranking[index - 1])) sizes[sizes.length - 1] += 1;
         else sizes.push(1);
       });
       if (lanes < 3) return [2, ...Array.from({ length: Math.max(0, (ranking || []).length - 2) }, () => 1)];
@@ -1896,14 +1898,30 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         stageIndex: round.stages.length + 1,
         name,
         type: "pointTieBreak",
-        pointTreeRanking: ranking.map(player => ({ id: player.id, name: player.name, team: player.team, total: player.total })),
+        pointTreeRanking: ranking.map(copyTreeRankingEntryV417),
         groups: tieGroups.flatMap(players => makePointTieHeatGroupsV416(round.index, players, `${players[0].total}P ${isWinners ? "승자전" : "동점"}`)),
         meta: { attempts: 1, score: 0, sameTeam: 0, groupSize: state.settings.laneCount }
       };
     }
 
-    // Returns { ranking, winners } — winners lists, per tied score raced in several heats, the heat winners
-    // who still have to race each other (they already hold the top places of that score, in heat order).
+    function copyTreeRankingEntryV417(player) {
+      const entry = { id: player.id, name: player.name, team: player.team, total: player.total };
+      if (player.lineTotal != null && Number.isFinite(Number(player.lineTotal))) entry.lineTotal = Number(player.lineTotal);
+      return entry;
+    }
+
+    // v417 (앨 규칙): 동점자 대결 한 조에서 위칸에 남는 인원.
+    // 모두 완주 → 1등만, 1~2명 완주 → 완주한 사람 모두, 모두 이탈 → 마지막에 이탈한 1명. 나머지는 아래칸.
+    function tieHeatUpCountV417(group) {
+      const players = (group?.slots || []).filter(player => player && !player.isEmptyLane);
+      if (!Array.isArray(group?.tieFinishIds)) return 1;
+      const finished = group.tieFinishIds.length;
+      return finished >= players.length ? 1 : Math.max(1, finished);
+    }
+
+    // Returns { ranking, winners }. Each raced score is split into 위칸(up) and 아래칸(down) by tieHeatUpCountV417.
+    // 아래칸 선수는 바로 아래 출발선(lineTotal)에 합류한다. 한 점수를 여러 조로 나눴으면 각 조 위칸끼리
+    // "동점자 승자전"을 한 번 더 하고(winners), 그 경기의 위칸만 최종 위칸이 된다.
     function resolvePointTreeTieBreak(stage) {
       const ranking = (stage.pointTreeRanking || []).map(player => ({ ...player }));
       const byScore = new Map();
@@ -1911,7 +1929,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         const players = (group.slots || []).filter(player => !player.isEmptyLane);
         const orderedIds = group.advanceIds || [];
         if (orderedIds.length !== players.length || new Set(orderedIds).size !== players.length) {
-          showError(`${group.name} 참가자를 낮은 순위부터 모두 선택하세요.`);
+          showError(`${group.name} 모든 선수의 완주 또는 이탈을 눌러 주세요.`);
           return null;
         }
         const order = new Map(orderedIds.map((id, index) => [String(id), index]));
@@ -1921,28 +1939,61 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
           .map(player => ranking.find(item => String(item.id) === String(player.id)) || player);
         const key = String(group.tiedScore);
         if (!byScore.has(key)) byScore.set(key, []);
-        byScore.get(key).push(lowFirst);
+        byScore.get(key).push({ lowFirst, up: Math.min(lowFirst.length, tieHeatUpCountV417(group)) });
       }
       const winners = [];
-      byScore.forEach(heats => {
-        const members = heats.flat();
+      byScore.forEach((heats, key) => {
+        const members = heats.flatMap(heat => heat.lowFirst);
         const positions = members
           .map(player => ranking.findIndex(item => String(item.id) === String(player.id)))
           .filter(index => index >= 0)
           .sort((a, b) => a - b);
-        let ordered;
-        if (heats.length === 1) ordered = heats[0];
-        else {
-          // Losers sit below every heat winner: a heat's 2nd place above any 3rd place, heats in order.
-          const losers = heats.flatMap((heat, heatIndex) => heat.slice(0, -1).map((player, i) => ({ player, place: heat.length - i, heatIndex })));
-          losers.sort((a, b) => b.place - a.place || a.heatIndex - b.heatIndex);
-          const heatWinners = heats.map(heat => heat[heat.length - 1]);
-          ordered = [...losers.map(item => item.player), ...heatWinners];
-          winners.push(heatWinners);
-        }
-        positions.forEach((rankingIndex, index) => { if (ordered[index]) ranking[rankingIndex] = ordered[index]; });
+        const downs = heats.flatMap((heat, heatIndex) => heat.lowFirst.slice(0, heat.lowFirst.length - heat.up)
+          .map((player, i, list) => ({ player, fromTop: list.length - i + heat.up, heatIndex })));
+        downs.sort((a, b) => b.fromTop - a.fromTop || a.heatIndex - b.heatIndex);
+        const ups = heats.flatMap(heat => heat.lowFirst.slice(heat.lowFirst.length - heat.up));
+        const ordered = [...downs.map(item => item.player), ...ups];
+        positions.forEach((rankingIndex, index) => { if (ordered[index]) ranking[rankingIndex] = { ...ordered[index] }; });
+        const blockStart = ranking.findIndex(item => String(item.total) === key);
+        const below = blockStart > 0 ? ranking[blockStart - 1] : null;
+        const downKey = below ? Number(below.lineTotal ?? below.total) : Number(key) - 0.5;
+        const downIds = new Set(downs.map(item => String(item.player.id)));
+        ranking.forEach(item => { if (downIds.has(String(item.id))) item.lineTotal = downKey; });
+        if (heats.length > 1 && ups.length > 1) winners.push(ups.map(player => ranking.find(item => String(item.id) === String(player.id)) || player));
       });
       return { ranking, winners };
+    }
+
+    function setTieMarkV417(roundIndex, stageIndex, groupId, playerId, kind) {
+      if (!canModifyTournamentAction("동점자 대결 결과")) return;
+      const stage = state.qualifierRounds[roundIndex]?.stages?.[stageIndex];
+      if (stage?.type !== "pointTieBreak" || state.qualifierRounds[roundIndex].stages.length - 1 !== stageIndex) return;
+      const group = stage.groups.find(item => String(item.id) === String(groupId));
+      const player = group?.slots.find(item => samePlayerIdV280(item.id, playerId));
+      if (!player || player.isEmptyLane) return;
+      captureOperatorUndoSnapshotV266("동점자 대결 결과");
+      const finish = (group.tieFinishIds || []).filter(id => !samePlayerIdV280(id, player.id));
+      const out = (group.tieOutIds || []).filter(id => !samePlayerIdV280(id, player.id));
+      const was = (group.tieFinishIds || []).some(id => samePlayerIdV280(id, player.id)) ? "finish"
+        : (group.tieOutIds || []).some(id => samePlayerIdV280(id, player.id)) ? "out" : "";
+      if (was !== kind) (kind === "finish" ? finish : out).push(player.id);
+      group.tieFinishIds = finish;
+      group.tieOutIds = out;
+      // advanceIds keeps the old meaning (everyone, lowest first): first out … last out, last finisher … winner.
+      group.advanceIds = [...out, ...finish.slice().reverse()];
+      recordStageEntry(stage, player.id, was !== kind);
+      state.broadcast = { mode: "stage", roundIndex, stageIndex };
+      activeRoundIndex = roundIndex;
+      logTournamentAction("동점자 대결 결과", `${group.name || "조"} / ${player.name || player.id}: ${was === kind ? "해제" : kind === "finish" ? "완주" : "이탈"}`);
+      saveLiveState();
+      renderOperator();
+    }
+
+    function tieHeatPlaceV417(group, playerId) {
+      const players = (group.slots || []).filter(player => player && !player.isEmptyLane);
+      if ((group.advanceIds || []).length !== players.length) return "";
+      const rankFromTop = group.advanceIds.length - group.advanceIds.findIndex(id => samePlayerIdV280(id, playerId));
+      return rankFromTop <= tieHeatUpCountV417(group) ? "위칸" : "아래칸";
     }
 
     function makePointTreeLadderStage(round, ranking, stepIndex, survivor = null) {
@@ -1961,7 +2012,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       );
       stage.type = isFinal ? "pointFinal" : "pointLadder";
       stage.pointFinalRule = "low-score-tree";
-      stage.pointTreeRanking = ranking.map(player => ({ id: player.id, name: player.name, team: player.team, total: player.total }));
+      stage.pointTreeRanking = ranking.map(copyTreeRankingEntryV417);
       stage.pointTreeStep = stepIndex;
       return stage;
     }
@@ -5054,7 +5105,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const stageGuide = stage.type === "pointCutoffTie"
         ? `<div class="point-tree-guide-v150">동점자끼리 먼저 겨룹니다. 이긴 ${escapeHtml(stage.pointCutoffSpots || 1)}명이 ${escapeHtml((stage.pointCutoffSeeds || []).map(p => p.name).join(", "))} 선수와 함께 결정전에 올라갑니다.</div>`
         : stage.type === "pointTieBreak"
-        ? `<div class="point-tree-guide-v150">${tieBreakNeedsWinnersRaceV416(stage) ? "동점 선수가 많아 조를 나눴습니다. 각 조에서 낮은 순위부터 모두 선택하세요. 각 조 1위끼리 승자전을 한 번 더 합니다." : "한 조에 다 못 들어가는 동점 선수끼리 겨룹니다. 낮은 순위부터 선택하면 먼저 고른 선수가 아래 조로 내려갑니다."}</div>`
+        ? `<div class="point-tree-guide-v150">${tieBreakNeedsWinnersRaceV416(stage) ? "동점 선수가 많아 조를 나눴습니다. 완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 각 조 위칸끼리 승자전을 한 번 더 합니다." : "완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 모두 완주면 1등만, 1~2명 완주면 완주한 사람이 위칸, 모두 이탈이면 마지막 이탈자만 위칸입니다."}</div>`
         : stage.type === "pointLadder"
           ? `<div class="point-tree-guide-v150">승자 1명을 선택하세요. 다음 순위와 이어집니다.</div>`
           : stage.type === "pointFinal" && !isConfirmableRoundFinalStageV228(stage)
@@ -5183,6 +5234,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const ids = (group.slots || []).filter(player => player && !player.isEmptyLane).map(player => player.id);
       group.advanceIds = [];
       if (group.points) group.points = {};
+      delete group.tieFinishIds;
+      delete group.tieOutIds;
       if (Object.prototype.hasOwnProperty.call(group, "ggpResultConfirmed")) group.ggpResultConfirmed = false;
       delete group.timing;
       delete group.placeIds;
@@ -5465,21 +5518,21 @@ function setBroadcastStage(roundIndex, stageIndex) {
 
       const selected = (group.advanceIds || []).some(id => samePlayerIdV280(id, player.id));
       if (stage?.type === "pointTieBreak") {
-        const order = (group.advanceIds || []).findIndex(id => samePlayerIdV280(id, player.id));
+        const finishIndex = (group.tieFinishIds || []).findIndex(id => samePlayerIdV280(id, player.id));
+        const outIndex = (group.tieOutIds || []).findIndex(id => samePlayerIdV280(id, player.id));
+        const args = `${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}', '${escapeAttr(player.id)}'`;
+        const place = tieHeatPlaceV417(group, player.id);
         return `
-          <button class="slot operator-slot-v227 ${selected ? "selected" : ""}" onclick="toggleAdvance(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}', '${escapeAttr(player.id)}')">
+          <div class="slot operator-slot-v227 tie-slot-v417" style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px">
             <div class="slot-inner slot-inner-name-first">
-              <div class="player-card-main player-card-main-active point-tree-player-v150">
-                <div class="player-info player-info-name-first-card">
-                  <div class="player-identity-block">
-                    <strong class="player-name-fit ${getPlayerNameFitClass(player.name)}">${escapeHtml(player.name)}</strong>
-                    ${renderPlayerTeamInline(player)}
-                  </div>
-                </div>
-              </div>
-              <span class="point-tree-order-v150">${selected ? `낮은 순위 ${order + 1}번째` : "순위 선택"}</span>
+              ${renderPlayerCardMain(player, group)}
             </div>
-          </button>
+            <div class="tie-marks-v417" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;width:100%" role="group" aria-label="${escapeAttr(player.name)} 동점자 대결 결과">
+              <button type="button" class="${finishIndex >= 0 ? "primary" : "ghost"}" aria-pressed="${finishIndex >= 0}" onclick="setTieMarkV417(${args}, 'finish')">${finishIndex >= 0 ? `완주 ${finishIndex + 1}위` : "완주"}</button>
+              <button type="button" class="${outIndex >= 0 ? "primary" : "ghost"}" aria-pressed="${outIndex >= 0}" onclick="setTieMarkV417(${args}, 'out')">${outIndex >= 0 ? `이탈 ${outIndex + 1}번째` : "이탈"}</button>
+            </div>
+            ${place ? `<span class="point-tree-order-v150">${escapeHtml(place)}</span>` : ""}
+          </div>
         `;
       }
       if (isManualLaneStage(stage)) {
@@ -14440,7 +14493,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         id: publicId(player?.id || player?.nickname || player?.name || "참가자"),
         name: String(player?.nickname || player?.name || "참가자"),
         team: String(player?.team || ""),
-        total: Number.isFinite(Number(player?.total)) ? Number(player.total) : 0
+        total: Number.isFinite(Number(player?.total)) ? Number(player.total) : 0,
+        ...(player?.lineTotal != null && Number.isFinite(Number(player.lineTotal)) ? { lineTotal: Number(player.lineTotal) } : {})
       });
       const cleanStageMeta = meta => ({
         attempts: Number.isFinite(Number(meta?.attempts)) ? Number(meta.attempts) : 0,
@@ -16770,7 +16824,9 @@ function stopLiveLobbyRealtimeV50() {
         };
         const rehydratePointSummary = publicPlayer => {
           const privatePlayer = rehydratePlayer(publicPlayer) || {};
-          return { ...privatePlayer, total: Number(publicPlayer?.total || 0) };
+          const next = { ...privatePlayer, total: Number(publicPlayer?.total || 0) };
+          if (publicPlayer?.lineTotal != null && Number.isFinite(Number(publicPlayer.lineTotal))) next.lineTotal = Number(publicPlayer.lineTotal);
+          return next;
         };
         const mergeGroup = (privateGroup = {}, publicGroup = {}) => {
           const next = { ...privateGroup, ...publicGroup };

@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 416,
-    label: "BUILD v416 TREE TIE HEATS",
-    title: "MINI4WD TOURNAMENT MAKER - v416 TREE TIE HEATS",
+    version: 417,
+    label: "BUILD v417 TREE TIE UP DOWN",
+    title: "MINI4WD TOURNAMENT MAKER - v417 TREE TIE UP DOWN",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 416,
-      app: 416,
+      build: 417,
+      app: 417,
       css: 364,
       operatorMobileCss: 358,
       og: 51
