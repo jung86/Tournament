@@ -1804,8 +1804,8 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
 
     // v320/v321 트리타기 조 편성: 한 조 3명(레인이 2개뿐이면 2명). 첫 조는 가장 낮은 점수부터 3명,
     // 이후 조는 직전 승자 + 다음 2명. 같은 점수 선수가 두 조로 갈릴 때만 동점자 대결로 누가 아래 조로 갈지 정한다.
-    function planPointTreeHeatsV320(ranking) {
-      const lanes = Number(state?.settings?.laneCount) || 3;
+    function planPointTreeHeatsV320(ranking, laneCount = null) {
+      const lanes = Number(laneCount || state?.settings?.laneCount) || 3;
       const sizes = [];
       // v417: 동점자 대결에서 아래칸으로 내려간 선수는 lineTotal(아래 출발선)로 묶는다.
       const lineKey = player => Number(player.lineTotal ?? player.total);
@@ -2016,6 +2016,55 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       stage.pointTreeStep = stepIndex;
       return stage;
     }
+
+    // v425 (앨 요청): 트리타기 중 "다음 차례"가 누군지. 지금 트리타기 단계 뒤에 새로 들어올 선수들을 조 순서대로 돌려준다.
+    // 각 조는 직전 경기 승자 + 이 선수들이 함께 달린다. 트리타기 단계가 아니면 null.
+    function pointTreeUpcomingHeatsV425(stage, laneCount = null) {
+      if (stage?.type !== "pointLadder" || !Array.isArray(stage.pointTreeRanking) || !stage.pointTreeRanking.length) return null;
+      const ranking = stage.pointTreeRanking;
+      const chunks = planPointTreeHeatsV320(ranking, laneCount);
+      const step = Math.max(1, Number(stage.pointTreeStep) || 1);
+      if (step >= chunks.length) return null;
+      let cursor = chunks.slice(0, step).reduce((sum, size) => sum + size, 0);
+      return chunks.slice(step).map((size, index) => {
+        const players = ranking.slice(cursor, cursor + size);
+        cursor += size;
+        const isFinal = step + index + 1 >= chunks.length;
+        return { step: step + index + 1, isFinal, label: isFinal ? "최종전" : `${step + index + 1}단계`, players };
+      }).filter(heat => heat.players.length);
+    }
+
+    function pointTreeNamesV425(players) {
+      return (players || []).map(player => player?.nickname || player?.name || "참가자").join(" · ");
+    }
+
+    // v425: 트리타기 최종전(상위 3명 경기)에서는 우승과 함께 2등·3등도 찍는다(group.placeIds, 결승과 같은 모양).
+    function isPointTreeFinalStageV425(stage) {
+      return stage?.type === "pointFinal" && stage.pointFinalRule === "low-score-tree";
+    }
+
+    function setPointTreePlaceV425(roundIndex, stageIndex, groupId, playerId, place) {
+      if (!canModifyTournamentAction("트리타기 순위 선택")) return;
+      const key = String(place);
+      if (!["2", "3"].includes(key)) return;
+      const round = state.qualifierRounds[roundIndex];
+      const stage = round?.stages?.[stageIndex];
+      if (!isPointTreeFinalStageV425(stage) || round.stages.length - 1 !== stageIndex) return;
+      const group = stage.groups.find(item => String(item.id) === String(groupId));
+      const player = group?.slots.find(item => samePlayerIdV280(item.id, playerId));
+      if (!group || !player || player.isEmptyLane) return;
+      if ((group.advanceIds || []).some(id => samePlayerIdV280(id, player.id))) return showError("우승으로 선택된 선수입니다. 우승 선택을 먼저 해제하세요.");
+      captureOperatorUndoSnapshotV266("트리타기 순위 선택");
+      const already = group.placeIds?.[key] != null && samePlayerIdV280(group.placeIds[key], player.id);
+      clearFinalPlaceForPlayerV310(group, player.id);
+      if (!already) group.placeIds = { ...(group.placeIds || {}), [key]: player.id };
+      state.broadcast = { mode: "stage", roundIndex, stageIndex };
+      activeRoundIndex = roundIndex;
+      logTournamentAction(already ? "트리타기 순위 해제" : `트리타기 ${key}등 선택`, player.name || playerId);
+      saveLiveState();
+      renderOperator();
+    }
+    window.setPointTreePlaceV425 = setPointTreePlaceV425;
 
     // Returns { seeds, tied, spots } when the cutoff tie pushes the decider past the lane count and
     // at least one racer is clearly in; otherwise null (keep the old single decider heat).
@@ -2587,6 +2636,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
         group.advanceIds = group.advanceIds.filter(id => !samePlayerIdV280(id, player.id));
       } else {
         group.advanceIds.push(player.id);
+        if (isPointTreeFinalStageV425(stage)) clearFinalPlaceForPlayerV310(group, player.id);
       }
 
       state.broadcast = { mode: "stage", roundIndex, stageIndex };
@@ -4054,7 +4104,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
           group,
           originalIndex,
           stateName,
-          collapsible: compactMobile && stateName !== "current"
+          // v425: 트리타기 최종전은 우승을 고른 뒤에도 2등·3등을 눌러야 하니 접지 않는다.
+          collapsible: compactMobile && stateName !== "current" && !isPointTreeFinalStageV425(stage)
         };
       });
       if (!compactMobile || progress.nextIndex < 0) return entries;
@@ -5107,11 +5158,11 @@ function setBroadcastStage(roundIndex, stageIndex) {
         : stage.type === "pointTieBreak"
         ? `<div class="point-tree-guide-v150">${tieBreakNeedsWinnersRaceV416(stage) ? "동점 선수가 많아 조를 나눴습니다. 완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 각 조 위칸끼리 승자전을 한 번 더 합니다." : "완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 모두 완주면 1등만, 1~2명 완주면 완주한 사람이 위칸, 모두 이탈이면 마지막 이탈자만 위칸입니다."}</div>`
         : stage.type === "pointLadder"
-          ? `<div class="point-tree-guide-v150">승자 1명을 선택하세요. 다음 순위와 이어집니다.</div>`
+          ? `<div class="point-tree-guide-v150">승자 1명을 선택하세요. 다음 순위와 이어집니다.</div>${renderPointTreeNextUpV425(stage, isPast)}`
           : stage.type === "pointFinal" && !isConfirmableRoundFinalStageV228(stage)
             ? `<div class="point-tree-guide-v150">각 조의 진출자를 선택한 뒤 다음 결정전을 진행하세요.</div>`
           : stage.type === "pointFinal" && stage.pointFinalRule === "low-score-tree"
-            ? `<div class="point-tree-guide-v150">승자 1명이 최종 결승에 진출합니다.</div>`
+            ? `<div class="point-tree-guide-v150">트리타기 최종전입니다. 우승·2등·3등을 각각 눌러 기록하세요. 시즌 포인트에 반영됩니다.</div>`
             : "";
       return `
         <section class="stage-card operator-stage-v227 ${hidePointFinalHeaderV239 ? "point-final-stage-v239" : ""} ${isPast ? "past-stage" : "current-stage"}">
@@ -5505,6 +5556,44 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return `<article class="${className}" ${attributes}><div class="group-title">${title}</div>${slots}</article>`;
     }
 
+    function renderPointTreeNextUpV425(stage, isPast = false) {
+      if (isPast) return "";
+      const heats = pointTreeUpcomingHeatsV425(stage);
+      if (!heats?.length) return "";
+      const [next, ...later] = heats;
+      return `<div class="point-tree-next-v425" style="margin-top:8px;padding:10px 12px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;line-height:1.45">
+        <strong style="display:block;font-size:15px">다음 차례 (${escapeHtml(next.label)}): ${escapeHtml(pointTreeNamesV425(next.players))}</strong>
+        <span style="font-size:13px">이번 경기 승자와 함께 달립니다.</span>
+        ${later.length ? `<span style="display:block;font-size:13px;margin-top:4px;color:#475569">그다음: ${later.map(heat => `${escapeHtml(heat.label)} ${escapeHtml(pointTreeNamesV425(heat.players))}`).join(" → ")}</span>` : ""}
+      </div>`;
+    }
+
+    function renderPointTreeFinalSlotV425(player, group, roundIndex, stageIndex, stage) {
+      const selected = (group.advanceIds || []).some(id => samePlayerIdV280(id, player.id));
+      const isCurrent = state.qualifierRounds[roundIndex]?.stages?.length - 1 === stageIndex;
+      const racers = (group.slots || []).filter(item => item && !item.isEmptyLane).length;
+      const place = selected ? "" : getFinalPlaceV310(group, player.id);
+      const args = `${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}', '${escapeAttr(player.id)}'`;
+      const placeButtons = ["2", "3"].filter(key => key === "2" || racers >= 3).map(key => {
+        const on = place === (key === "2" ? "준우승" : "3위");
+        return `<button type="button" class="${on ? "primary" : "ghost"} tree-place-btn-v425" aria-pressed="${on}" ${isCurrent ? "" : "disabled"} onclick="setPointTreePlaceV425(${args}, ${key})">${key}등</button>`;
+      }).join("");
+      return `
+        <div class="slot operator-slot-v227 ${selected ? "selected" : ""} round-final-manual-slot tree-final-slot-v425">
+          <div class="slot-inner final-slot-actions round-final-slot-actions">
+            ${renderPlayerCardMain(player, group)}
+            <div class="final-card-actions round-final-card-actions">
+              <div class="tree-place-row-v425" role="group" aria-label="${escapeAttr(player.name)} 순위" style="display:grid;grid-template-columns:repeat(${racers >= 3 ? 3 : 2},minmax(0,1fr));gap:6px;width:100%">
+                <button type="button" class="${selected ? "primary" : "ghost"} tree-place-btn-v425" aria-pressed="${selected}" onclick="toggleAdvance(${args})">우승</button>
+                ${placeButtons}
+              </div>
+              ${renderStageLaneTools(stage, group, player, roundIndex, stageIndex)}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderPlayerSlot(player, group, roundIndex, stageIndex, stage = null) {
       if (player.isEmptyLane) {
         return `
@@ -5535,6 +5624,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
           </div>
         `;
       }
+      if (isPointTreeFinalStageV425(stage) && isSingleRoundChampionModeV337()) return renderPointTreeFinalSlotV425(player, group, roundIndex, stageIndex, stage);
       if (isManualLaneStage(stage)) {
         return `
           <div class="slot operator-slot-v227 ${selected ? "selected" : ""} round-final-manual-slot">
@@ -6680,6 +6770,25 @@ function avoidanceLabel(level) {
       `;
     }
 
+    function renderMobileTreeNextV425(target) {
+      const heats = target?.stage && target.stage === target.round?.stages?.at(-1) ? pointTreeUpcomingHeatsV425(target.stage, target.laneCount) : null;
+      if (!heats?.length) return "";
+      return `
+        <section class="final-box mobile-tree-next-v425">
+          <h2>트리타기 다음 차례</h2>
+          <div style="display:grid;gap:8px">
+            ${heats.map((heat, index) => `
+              <div style="padding:10px 12px;border-radius:12px;border:1px solid ${index ? "#e2e8f0" : "#93c5fd"};background:${index ? "#f8fafc" : "#eff6ff"}">
+                <small style="display:block;font-weight:800;color:${index ? "#64748b" : "#1d4ed8"}">${index ? "그다음" : "다음 차례"} · ${escapeHtml(heat.label)}</small>
+                <strong style="display:block;font-size:${index ? 16 : 20}px;line-height:1.3">${escapeHtml(pointTreeNamesV425(heat.players))}</strong>
+                <span style="font-size:12px;color:#64748b">+ 이번 경기 승자</span>
+              </div>
+            `).join("")}
+          </div>
+        </section>
+      `;
+    }
+
     function renderTvPointLeaders(target) {
       if (target.stageType !== "points" || !/^포인트\s*[0-9]+차전$/.test(String(target.stageName || "")) || !target.pointLeaders?.length) return "";
       return `
@@ -6737,6 +6846,7 @@ function avoidanceLabel(level) {
                 ${target.groups.map(group => target.stageType === "points" ? renderReadOnlyPointGroup(group, { type: "points" }, target.pointTotalsMap) : renderReadOnlyGroup(group, target.stageType)).join("")}
               </div>
             </section>
+            ${renderMobileTreeNextV425(target)}
             ${renderMobilePointLeaders(target)}
           ` : ""}
 
@@ -6933,6 +7043,18 @@ function renderTvStage() {
         const nextNo = (windowInfo.startIndex || 0) + currentGroups.length + 1;
         currentGroups.push({ id: `tv-placeholder-${currentGroups.length}`, name: `대기 ${nextNo}조`, slots: [], advanceIds: [], isPlaceholder: true, laneCount });
       }
+      // v425: 트리타기는 한 조씩 달리니 빈 "대기" 칸에 다음 차례 선수를 보여준다.
+      const treeNextV425 = target.stage && target.stage === target.round?.stages?.at(-1) ? pointTreeUpcomingHeatsV425(target.stage, laneCount) : null;
+      if (treeNextV425?.length) {
+        let nextSlot = 0;
+        currentGroups.forEach(group => {
+          const heat = group.isPlaceholder ? treeNextV425[nextSlot] : null;
+          if (!heat) return;
+          group.name = `${nextSlot ? "그다음" : "다음 차례"} · ${heat.label}`;
+          group.treeNextV425 = heat.players.map(player => ({ name: player.nickname || player.name || "참가자", team: player.team || "" }));
+          nextSlot += 1;
+        });
+      }
       const shownCount = Math.min((windowInfo.groups || []).length || 0, tvGroupsPerPage);
       const modeLabel = singleFinal ? "최종 결승" : windowInfo.mode === "pending"
         ? `진행 대기 · ${(windowInfo.startIndex || 0) + 1}-${(windowInfo.startIndex || 0) + Math.max(shownCount, 1)}조`
@@ -6991,8 +7113,8 @@ function renderTvStage() {
       if (group?.isPlaceholder) {
         return `
           <article class="tv90-group tv90-placeholder" data-lanes="${laneCount}">
-            <div class="tv90-group-head"><div class="tv90-group-title">${escapeHtml(group.name || "대기")}</div><span class="tv90-badge">대기</span></div>
-            <div class="tv90-placeholder-body"><div>다음 경기 대기</div></div>
+            <div class="tv90-group-head"><div class="tv90-group-title">${escapeHtml(group.name || "대기")}</div><span class="tv90-badge">${group.treeNextV425 ? "NEXT" : "대기"}</span></div>
+            ${group.treeNextV425 ? `<div class="tv90-placeholder-body tv-tree-next-body-v425"><div style="display:grid;gap:clamp(10px,1.4vw,24px);text-align:center;width:100%">${group.treeNextV425.map(player => `<div><strong style="display:block;font-size:clamp(28px,3.4vw,64px);line-height:1.05;font-weight:1000;letter-spacing:-.05em">${escapeHtml(player.name)}</strong>${player.team ? `<small style="display:block;font-size:clamp(14px,1.2vw,22px);opacity:.65">${escapeHtml(player.team)}</small>` : ""}</div>`).join("")}<div style="font-size:clamp(16px,1.5vw,28px);font-weight:900;color:#2563eb">+ 이번 경기 승자</div></div></div>` : `<div class="tv90-placeholder-body"><div>다음 경기 대기</div></div>`}
           </article>`;
       }
       const slots = tvLaneSlots(group, laneCount);
@@ -8513,6 +8635,13 @@ function parseBooleanCell(value, defaultValue = false) {
         const want = pickIds(count);
         (group.advanceIds || []).slice().forEach(id => { if (!want.some(w => samePlayerIdV280(w, id))) toggleAdvance(armed.roundIndex, armed.stageIndex, group.id, id); });
         want.forEach(id => { if (!(group.advanceIds || []).some(item => samePlayerIdV280(item, id))) toggleAdvance(armed.roundIndex, armed.stageIndex, group.id, id); });
+        if (isPointTreeFinalStageV425(stage) && isSingleRoundChampionModeV337()) {
+          // v425: 트리타기 최종전은 센서 순서로 2등·3등도 찍는다.
+          [2, 3].forEach(place => {
+            const row = finishers[place - 1];
+            if (row && getFinalPlaceV310(group, row.id) !== (place === 2 ? "준우승" : "3위")) setPointTreePlaceV425(armed.roundIndex, armed.stageIndex, group.id, row.id, place);
+          });
+        }
       }
       group.timing = {
         at: firebaseServerNowV279(),
@@ -14899,6 +15028,10 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (ggpRank) return `GGP ${ggpRank}위 · 최종준결진출`;
       const isFinalist = isFinalResultStage && isAdvanced && round.finalist && sameResultPlayerIdV187(round.finalist.id, player.id);
       if (isFinalist && isSingleRoundChampionModeV337()) return "최종우승";
+      if (isFinalResultStage && !isAdvanced && isPointTreeFinalStageV425(stage) && isSingleRoundChampionModeV337()) {
+        const treePlace = getFinalPlaceV310(group, player.id);
+        if (treePlace) return treePlace;
+      }
       if (isFinalist) return "최종결승진출";
       return isAdvanced ? "진출" : "탈락";
     }
