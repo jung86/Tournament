@@ -54,7 +54,8 @@
     seasonSettings: null,
     seasonClass: "",      // v362: 전체 순위 종목 필터 ("" = 전체)
     seasonMore: false,
-    resultsMore: false,
+    resultsMore: {},
+    resultsOpen: {},
     lives: null,          // running publicLive tournaments (polled on the family view)
     orderOpen: false,
     zzalNo: 0,            // v405: whose broadcast 짤 the "zzal" view shows
@@ -668,6 +669,10 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     const date = new Date(record?.endedAtISO || record?.createdAt || record?.startedAtISO || "");
     return Number.isNaN(date.getTime()) ? "" : new Date(date.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
   }
+  function recordTime(record) {
+    const time = new Date(record?.endedAtISO || record?.createdAt || record?.startedAtISO || "").getTime();
+    return Number.isNaN(time) ? 0 : time;
+  }
   function rowTier(row) {
     const result = String(row?.결과 || "");
     return result === "최종우승" ? "champion" : result === "준우승" ? "runnerUp" : result === "3위" ? "third"
@@ -779,7 +784,8 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   // v362: 전체 순위 — 이번 시즌 전체 회원 순위와 대회별 결과 (종목으로 골라 보기).
   function openSeason() {
     ui.seasonMore = false;
-    ui.resultsMore = false;
+    ui.resultsMore = {};
+    ui.resultsOpen = {};
     go("season");
     loadRecords(false);
   }
@@ -805,19 +811,37 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     const shown = ui.seasonMore ? ranked : ranked.slice(0, 30);
     const medal = r => r === 1 ? "🥇" : r === 2 ? "🥈" : r === 3 ? "🥉" : String(r);
     const rankRows = shown.map(({ key, item, rank: r }) => `<div class="rk ${mine.has(key) ? "me" : ""} ${r <= 3 ? "rk-podium" : ""}"><span class="rk-no">${medal(r)}</span><div class="ev-main"><b>${esc(item.name)}${item.no ? ` <small>#${item.no}</small>` : ""}${mine.has(key) ? ` <em>나</em>` : ""}</b><span>${item.team ? `${esc(item.team)} · ` : ""}우승 ${item.champion} · 대회 ${item.events}</span></div><div class="rk-pt"><b>${item.points}</b>점</div></div>`).join("");
-    const results = records.slice().sort((a, b) => recordDay(b).localeCompare(recordDay(a)));
-    const RESULTS_TOP = 5;
-    const resultsShown = ui.resultsMore ? results : results.slice(0, RESULTS_TOP);
-    const resultRows = resultsShown.map(record => {
+    // v427: 대회 결과를 월별로 묶어 보여 준다. 가장 최근 달은 펼치고, 지난달은 눌러서 펼친다.
+    const results = records.slice().sort((a, b) => recordDay(b).localeCompare(recordDay(a)) || recordTime(b) - recordTime(a));
+    const months = [];
+    results.forEach(record => {
+      const key = recordDay(record).slice(0, 7);
+      let month = months[months.length - 1];
+      if (!month || month.key !== key) { month = { key, list: [] }; months.push(month); }
+      month.list.push(record);
+    });
+    const MONTH_TOP = 8;
+    const resultRow = record => {
       const p = podiumOf(record);
       const pod = [`<b class="g1">🥇 ${p.first.length ? p.first.map(esc).join(", ") : "-"}</b>`, p.second.length ? `🥈 ${p.second.map(esc).join(", ")}` : "", p.third.length ? `🥉 ${p.third.map(esc).join(", ")}` : ""].filter(Boolean).join(" · ");
-      return `<div class="ev res-v362"><div class="ev-main"><b>${esc(record.tournamentName || "대회")}</b><span class="pod">${pod}</span><span>${esc(recordDay(record).slice(5).replace("-", "."))} · ${esc(record.venueName || "")} · ${esc(recordClass(record))}${record.grand === true ? " · 👑 왕중왕전" : record.trophy === true ? " · 🏆 상패전" : ""}</span></div></div>`;
+      const day = recordDay(record);
+      const dow = day ? "일월화수목금토"[new Date(`${day}T00:00:00Z`).getUTCDay()] : "";
+      return `<div class="ev res-v362"><div class="res-day-v427"><b>${esc(String(Number(day.slice(8, 10)) || ""))}</b><span>${esc(dow)}</span></div><div class="ev-main"><b>${esc(record.tournamentName || "대회")}</b><span class="pod">${pod}</span><span>${esc(record.venueName || "")} · ${esc(recordClass(record))}${record.grand === true ? " · 👑 왕중왕전" : record.trophy === true ? " · 🏆 상패전" : ""}</span></div></div>`;
+    };
+    const monthBlocks = months.map((month, index) => {
+      const open = ui.resultsOpen[month.key] ?? index === 0;
+      const [y, m] = month.key.split("-");
+      const name = month.key ? `${y}년 ${Number(m)}월` : "날짜 없음";
+      const head = `<button type="button" class="res-month-v427 ${open ? "on" : ""}" data-month="${esc(month.key)}" aria-expanded="${open}"><b>${esc(name)}</b><span>${month.list.length}개</span><i aria-hidden="true">${open ? "▾" : "▸"}</i></button>`;
+      if (!open) return head;
+      const more = ui.resultsMore[month.key];
+      const shownList = more ? month.list : month.list.slice(0, MONTH_TOP);
+      return `${head}<div class="card ev-list res-list-v427">${shownList.map(resultRow).join("")}</div>${!more && month.list.length > MONTH_TOP ? `<button type="button" class="btn g" data-act="results-more" data-month="${esc(month.key)}">${month.list.length - MONTH_TOP}개 더 보기</button>` : ""}`;
     }).join("");
     // v393: the latest tournament results come first, then the season ranking.
     return `${title}${chips}
       <label>대회 결과 <span class="muted" style="font-weight:600">· ${results.length}개</span></label>
-      <div class="card ev-list">${resultRows}</div>
-      ${!ui.resultsMore && results.length > RESULTS_TOP ? `<button type="button" class="btn g" data-act="results-more">${results.length - RESULTS_TOP}개 더 보기</button>` : ""}
+      <div class="res-months-v427">${monthBlocks}</div>
       <label>${esc(season.name)} 순위 <span class="muted" style="font-weight:600">· ${ranked.length}명${ui.seasonClass ? ` · ${esc(ui.seasonClass)}` : ""}</span></label>
       <div class="card ev-list">${rankRows}</div>
       ${!ui.seasonMore && ranked.length > 30 ? `<button type="button" class="btn g" data-act="season-more">${ranked.length - 30}명 더 보기</button>` : ""}`;
@@ -1625,7 +1649,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   root.addEventListener("click", event => {
     const garage = event.target.closest("[data-garage]");
     if (garage) return openGarage(Number(garage.dataset.garage), garage);
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation],[data-zzal],[data-zzal-drop]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation],[data-zzal],[data-zzal-drop],[data-month]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -1646,9 +1670,10 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     if (target.dataset.act === "reload-records") return loadRecords(true, ui.recordsAll);
     if (target.dataset.act === "stats-more") { ui.statsMore = true; return render(); }
     if (target.dataset.act === "season-more") { ui.seasonMore = true; return render(); }
-    if (target.dataset.act === "results-more") { ui.resultsMore = true; return render(); }
+    if (target.dataset.act === "results-more") { ui.resultsMore = { ...ui.resultsMore, [target.dataset.month || ""]: true }; return render(); }
+    if (target.classList.contains("res-month-v427")) { ui.resultsOpen = { ...ui.resultsOpen, [target.dataset.month || ""]: target.getAttribute("aria-expanded") !== "true" }; return render(); }
     if (target.dataset.seasonclass !== undefined) { ui.seasonClass = target.dataset.seasonclass; return openSeason(); }
-    if (target.dataset.class !== undefined) { ui.seasonClass = target.dataset.class; ui.seasonMore = false; ui.resultsMore = false; return render(); }
+    if (target.dataset.class !== undefined) { ui.seasonClass = target.dataset.class; ui.seasonMore = false; ui.resultsMore = {}; ui.resultsOpen = {}; return render(); }
     if (target.dataset.act === "older-records") return loadRecords(true, true);
     if (target.dataset.act === "install") { if (window.mtmInstallV342) window.mtmInstallV342.prompt().then(outcome => { if (outcome === "accepted") ui.installed = true; render(); }); return; }
     if (target.dataset.cancel) return cancelCheckin(Number(target.dataset.cancel));

@@ -54,13 +54,13 @@
   ];
 
   const meta = Object.freeze({
-    version: 426,
-    label: "BUILD v426 REAL NAME LOGIN",
-    title: "MINI4WD TOURNAMENT MAKER - v426 REAL NAME LOGIN",
-    rulesChanged: true,
+    version: 427,
+    label: "BUILD v427 RESULTS BY MONTH",
+    title: "MINI4WD TOURNAMENT MAKER - v427 RESULTS BY MONTH",
+    rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 426,
+      build: 427,
       app: 426,
       css: 365,
       operatorMobileCss: 358,
