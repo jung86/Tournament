@@ -14,7 +14,9 @@ const root = path.resolve(__dirname, "..");
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.origin !== "http://localhost") return route.abort();
-      return route.fulfill({ path: path.join(root, url.pathname) });
+      // The entrance 짤 resolves next to the page (/join/media/...): serve it from the site root.
+      const file = path.join(root, url.pathname.replace(/^\/join\/media\//, "/media/"));
+      return route.fulfill({ path: file });
     });
     await page.addInitScript(() => {
       const user = { uid: "parent" };
@@ -103,15 +105,22 @@ const root = path.resolve(__dirname, "..");
     await page.check('input[value="1002"]');
     await page.click('[data-garage="1001"]');
     await page.click("[data-pick]");
+    // v423: the second family member races with the first member's approved car.
+    await page.click('[data-garage="1002"]');
+    await page.click('dialog [data-from="1001"] [data-pick]');
+    assert.match(await page.innerText('[data-garage="1002"]'), /썬더 차/);
     await page.click('form[data-form=checkin] [type=submit]');
     const entries = await page.evaluate(() => Object.values(mockData.checkins.test)[0]);
     assert.equal(entries[1001].garageId,id);
-    assert.equal(entries[1002].garageId,undefined);
+    assert.equal(entries[1001].garageNo,undefined);
+    assert.equal(entries[1002].garageId,id);
+    assert.equal(entries[1002].garageNo,"1001");
     await page.evaluate(() => {
       const box = document.getElementById("app");
       const payload = obsDemoPayloadV392("win");
       const group = payload.qualifierRounds[0].stages[0].groups[0];
       group.slots[1].memberNo = 1001;
+      group.slots[0].memberNo = 1002;
       group.advanceIds = [group.slots[1].id];
       const target = { laneCount: 3, groups: [group], stageName: "준결승" };
       const winner = overlayWinnerSplashV377({target,group,winnerUntil:Date.now()+5000});
@@ -120,9 +129,22 @@ const root = path.resolve(__dirname, "..");
       syncGarageV422("test");
     });
     await page.waitForSelector(".ovl-win-name [data-car-no] img");
-    assert.equal(await page.locator("[data-car-no] img").count(),2);
+    await page.waitForFunction(() => document.querySelectorAll("[data-car-no] img").length === 3);
     assert.match(await page.innerText(".ovl-win-name [data-car-no]"),/MS/);
+    // v423: the chosen (family) car appears next to the entrance 짤.
+    await page.evaluate(() => {
+      overlayLastPayloadV307 = { tournament: { venueId: "test" } };
+      entranceCareerV402.byNo = {};
+      entranceMapV399 = { 1002: { images: ["media/entrance/1066.jpg"], seconds: 6 } };
+      const payload = obsDemoPayloadV392("pre");
+      const group = payload.qualifierRounds[0].stages[0].groups[0];
+      group.slots.forEach(slot => { slot.memberNo = 0; });
+      group.slots[0].memberNo = 1002;
+      queueEntranceGroupV399({ stageName: "예선" }, group);
+    });
+    await page.waitForSelector("#entranceV399 .ent-car-v423 img");
+    assert.match(await page.innerText("#entranceV399 .ent-car-v423"), /MS 섀시/);
     assert.deepEqual(errors,[]);
-    console.log("Garage CRUD, approval, optional family check-in and OBS photo passed");
+    console.log("Garage CRUD, approval, family car sharing, optional check-in, OBS and entrance car photo passed");
   } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exitCode=1;});

@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 422,
-    label: "BUILD v422 MEMBER GARAGE",
-    title: "MINI4WD TOURNAMENT MAKER - v422 MEMBER GARAGE",
+    version: 423,
+    label: "BUILD v423 FAMILY GARAGE",
+    title: "MINI4WD TOURNAMENT MAKER - v423 FAMILY GARAGE",
     rulesChanged: true,
     assets: Object.freeze({
       config: 157,
-      build: 422,
-      app: 422,
+      build: 423,
+      app: 423,
       css: 365,
       operatorMobileCss: 358,
       og: 51
