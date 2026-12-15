@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 429,
-    label: "BUILD v429 OBS XMAS THEME",
-    title: "MINI4WD TOURNAMENT MAKER - v429 OBS XMAS THEME",
+    version: 430,
+    label: "BUILD v430 OBS THEMES",
+    title: "MINI4WD TOURNAMENT MAKER - v430 OBS THEMES",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 429,
-      app: 429,
+      build: 430,
+      app: 430,
       css: 365,
       operatorMobileCss: 358,
       og: 51
