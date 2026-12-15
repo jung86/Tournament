@@ -14,7 +14,9 @@ const root = path.resolve(__dirname, "..");
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.origin !== "http://localhost") return route.abort();
-      return route.fulfill({ path: path.join(root, url.pathname) });
+      // The entrance 짤 resolves next to the page (/join/media/...): serve it from the site root.
+      const file = path.join(root, url.pathname.replace(/^\/join\/media\//, "/media/"));
+      return route.fulfill({ path: file });
     });
     await page.addInitScript(() => {
       const user = { uid: "parent" };
@@ -129,7 +131,20 @@ const root = path.resolve(__dirname, "..");
     await page.waitForSelector(".ovl-win-name [data-car-no] img");
     await page.waitForFunction(() => document.querySelectorAll("[data-car-no] img").length === 3);
     assert.match(await page.innerText(".ovl-win-name [data-car-no]"),/MS/);
+    // v423: the chosen (family) car appears next to the entrance 짤.
+    await page.evaluate(() => {
+      overlayLastPayloadV307 = { tournament: { venueId: "test" } };
+      entranceCareerV402.byNo = {};
+      entranceMapV399 = { 1002: { images: ["media/entrance/1066.jpg"], seconds: 6 } };
+      const payload = obsDemoPayloadV392("pre");
+      const group = payload.qualifierRounds[0].stages[0].groups[0];
+      group.slots.forEach(slot => { slot.memberNo = 0; });
+      group.slots[0].memberNo = 1002;
+      queueEntranceGroupV399({ stageName: "예선" }, group);
+    });
+    await page.waitForSelector("#entranceV399 .ent-car-v423 img");
+    assert.match(await page.innerText("#entranceV399 .ent-car-v423"), /MS 섀시/);
     assert.deepEqual(errors,[]);
-    console.log("Garage CRUD, approval, family car sharing, optional check-in and OBS photo passed");
+    console.log("Garage CRUD, approval, family car sharing, optional check-in, OBS and entrance car photo passed");
   } finally { await browser.close(); }
 })().catch(e => {console.error(e);process.exitCode=1;});

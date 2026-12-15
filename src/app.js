@@ -9959,7 +9959,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, winzzal: true, barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, introCar: true, winzzal: true, barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -9985,6 +9985,7 @@ function parseBooleanCell(value, defaultValue = false) {
         team: o.team !== false,
         intro: o.intro !== false,
         career: o.career !== false,
+        introCar: o.introCar !== false,
         winzzal: o.winzzal !== false,
         // v421: 하단 제목 바 크기 · 길이 · 내용을 관리자가 직접 고른다.
         barSize: ["0.8", "1", "1.3", "1.6", "2"].includes(String(o.barSize)) ? String(o.barSize) : "1",
@@ -10030,6 +10031,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!o.team) params.push("team=0");
       if (!o.intro) params.push("intro=0");
       if (o.intro && !o.career) params.push("career=0");
+      if (o.intro && !o.introCar) params.push("introcar=0");
       if (!o.winzzal) params.push("winzzal=0");
       const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
       return [base, ...params, extra].filter(Boolean).join("&");
@@ -10111,6 +10113,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ${row("팀 이름", "team", [["true", "보이기"], ["false", "숨기기"]])}
         ${row("선수 등장 짤", "intro", [["true", "켜기"], ["false", "끄기"]])}
         ${o.intro ? row("짤과 입상 경력", "career", [["true", "보이기"], ["false", "숨기기"]]) : ""}
+        ${o.intro ? row("짤 옆 출전 차량", "introCar", [["true", "보이기"], ["false", "숨기기"]]) : ""}
         ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}`;
     }
 
@@ -10393,6 +10396,13 @@ function parseBooleanCell(value, defaultValue = false) {
         Promise.race([loadEntranceCareerV402(), new Promise(resolve => setTimeout(resolve, 4000))]).then(playNextEntranceV399);
         return;
       }
+      const carOn = getBroadcastOverlayOptionsV301().introCar;
+      if (carOn && !entranceQueueV399[0].carTried) {
+        entranceQueueV399[0].carTried = true;
+        const waiting = entranceQueueV399[0];
+        Promise.race([loadEntranceCarV423(waiting.no).then(car => { waiting.car = car; }), new Promise(resolve => setTimeout(resolve, 3000))]).then(playNextEntranceV399);
+        return;
+      }
       const item = entranceQueueV399.shift();
       item.images = item.images.filter(src => entranceSrcV399(src));
       if (!item.images.length) { playNextEntranceV399(); return; }
@@ -10404,7 +10414,7 @@ function parseBooleanCell(value, defaultValue = false) {
       layer.className = "ent-v399";
       const career = careerOn ? entranceCareerHtmlV402(item.no) : "";
       layer.innerHTML = `<div class="ent-card-v399">
-        <div class="ent-body-v402"><div class="ent-media-v399" id="entranceMediaV399"></div>${career}</div>
+        <div class="ent-body-v402"><div class="ent-media-v399" id="entranceMediaV399"></div>${carOn ? entranceCarHtmlV423(item.car) : ""}${career}</div>
         <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong><em>#${escapeHtml(item.no)}</em> ${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
       </div>`;
       const total = item.seconds * 1000;
@@ -10416,6 +10426,29 @@ function parseBooleanCell(value, defaultValue = false) {
         entranceShowingV399 = null;
         playNextEntranceV399();
       }, total + 150));
+    }
+    /* v423: 등장 짤 옆에 그 선수가 오늘 참석할 때 고른 출전 차량(승인된 사진)을 띄운다. 가족 차량이면 garageNo 쪽 차고에서 읽는다.
+       회원 차고 전체는 읽지 않고 오늘(한국 날짜) 참석 기록의 garageId 하나만 본다. 방송 화면 미리보기(demo)에서는 예시 차를 보여 준다. */
+    async function loadEntranceCarV423(no) {
+      if (!/^[1-9]\d{3,6}$/.test(String(no || ""))) return null;
+      if (getHashParams().has("demo")) return { photo: "media/racer.webp", chassis: "예시" };
+      const venue = overlayLastPayloadV307?.tournament?.venueId || getBroadcastOverlayOptionsV301().venueId;
+      const db = initFirebase();
+      if (!db || !venue || /[.#$\[\]\/]/.test(venue)) return null;
+      const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+      const base = `checkins/${venue}/${day}/${no}`;
+      try {
+        const id = (await db.ref(`${base}/garageId`).get()).val();
+        if (!/^[-_A-Za-z0-9]{20}$/.test(String(id || ""))) return null;
+        const owner = (await db.ref(`${base}/garageNo`).get().catch(() => null))?.val();
+        const from = /^[1-9]\d{3,6}$/.test(String(owner || "")) ? String(owner) : String(no);
+        const car = (await db.ref(`garageCars/${from}/${id}`).get()).val();
+        return car?.status === "approved" && typeof car.photo === "string" ? car : null;
+      } catch (error) { return null; }
+    }
+    function entranceCarHtmlV423(car) {
+      if (!car) return "";
+      return `<aside class="ent-car-v423"><h3>🏎 출전 차량</h3><img src="${escapeAttr(car.photo)}" alt="" /><b>${escapeHtml(car.chassis || "")} 섀시</b></aside>`;
     }
     function showEntranceMediaV399(src) {
       const box = document.getElementById("entranceMediaV399");
@@ -10544,7 +10577,11 @@ function parseBooleanCell(value, defaultValue = false) {
         `#entranceV399 .ent-career-list-v402 strong{font-size:1.9vh;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
         `#entranceV399 .ent-career-list-v402 span{font-size:1.5vh;color:#c9d3de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
         `#entranceV399 .ent-career-more-v402{padding:0 2vh 1.4vh;font-size:1.5vh;color:#9fb0c2}`,
-        `@media (max-aspect-ratio:4/3){#entranceV399 .ent-body-v402{flex-direction:column}#entranceV399 .ent-career-v402{width:min(60vw,46vh)}#entranceV399 .ent-media-v399 img{max-height:42vh}}`,
+        `#entranceV399 .ent-car-v423{align-self:center;width:34vh;background:linear-gradient(180deg,rgba(17,17,17,.94),rgba(29,29,29,.94));border:.3vh solid #f5b82e;border-radius:1.4vh;box-shadow:0 2vh 6vh rgba(0,0,0,.6);color:#fff;overflow:hidden;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;text-align:center;animation:entCareerV402 .6s .15s cubic-bezier(.2,1.2,.4,1) both}`,
+        `#entranceV399 .ent-car-v423 h3{margin:0;padding:1.2vh 2vh;background:#f5b82e;color:#111;font-size:2.1vh;font-weight:900;letter-spacing:.06em;text-align:left}`,
+        `#entranceV399 .ent-car-v423 img{display:block;width:100%;height:24vh;object-fit:contain;background:#050c19}`,
+        `#entranceV399 .ent-car-v423 b{display:block;padding:1.2vh 1.6vh;font-size:2.6vh;font-weight:900}`,
+        `@media (max-aspect-ratio:4/3){#entranceV399 .ent-body-v402{flex-direction:column}#entranceV399 .ent-career-v402,#entranceV399 .ent-car-v423{width:min(60vw,46vh)}#entranceV399 .ent-media-v399 img{max-height:42vh}}`,
         `@keyframes entCareerV402{0%{opacity:0;transform:translateX(4vh)}100%{opacity:1;transform:none}}`,
         `#entranceV399 .ent-media-v399 img,#entranceV399 .ent-media-v399 video{display:block;max-height:68vh;max-width:70vw;border-radius:1.4vh;border:.45vh solid #f5b82e;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 5vh rgba(245,184,46,.45);animation:entSwapV399 .4s ease-out both;background:#000}`,
         `#entranceV399 .ent-cap-v399{display:flex;align-items:stretch;background:linear-gradient(90deg,#111 0%,#1d1d1d 100%);border-radius:1vh;overflow:hidden;box-shadow:0 1vh 3vh rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;transform:skewX(-8deg)}`,
@@ -15133,6 +15170,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         intro: params.get("intro") !== "0",
         // v402: &career=0 hides the podium history next to the entrance images.
         career: params.get("career") !== "0",
+        // v423: &introcar=0 hides the member's chosen garage car next to the entrance images.
+        introCar: params.get("introcar") !== "0",
         // v407: &winzzal=0 stops the heat winner's 짤 from playing above the WINNER name.
         winZzal: params.get("winzzal") !== "0",
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
