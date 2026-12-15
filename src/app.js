@@ -10169,7 +10169,10 @@ function parseBooleanCell(value, defaultValue = false) {
         barLen: ["auto", "short", "long", "xlong"].includes(o.barLen) ? o.barLen : "auto",
         barText: ["auto", "custom"].includes(o.barText) ? o.barText : "auto",
         barCustom: String(o.barCustom || "").replace(/\s+/g, " ").trim().slice(0, 40),
-        barSub: o.barSub !== false
+        barSub: o.barSub !== false,
+        // v429: 방송 테마(기본 / 크리스마스)와 눈 내리기.
+        theme: o.theme === "xmas" ? "xmas" : "default",
+        snow: o.snow !== false
       };
     }
 
@@ -10213,6 +10216,8 @@ function parseBooleanCell(value, defaultValue = false) {
       if (o.intro && o.introCar && o.carSize !== "1") params.push(`carsize=${o.carSize}`);
       if (o.winSize !== "1") params.push(`winsize=${o.winSize}`);
       if (!o.winzzal) params.push("winzzal=0");
+      if (o.theme === "xmas") params.push("theme=xmas");
+      if (o.theme === "xmas" && !o.snow) params.push("snow=0");
       const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
       return [base, ...params, extra].filter(Boolean).join("&");
     }
@@ -10279,6 +10284,8 @@ function parseBooleanCell(value, defaultValue = false) {
       const row = (label, key, choices) => `<div class="obs-row-v392"><span>${label}</span><div class="obs-seg-v392">${choices.map(([value, text]) => `<button type="button" class="${String(o[key]) === String(value) ? "is-on" : ""}" onclick="setObsOptV392('${key}', '${value}')">${text}</button>`).join("")}</div></div>`;
       return `<label class="obs-row-v392 obs-name-v392"><span>화면 이름</span><input class="mini-input" value="${escapeAttr(screen.name)}" maxlength="30" onchange="renameObsScreenV392(this.value)" /></label>
         ${row("모양", "style", [["race", "레이싱"], ["basic", "기본 막대"]])}
+        ${row("테마", "theme", [["default", "기본"], ["xmas", "🎄 크리스마스"]])}
+        ${o.theme === "xmas" ? row("눈 내리기", "snow", [["true", "켜기"], ["false", "끄기"]]) : ""}
         ${o.style === "race" ? row("순위표 크기", "scale", [["auto", "자동"], ["1", "작게"], ["1.3", "보통"], ["1.6", "크게"], ["2", "아주 크게"]]) : ""}
         ${row("순위표 위치", "pos", [["top", "위"], ["bottom", "아래"]])}
         ${o.style === "race" ? row("하단 제목 바", "bar", [["setting", "설정대로"], ["off", "끄기"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]]) : ""}
@@ -15429,6 +15436,9 @@ function normalizePlayerForFinal(player, extra = {}) {
         winSize: (() => { const v = Number(params.get("winsize")); return Number.isFinite(v) && v >= 0.5 && v <= 2 ? v : 1; })(),
         // v407: &winzzal=0 stops the heat winner's 짤 from playing above the WINNER name.
         winZzal: params.get("winzzal") !== "0",
+        // v429: &theme=xmas dresses the overlay for Christmas; &snow=0 keeps the theme but stops the falling snow.
+        theme: params.get("theme") === "xmas" ? "xmas" : "",
+        snow: params.get("snow") !== "0",
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
       };
     }
@@ -16055,8 +16065,71 @@ function normalizePlayerForFinal(player, extra = {}) {
       rootStyle.setProperty("--car-zoom-v424", String(options.carSize || 1));
       rootStyle.setProperty("--win-zoom-v424", String(options.winSize || 1));
     }
+    // v429: Christmas skin for the OBS overlay. Only colours and decorations change; layout and sizes stay the same.
+    const XMAS_STYLE_V429 = `
+      html[data-ovl-theme="xmas"] .ovl-rc-card, html[data-ovl-theme="xmas"] .ovl-v301-card { background: rgba(8,26,18,.93); box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,215,110,.35); }
+      html[data-ovl-theme="xmas"] .ovl-rc-top, html[data-ovl-theme="xmas"] .ovl-v301-head { position: relative; padding-top: 14px; background: linear-gradient(90deg, #0f7a3d, #0a5a2c); color: #fff; }
+      html[data-ovl-theme="xmas"] .ovl-rc-top::before, html[data-ovl-theme="xmas"] .ovl-v301-head::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 9px; background: radial-gradient(circle at 8px 0, #fff 7px, transparent 7.5px) 0 0 / 22px 9px repeat-x, linear-gradient(#fff, #fff) 0 0 / 100% 3px no-repeat; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+      html[data-ovl-theme="xmas"] .ovl-rc-top::after { width: 54px; background: repeating-linear-gradient(135deg, #e3262e 0 7px, #fff 7px 14px); opacity: .9; }
+      html[data-ovl-theme="xmas"] .ovl-rc-top b::before { content: "🎄 "; font-style: normal; }
+      html[data-ovl-theme="xmas"] .ovl-v307-head { background: linear-gradient(90deg, #c8102e, #a00d24); color: #fff; }
+      html[data-ovl-theme="xmas"] .ovl-rc-sub { background: #12301f; color: #d8efe0; }
+      html[data-ovl-theme="xmas"] .ovl-rc-row { border-top-color: rgba(255,255,255,.09); }
+      html[data-ovl-theme="xmas"] .ovl-rc-foot { background: linear-gradient(90deg, #a00d24, #d4163a); }
+      html[data-ovl-theme="xmas"] .ovl-rc-heat { background: rgba(8,26,18,.96); }
+      html[data-ovl-theme="xmas"] .ovl-rc-board { background: rgba(8,26,18,.96); }
+      html[data-ovl-theme="xmas"] .ovl-ev-tag { background: linear-gradient(180deg, #e3262e, #a00d24); }
+      html[data-ovl-theme="xmas"] .ovl-ev-tag::before { content: "🎅"; font-style: normal; font-size: 24px; margin-right: 2px; }
+      html[data-ovl-theme="xmas"] .ovl-ev-tag i { background: #ffd76e; }
+      html[data-ovl-theme="xmas"] .ovl-ev-main { background: linear-gradient(90deg, rgba(10,60,32,.97), rgba(8,40,24,.95)); box-shadow: inset 0 -3px 0 #ffd76e, inset 0 3px 0 rgba(255,255,255,.85); }
+      html[data-ovl-theme="xmas"] .ovl-ev-main small { color: #ffe9a8; }
+      html[data-ovl-theme="xmas"] .ovl-ev-flag { background: repeating-linear-gradient(135deg, #e3262e 0 9px, #fff 9px 18px); }
+      html[data-ovl-theme="xmas"] .ovl-win-head { background: linear-gradient(90deg, #0a5a2c, #13924a 50%, #0a5a2c); color: #fff; }
+      html[data-ovl-theme="xmas"] .ovl-win-card { background: linear-gradient(180deg, rgba(10,48,28,.96), rgba(8,30,20,.95)); }
+      html[data-ovl-theme="xmas"] .ovl-win-head::before { content: "🎄"; font-style: normal; font-size: 30px; align-self: center; }
+      html[data-ovl-theme="xmas"] .ovl-win-head::after { content: "🎁"; font-style: normal; font-size: 30px; align-self: center; }
+      html[data-ovl-theme="xmas"] .ovl-win-flag { background: repeating-linear-gradient(135deg, #e3262e 0 10px, #fff 10px 20px); }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-card { background: linear-gradient(180deg, rgba(10,44,26,.96), rgba(8,30,20,.95)); }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-card::after { background: repeating-linear-gradient(135deg, #e3262e 0 10px, #fff 10px 20px); }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-head { padding-top: calc(1.3vh + 8px); background: linear-gradient(90deg, #0f7a3d, #0a5a2c); }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-head::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 10px; background: radial-gradient(circle at 9px 0, #fff 8px, transparent 8.5px) 0 0 / 26px 10px repeat-x, linear-gradient(#fff, #fff) 0 0 / 100% 3px no-repeat; }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-head::after { background: repeating-linear-gradient(135deg, #e3262e 0 8px, #fff 8px 16px); opacity: .9; }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-head strong::before { content: "🎄 "; font-style: normal; }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-head span { color: #ffe9a8; }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-heat h4 { background: #12301f; }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-heat.is-now { border-left-color: #e3262e; background: rgba(227,38,46,.16); box-shadow: 0 0 0 2px #e3262e, 0 0 24px rgba(227,38,46,.45); }
+      html[data-ovl-theme="xmas"] body .entry-board-v363 .eb-heat.is-now h4 { background: #d4163a; }
+      .xmas-snow-v429 { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
+      .xmas-snow-v429 i { position: absolute; top: -12px; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: var(--o); box-shadow: 0 0 6px rgba(255,255,255,.8); animation: xmasFallV429 var(--d) linear var(--w) infinite; will-change: transform; }
+      @keyframes xmasFallV429 { from { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(var(--x), 55vh, 0); } to { transform: translate3d(0, 110vh, 0); } }
+    `;
+    function applyOverlayThemeV429(options) {
+      const root = document.documentElement;
+      const xmas = options.theme === "xmas";
+      if (xmas) root.setAttribute("data-ovl-theme", "xmas"); else root.removeAttribute("data-ovl-theme");
+      if (xmas && !document.getElementById("xmasStyleV429")) {
+        const style = document.createElement("style");
+        style.id = "xmasStyleV429";
+        style.textContent = XMAS_STYLE_V429;
+        document.head.appendChild(style);
+      }
+      let snow = document.getElementById("xmasSnowV429");
+      if (xmas && options.snow) {
+        if (!snow) {
+          snow = document.createElement("div");
+          snow.id = "xmasSnowV429";
+          snow.className = "xmas-snow-v429";
+          // 48 flakes with fixed pseudo-random spots so the snow looks the same on every reload.
+          snow.innerHTML = Array.from({ length: 48 }, (_, i) => {
+            const r = n => ((Math.sin((i + 1) * n) * 10000) % 1 + 1) % 1;
+            return `<i style="left:${(r(12.9898) * 100).toFixed(1)}%;--s:${(3 + r(78.233) * 6).toFixed(1)}px;--o:${(0.45 + r(37.719) * 0.5).toFixed(2)};--d:${(9 + r(93.989) * 10).toFixed(1)}s;--w:-${(r(4.1414) * 19).toFixed(1)}s;--x:${Math.round(r(51.17) * 60 - 30)}px"></i>`;
+          }).join("");
+          document.body.appendChild(snow);
+        }
+      } else if (snow) snow.remove();
+    }
     function renderBroadcastOverlayV301(payload, message = "") {
-      if ((getHashParams().get("view") || "") === "overlay") applyBannerSizesV424(getBroadcastOverlayOptionsV301());
+      if ((getHashParams().get("view") || "") === "overlay") { const opts = getBroadcastOverlayOptionsV301(); applyBannerSizesV424(opts); applyOverlayThemeV429(opts); }
       try {
         return renderOverlayContentV422(payload, message);
       } finally {

@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 428,
-    label: "BUILD v428 CAR PENDING COUNT",
-    title: "MINI4WD TOURNAMENT MAKER - v428 CAR PENDING COUNT",
+    version: 429,
+    label: "BUILD v429 OBS XMAS THEME",
+    title: "MINI4WD TOURNAMENT MAKER - v429 OBS XMAS THEME",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 428,
-      app: 428,
+      build: 429,
+      app: 429,
       css: 365,
       operatorMobileCss: 358,
       og: 51
