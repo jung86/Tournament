@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 427,
-    label: "BUILD v427 RESULTS BY MONTH",
-    title: "MINI4WD TOURNAMENT MAKER - v427 RESULTS BY MONTH",
+    version: 428,
+    label: "BUILD v428 CAR PENDING COUNT",
+    title: "MINI4WD TOURNAMENT MAKER - v428 CAR PENDING COUNT",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 427,
-      app: 426,
+      build: 428,
+      app: 428,
       css: 365,
       operatorMobileCss: 358,
       og: 51
