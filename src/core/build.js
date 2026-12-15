@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 424,
-    label: "BUILD v424 BANNER SIZES",
-    title: "MINI4WD TOURNAMENT MAKER - v424 BANNER SIZES",
+    version: 425,
+    label: "BUILD v425 TREE NEXT UP",
+    title: "MINI4WD TOURNAMENT MAKER - v425 TREE NEXT UP",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 424,
-      app: 424,
+      build: 425,
+      app: 425,
       css: 365,
       operatorMobileCss: 358,
       og: 51

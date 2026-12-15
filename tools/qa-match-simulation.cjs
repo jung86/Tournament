@@ -968,12 +968,34 @@ async function runViewport(browser, viewport) {
           if (treeStage.pointTreeStep === 1) assert(heatSize === 3, `first tree heat should have 3 racers, got ${heatSize}`);
           if (treeStage.pointTreeStep > 1) assert(heatSize === 3, `9-racer tree heats should all have 3 racers, got ${heatSize}`);
         }
+        if (treeStage?.type === "pointLadder") {
+          // v425: 트리타기 다음 차례 = the next heat's new entrants, in ranking order.
+          const upcoming = pointTreeUpcomingHeatsV425(treeStage);
+          assert(upcoming?.length >= 1 && upcoming[0].players.length === 2, `tree next-up missing ${JSON.stringify(upcoming)}`);
+          const chunks = planPointTreeHeatsV320(treeStage.pointTreeRanking);
+          const start = chunks.slice(0, treeStage.pointTreeStep).reduce((sum, size) => sum + size, 0);
+          assert(upcoming[0].players.map(p => p.id).join(",") === treeStage.pointTreeRanking.slice(start, start + 2).map(p => p.id).join(","), "tree next-up should be the next two in ranking");
+          assert(document.querySelector(".point-tree-next-v425"), "operator should show 트리타기 다음 차례");
+        }
         await selectFirstNInFinalStage(0, 1);
         createNextStage(0);
         await wait(180);
       }
       assert(isPointFinalDecisionStage(lastStage(0)), "points5 final decision stage missing");
+      assert(!pointTreeUpcomingHeatsV425(lastStage(0)), "tree final should have no next-up");
       await selectFirstNInFinalStage(0, 1);
+      {
+        // v425: 트리타기 최종전 records 2등·3등 next to the winner.
+        const treeFinal = lastStage(0);
+        const finalGroup = treeFinal.groups[0];
+        const others = actualSlots(finalGroup).filter(player => !(finalGroup.advanceIds || []).some(id => samePlayerIdV280(id, player.id)));
+        assert(others.length === 2, `tree final should leave 2 non-winners, got ${others.length}`);
+        const stageIndex = state.qualifierRounds[0].stages.length - 1;
+        setPointTreePlaceV425(0, stageIndex, finalGroup.id, others[0].id, 2);
+        setPointTreePlaceV425(0, stageIndex, finalGroup.id, others[1].id, 3);
+        assert(getFinalPlaceV310(finalGroup, others[0].id) === "준우승" && getFinalPlaceV310(finalGroup, others[1].id) === "3위", "tree final places not stored");
+        assert(document.querySelectorAll(".tree-place-btn-v425").length >= 6, "tree final should render 우승/2등/3등 buttons");
+      }
       confirmRoundFinalist(0);
       await wait(200);
       // v337: 트리타기는 라운드 하나뿐이고 트리타기 최종전 승자가 바로 우승자다.
@@ -990,6 +1012,8 @@ async function runViewport(browser, viewport) {
       {
         const record = latestHistoryRecord();
         assert(Array.isArray(record?.winners) && record.winners.includes(points5Winner), "points5 winner not in history winners");
+        const podium = recordPodiumV345(record);
+        assert(podium.second.length === 1 && podium.third.length === 1, `points5 history should hold 준우승 and 3위, got ${JSON.stringify(podium)}`);
         await summarize("points5Tree", { winner: points5Winner, rounds: 1, statusAfterFinish: state.tournament.status, historySaved: true, recordWinnerCount: record.winners.length });
       }
 
