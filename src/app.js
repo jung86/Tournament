@@ -7856,7 +7856,7 @@ function parseBooleanCell(value, defaultValue = false) {
         { where: "obs", ic: "🎬", title: "방송 화면", sub: "OBS 화면 편집 · 미리보기" },
         { where: "sensor", ic: "⏱️", title: "랩 센서", sub: "센서 연결 · 설정" },
         { where: "setup", ic: "⚙️", title: "설정", sub: "레인 수 · 경기장" },
-        isAdminUser() ? { where: "zzal", ic: "📮", title: "짤 승인 · 차량", sub: memberLoadedV331 && pendingEntranceNosV405().length ? `승인 기다림 ${pendingEntranceNosV405().length}개` : "회원이 보낸 짤" } : null,
+        isAdminUser() ? { where: "zzal", ic: "📮", title: "짤 승인 · 차량", sub: zzalTileSubV428() } : null,
         isAdminUser() ? { where: "admin", ic: "🛠️", title: "관리", sub: "계정 · 권한" } : null
       ].filter(Boolean).map(tile => `<button type="button" class="home-tile-v326" onclick="homeMenuGoV326('${tile.where}')"><span class="home-ic-v326">${tile.ic}</span><b>${escapeHtml(tile.title)}</b><small>${escapeHtml(tile.sub)}</small></button>`).join("");
       app.innerHTML = `<div class="wrap home-shell-v326">
@@ -11044,6 +11044,7 @@ function parseBooleanCell(value, defaultValue = false) {
                 }, undefined, false);
                 if (!result.committed || !result.snapshot.exists()) throw new Error("stale");
                 await db.ref(`garageQueue/${no}/${id}`).remove();
+                if (garagePendingCountV428 > 0) garagePendingCountV428 -= 1;
                 item.textContent = decision === "approved" ? "승인 완료" : "반려 완료";
               } catch {
                 item.textContent = "요청이 변경됐거나 처리하지 못했습니다. 목록을 새로고침하세요.";
@@ -11218,6 +11219,29 @@ function parseBooleanCell(value, defaultValue = false) {
        요청에는 결과만 남긴다(사진은 지움). 거절하면 이유를 남긴다. 둘 다 members의 표시를 지운다. */
     const entranceRequestsV405 = {};
     let entranceRequestsLoadingV405 = false;
+    /* v428: 관리 첫 화면 "짤 승인 · 차량" 칸의 승인 기다림 숫자에 차량 사진 대기(garageQueue)도 같이 센다.
+       garageQueue는 관리자만 읽을 수 있고, 메뉴를 열 때 30초에 한 번만 다시 읽는다. */
+    let garagePendingCountV428 = null;
+    let garagePendingAtV428 = 0;
+    function zzalTileSubV428() {
+      if (isAdminUser() && Date.now() - garagePendingAtV428 > 30000) refreshGaragePendingCountV428();
+      const zzal = memberLoadedV331 ? pendingEntranceNosV405().length : 0;
+      const cars = garagePendingCountV428 || 0;
+      if (!zzal && !cars) return "회원이 보낸 짤 · 차량 사진";
+      return "승인 기다림 " + [zzal ? `짤 ${zzal}개` : "", cars ? `차량 ${cars}개` : ""].filter(Boolean).join(" · ");
+    }
+    async function refreshGaragePendingCountV428() {
+      const db = initFirebase();
+      if (!db || !isAdminUser()) return;
+      garagePendingAtV428 = Date.now();
+      try {
+        const queue = (await db.ref("garageQueue").get()).val() || {};
+        const count = Object.values(queue).reduce((sum, ids) => sum + (ids && typeof ids === "object" ? Object.keys(ids).length : 0), 0);
+        if (count === garagePendingCountV428) return;
+        garagePendingCountV428 = count;
+        if (document.querySelector(".home-shell-v326")) renderHomeMenuV326();
+      } catch (error) { /* 숫자는 다음에 메뉴를 열 때 다시 읽는다. */ }
+    }
     function pendingEntranceNosV405() {
       return Object.entries(memberCacheV331 || {}).filter(([, member]) => member && Number(member.entranceAtV405) > 0 && member.ownerUid)
         .sort((a, b) => Number(a[1].entranceAtV405) - Number(b[1].entranceAtV405)).map(([no]) => Number(no));
