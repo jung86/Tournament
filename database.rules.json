@@ -185,6 +185,16 @@
         ".validate": "!newData.exists() || newData.child('email').isString()"
       }
     },
+    "memberNameLogin": {
+      "$key": {
+        ".read": true,
+        ".validate": "$key.matches(/^[0-9a-f]{64}$/)",
+        "$no": {
+          ".write": "auth != null && (((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true)) || (root.child('members').child($no).child('ownerUid').val() == auth.uid && !root.child('members').child($no).child('parentNo').exists()))",
+          ".validate": "newData.child('email').isString() && newData.child('email').val() == root.child('memberLogin').child($no).child('email').val()"
+        }
+      }
+    },
     "memberAccounts": {
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || ((auth.token.email == 'j66348572@gmail.com') || (root.child('userProfiles').child(auth.uid).child('role').val() == 'admin' && root.child('userProfiles').child(auth.uid).child('approved').val() == true)))",

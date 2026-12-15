@@ -9449,9 +9449,53 @@ function parseBooleanCell(value, defaultValue = false) {
         ref.on("value", handler, error => console.warn(`${path} read failed`, error));
         memberSyncOffV331.push(() => ref.off("value", handler));
       };
-      watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; });
-      if (isAdminUser()) watch("memberPrivate", value => { memberRealNamesV331 = value; });
+      watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; scheduleMemberNameLoginSyncV426(); });
+      if (isAdminUser()) watch("memberPrivate", value => { memberRealNamesV331 = value; scheduleMemberNameLoginSyncV426(); });
       if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; });
+    }
+
+    /* v426: 본명 로그인. memberNameLogin/{sha256 of the name}/{no} = { email } (same key as join/join.js nameLoginKey).
+       Admins fill it in for members who signed up before v426, and clear it when a member is deleted or merged. */
+    async function memberNameLoginKeyV426(realName) {
+      const text = String(realName || "").normalize("NFC").replace(/\s+/g, "").toLowerCase();
+      if (!text || !(window.crypto && crypto.subtle)) return "";
+      const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`mtm-name-login:${text}`));
+      return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function clearMemberNameLoginV426(db, no, realName) {
+      try {
+        const key = await memberNameLoginKeyV426(realName);
+        if (key) await db.ref(`memberNameLogin/${key}/${no}`).remove();
+      } catch (error) {
+        console.warn("name login cleanup skipped", error);
+      }
+    }
+
+    var memberNameLoginSyncedV426 = {};
+    var memberNameLoginTimerV426 = 0;
+    function scheduleMemberNameLoginSyncV426() {
+      if (!isAdminUser()) return;
+      clearTimeout(memberNameLoginTimerV426);
+      memberNameLoginTimerV426 = setTimeout(() => { syncMemberNameLoginsV426().catch(error => console.warn("name login sync stopped", error)); }, 1500);
+    }
+    async function syncMemberNameLoginsV426() {
+      const db = initFirebase();
+      if (!db || !isAdminUser() || !memberLoadedV331) return;
+      const todo = Object.entries(memberCacheV331 || {})
+        .map(([no, member]) => ({ no: Number(no), member, realName: String(memberRealNamesV331[no]?.realName || "") }))
+        .filter(item => isMemberNoV331(item.no) && item.member && !item.member.parentNo && item.realName && memberNameLoginSyncedV426[item.no] !== item.realName);
+      for (const item of todo) {
+        const login = (await db.ref(`memberLogin/${item.no}`).get()).val();
+        const key = await memberNameLoginKeyV426(item.realName);
+        if (!login?.email || !key) { memberNameLoginSyncedV426[item.no] = item.realName; continue; }
+        const ref = db.ref(`memberNameLogin/${key}/${item.no}`);
+        const current = (await ref.get().catch(() => null))?.val();
+        if (current?.email !== login.email) {
+          try { await ref.set({ email: login.email }); } catch (error) { console.warn("name login sync needs the v426 database rules", error); return; }
+        }
+        memberNameLoginSyncedV426[item.no] = item.realName;
+      }
     }
 
     // v410: link/merge prompts look members up in memberCacheV331; right after the page opens it may still be loading.
@@ -10063,7 +10107,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const family = item.parentNo ? `<span>#${escapeHtml(item.parentNo)}의 ${escapeHtml(item.relation || "자녀")}</span>` : "";
         const linkedRoster = memberLinkedRosterV384(item.no);
         const linkNote = linkedRoster.length ? `<span class="mp-link-v384">🔗 등록 선수 ${linkedRoster.map(player => `#${playerNoOfV329(player)}`).join(", ")} 기록 합쳐짐</span>` : "";
-        const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button><button type="button" class="ghost" onclick="openEntrancePageV401(${item.no})">🎬 짤</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost mp-mergebtn-v387" onclick="mergeMemberV387(${item.no})">합치기</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
+        const tools = admin ? `<div class="mp-tools-v382"><button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임</button><button type="button" class="ghost" onclick="editMemberRealNameV426(${item.no})">본명</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀</button><button type="button" class="ghost" onclick="openEntrancePageV401(${item.no})">🎬 짤</button>${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost mp-mergebtn-v387" onclick="mergeMemberV387(${item.no})">합치기</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button></div>` : "";
         const twins = admin ? memberTwinsV387(item.no) : [];
         const twinNote = twins.length ? `<span class="mp-twin-v387">⚠ 같은 본명 ${twins.map(no => `#${no}`).join(", ")} · 같은 사람이면 합치기</span>` : "";
         const source = showSource ? `<span class="mp-src-v383 is-member">가입</span>` : "";
@@ -11364,7 +11408,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const children = Object.keys(item.children || {}).map(no => `#${no}`).join(" ");
         const family = item.parentNo ? `#${escapeHtml(item.parentNo)}의 ${escapeHtml(item.relation || "자녀")}` : (children ? `가족 ${escapeHtml(children)}` : "-");
         const checked = memberCheckinsV331[item.no] ? `<span class="pill">오늘 참석</span>` : "";
-        const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임 수정</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀 수정</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
+        const actions = admin ? `${item.parentNo ? "" : `<button type="button" class="ghost" onclick="resetMemberPinV331(${item.no})">비번 초기화</button>`}<button type="button" class="ghost" onclick="editMemberNickV359(${item.no})">닉네임 수정</button><button type="button" class="ghost" onclick="editMemberRealNameV426(${item.no})">본명 수정</button><button type="button" class="ghost" onclick="editMemberTeamV345(${item.no})">팀 수정</button><button type="button" class="ghost" onclick="deleteMemberV331(${item.no})">삭제</button>` : "";
         return `<tr><td data-label="회원번호"><span class="player-no-v329">#${item.no}</span></td><td data-label="닉네임"><b>${escapeHtml(item.nickname || "")}</b> ${checked}</td><td data-label="팀명">${escapeHtml(item.team || "-")}</td>${admin ? `<td data-label="본명">${escapeHtml(memberRealNamesV331[item.no]?.realName || "")}</td>` : ""}<td data-label="가족">${family}</td>${admin ? `<td data-label="관리"><div class="member-actions-v331">${actions}</div></td>` : ""}</tr>`;
       }).join("");
       const joinUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "join/";
@@ -11406,6 +11450,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const updates = { [`members/${no}`]: null, [`memberPrivate/${no}`]: null, [`memberLogin/${no}`]: null };
       if (member.parentNo) updates[`members/${member.parentNo}/children/${no}`] = null;
       try {
+        await clearMemberNameLoginV426(db, no, memberRealNamesV331[no]?.realName);
         await db.ref().update(updates);
       } catch (error) {
         console.warn("member delete failed", error);
@@ -11516,6 +11561,7 @@ function parseBooleanCell(value, defaultValue = false) {
       } else {
         await db.ref(SEASON_SETTINGS_PATH).update({ points: { ...SEASON_DEFAULT_POINTS_V306 }, [`merges/${drop}`]: keep, updatedAt: now, updatedBy: String(currentAuthUser?.uid || "") });
       }
+      await clearMemberNameLoginV426(db, drop, memberRealNamesV331[drop]?.realName);
       const memberUpdates = { [`members/${drop}`]: null, [`memberPrivate/${drop}`]: null, [`memberLogin/${drop}`]: null };
       if (dropMember.parentNo) memberUpdates[`members/${dropMember.parentNo}/children/${drop}`] = null;
       if (!keepMember.team && dropMember.team) memberUpdates[`members/${keep}/team`] = dropMember.team;
@@ -11575,6 +11621,10 @@ function parseBooleanCell(value, defaultValue = false) {
         if (!no) throw new Error("회원번호를 받지 못했어요. 다시 해 주세요.");
         await db.ref(`memberPrivate/${no}`).set({ realName });
         await db.ref(`memberLogin/${no}`).set({ email });
+        try {
+          const nameKey = await memberNameLoginKeyV426(realName);
+          if (nameKey) await db.ref(`memberNameLogin/${nameKey}/${no}`).set({ email });
+        } catch (error) { console.warn("name login index skipped", error); }
         await db.ref(`memberAccounts/${uid}`).set({ primaryNo: no, nos: { [no]: true } });
         await auth.signOut().catch(() => {});
         return { no, nickname, pin };
@@ -11660,6 +11710,40 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
         console.warn("member nickname update failed", error);
         showError("닉네임을 바꾸지 못했어요.");
       }
+    }
+
+    // v426: admins fix a member's real name (memberPrivate/{no}/realName). A guardian logs in with it, so the
+    // 본명 login entry moves to the new name too.
+    async function editMemberRealNameV426(no) {
+      const db = initFirebase();
+      const member = memberCacheV331[no];
+      if (!db || !member || !isAdminUser()) return;
+      const before = String(memberRealNamesV331[no]?.realName || "");
+      const answer = prompt(`#${no} 본명 (1~30자)${member.parentNo ? "" : "\n이 회원은 바꾼 본명으로 로그인해요."}`, before);
+      if (answer === null) return;
+      const realName = String(answer).replace(/\s+/g, " ").trim().slice(0, 30);
+      if (!realName) return alert("본명은 비울 수 없어요.");
+      if (realName === before) return;
+      try {
+        await db.ref(`memberPrivate/${no}`).set({ realName });
+        memberRealNamesV331 = { ...memberRealNamesV331, [no]: { ...(memberRealNamesV331[no] || {}), realName } };
+      } catch (error) {
+        console.warn("member real name update failed", error);
+        return showError("본명을 바꾸지 못했어요.");
+      }
+      if (!member.parentNo) {
+        try {
+          if (before) await clearMemberNameLoginV426(db, no, before);
+          const login = (await db.ref(`memberLogin/${no}`).get()).val();
+          const key = await memberNameLoginKeyV426(realName);
+          if (login?.email && key) await db.ref(`memberNameLogin/${key}/${no}`).set({ email: login.email });
+          memberNameLoginSyncedV426[no] = realName;
+        } catch (error) {
+          console.warn("name login move failed", error);
+          showError("본명은 바꿨지만 본명 로그인 연결은 못 했어요. 데이터베이스 규칙을 확인해 주세요.");
+        }
+      }
+      refreshMemberViewsV331();
     }
 
     /* v418: team-name autocomplete. Any input with data-team-suggest shows the team names already in use

@@ -107,6 +107,40 @@
     return `p${randomToken(16)}@members.mtm-join.invalid`;
   }
 
+  /* ---------- v426: 본명 로그인 ----------
+     memberNameLogin/{sha256 of the name}/{no} = { email }, only for guardian (login) accounts.
+     The key is a hash, so nobody can list the real names; only someone who already knows a name can look it up.
+     Two people can share a name: login tries each of them with the typed PIN. */
+  function nameKeyText(value) {
+    return String(value || "").normalize("NFC").replace(/\s+/g, "").toLowerCase();
+  }
+  async function nameLoginKey(realName) {
+    const text = nameKeyText(realName);
+    if (!text || !(window.crypto && crypto.subtle)) return "";
+    const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`mtm-name-login:${text}`));
+    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function saveNameLogin(realName, no, email) {
+    try {
+      const key = await nameLoginKey(realName);
+      if (!key || !no || !email) return;
+      const ref = db.ref(`memberNameLogin/${key}/${no}`);
+      const current = (await ref.get()).val();
+      if (current?.email !== email) await ref.set({ email });
+    } catch (error) {
+      console.warn("name login index skipped", error);
+    }
+  }
+  // Members who signed up before v426 get their name entry the first time they log in on this site.
+  async function ensureNameLogin() {
+    const me = ui.family.find(member => member.no === ui.primaryNo && !member.parentNo);
+    if (!me?.realName) return;
+    try {
+      const login = (await db.ref(`memberLogin/${me.no}`).get()).val();
+      if (login?.email) await saveNameLogin(me.realName, me.no, login.email);
+    } catch (error) { /* not important for the person */ }
+  }
+
   /* ---------- PIN lock (on top of Firebase's own sign-in throttling) ---------- */
   function lockState() {
     try { return JSON.parse(localStorage.getItem(LOCK_KEY) || "{}"); } catch (e) { return {}; }
@@ -177,6 +211,7 @@
       return { no, nickname: m.nickname || "", team: m.team || "", realName: p?.realName || "", parentNo: m.parentNo || "", relation: m.relation || "" };
     }));
     ui.family = rows.filter(Boolean).sort((a, b) => (a.no === ui.primaryNo ? -1 : b.no === ui.primaryNo ? 1 : a.no - b.no));
+    ensureNameLogin();
     if (ui.checkin) await loadCheckedIn();
   }
 
@@ -206,6 +241,7 @@
       const no = await claimMemberNo({ nickname, ownerUid: uid, ...(team ? { team } : {}) });
       await db.ref(`memberPrivate/${no}`).set({ realName });
       await db.ref(`memberLogin/${no}`).set({ email });
+      await saveNameLogin(realName, no, email);
       await db.ref(`memberAccounts/${uid}`).set({ primaryNo: no, nos: { [no]: true } });
       ui.newNo = no;
       await loadFamily();
@@ -214,26 +250,43 @@
   }
 
   async function login(form) {
-    const no = Number(String(form.no.value || "").replace(/\D/g, ""));
+    const id = cleanName(form.id.value, 30);
     const pin = String(form.pin.value || "").trim();
     const wait = lockedFor();
     if (wait) return fail(`여러 번 틀려서 ${wait}분 동안 막혔어요.`);
-    if (!no) return fail("회원번호를 써 주세요.");
+    if (!id) return fail("본명을 써 주세요.");
     if (!/^\d{4}$/.test(pin)) return fail("비밀번호 숫자 4자리를 써 주세요.");
+    // v426: 본명으로 로그인. Only digits still means the old 회원번호 login.
+    const byNo = /^#?\d{3,7}$/.test(id.replace(/\s+/g, ""));
+    const wrong = byNo ? "회원번호나 비밀번호가 맞지 않아요." : "본명이나 비밀번호가 맞지 않아요.";
     await busy(async () => {
-      const login = (await db.ref(`memberLogin/${no}`).get()).val();
-      if (!login?.email) {
-        noteFail();
-        return fail("회원번호나 비밀번호가 맞지 않아요.");
+      let emails = [];
+      if (byNo) {
+        const no = Number(id.replace(/\D/g, ""));
+        const entry = (await db.ref(`memberLogin/${no}`).get()).val();
+        if (entry?.email) emails = [entry.email];
+      } else {
+        const key = await nameLoginKey(id);
+        const found = key ? ((await db.ref(`memberNameLogin/${key}`).get().catch(() => null))?.val() || {}) : {};
+        emails = [...new Set(Object.keys(found).sort((a, b) => Number(a) - Number(b)).map(no => found[no]?.email).filter(email => typeof email === "string"))];
       }
-      try {
-        await auth.signInWithEmailAndPassword(login.email, pinPassword(pin));
-      } catch (error) {
-        const code = String(error?.code || "");
-        if (code.includes("too-many-requests")) return fail(friendlyError(error));
-        if (code.includes("network")) return fail(friendlyError(error));
+      let signedIn = false;
+      for (const email of emails) {
+        try {
+          await auth.signInWithEmailAndPassword(email, pinPassword(pin));
+          signedIn = true;
+          break;
+        } catch (error) {
+          const code = String(error?.code || "");
+          if (code.includes("too-many-requests") || code.includes("network")) return fail(friendlyError(error));
+          // wrong PIN for this person: a same-name member may be next
+        }
+      }
+      if (!signedIn) {
         const locked = noteFail();
-        return fail(locked ? "5번 틀려서 5분 동안 막혔어요. 가족 번호가 아니라 보호자 번호로 로그인하세요." : "회원번호나 비밀번호가 맞지 않아요. 가족은 보호자 번호로 로그인해요.");
+        if (locked) return fail("5번 틀려서 5분 동안 막혔어요. 가족은 보호자 본명으로 로그인하세요.");
+        if (!byNo && !emails.length) return fail(`${wrong} 가족은 보호자 본명으로 로그인해요. 처음 한 번은 회원번호로 로그인해야 할 수도 있어요.`);
+        return fail(`${wrong} 가족은 보호자 본명으로 로그인해요.`);
       }
       clearFails();
       await loadFamily();
@@ -1095,8 +1148,8 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   function viewLogin() {
     return `${header("선수 로그인")}${venueBox()}${tabs()}
       <form data-form="login" novalidate>
-        <label for="no">회원번호</label><input class="in" id="no" name="no" inputmode="numeric" pattern="[0-9]*" maxlength="7" autocomplete="username" placeholder="예: 1024" required />
-        <div class="hint">가족은 보호자 회원번호로 로그인해요.</div>
+        <label for="loginId">본명</label><input class="in" id="loginId" name="id" maxlength="30" autocomplete="username" autocapitalize="off" placeholder="예: 김민수" required />
+        <div class="hint">가입할 때 쓴 본명이에요. 가족은 보호자 본명으로 로그인해요. 회원번호를 써도 돼요.</div>
         ${pinInput("pin", "비밀번호 (숫자 4자리)", "current-password")}
         ${notes()}
         <button class="btn" type="submit" ${dis()}>${ui.busy ? "확인하는 중…" : "로그인"}</button>
@@ -1123,7 +1176,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     const me = ui.family.find(item => item.no === ui.newNo) || { nickname: "" };
     return `${header("가입 완료")}
       <div class="card c" style="padding:26px 14px"><div class="muted">내 회원번호</div><div class="num">${esc(ui.newNo)}</div><div style="font-size:18px;font-weight:800">${esc(me.nickname)}</div>
-      <div class="muted" style="margin-top:14px">로그인할 때 <b style="color:#eee9df">회원번호 + 비밀번호 4자리</b>를 써요.<br>대회 때 <b style="color:#eee9df">#${esc(ui.newNo)}</b>로 불러요. 꼭 기억해 두세요.</div></div>
+      <div class="muted" style="margin-top:14px">로그인할 때 <b style="color:#eee9df">본명 + 비밀번호 4자리</b>를 써요.<br>대회 때 <b style="color:#eee9df">#${esc(ui.newNo)}</b>로 불러요. 꼭 기억해 두세요.</div></div>
       <div class="card"><b>관리자 사이트에 자동 등록됨 ✓</b><div class="muted" style="margin-top:6px">운영자 명부에 바로 보여요. 따로 말할 필요 없어요.</div></div>
       ${installCard()}
       <button type="button" class="btn" data-go="family">${ui.checkin ? "오늘 참석하러 가기" : "내 가족 화면으로"}</button>`;
