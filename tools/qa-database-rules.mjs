@@ -1514,6 +1514,15 @@ try {
     await assertFails(set(ref(dbM2, "memberLogin/1001"), { email: "p2@members.mtm-join.invalid" }));
     await assertSucceeds(get(ref(unauthDb, "memberLogin/1001")));
     await assertSucceeds(set(ref(dbM1, "memberAccounts/qa-member-1"), { primaryNo: 1001, nos: { 1001: true } }));
+    // v426 본명 로그인: hashed name key, own guardian number, email must match memberLogin
+    const NAME_KEY = "a".repeat(64);
+    await assertSucceeds(set(ref(dbM1, `memberNameLogin/${NAME_KEY}/1001`), { email: "p1@members.mtm-join.invalid" }));
+    await assertFails(set(ref(dbM1, `memberNameLogin/${NAME_KEY}/1001`), { email: "other@members.mtm-join.invalid" }));
+    await assertFails(set(ref(dbM2, `memberNameLogin/${NAME_KEY}/1001`), { email: "p1@members.mtm-join.invalid" }));
+    await assertFails(set(ref(dbM1, "memberNameLogin/김보호/1001"), { email: "p1@members.mtm-join.invalid" }));
+    await assertSucceeds(get(ref(unauthDb, `memberNameLogin/${NAME_KEY}`)));
+    await assertFails(get(ref(unauthDb, "memberNameLogin")));
+    await assertFails(get(ref(dbM2, "memberNameLogin")));
     await assertFails(get(ref(dbM2, "memberAccounts/qa-member-1")));
 
     // privacy: real names only for the owner and admins; nickname list for venue operators
@@ -1532,6 +1541,7 @@ try {
     await assertSucceeds(set(ref(dbM1, "members/1003"), { nickname: "꼬마", ownerUid: "qa-member-1", parentNo: "1001" }));
     await assertSucceeds(set(ref(dbM1, "members/1001/children/1003"), true));
     await assertFails(set(ref(dbM1, "memberLogin/1003"), { email: "x@members.mtm-join.invalid" }));
+    await assertFails(set(ref(dbM1, `memberNameLogin/${"b".repeat(64)}/1003`), { email: "x@members.mtm-join.invalid" }));
     await assertSucceeds(update(ref(dbM1, "members/1003"), { nickname: "꼬마레이서" }));
     await assertFails(update(ref(dbM1, "members/1003"), { parentNo: "1002" }));
     await assertFails(update(ref(dbM1, "members/1001"), { ownerUid: "qa-member-2" }));
@@ -1601,12 +1611,15 @@ try {
     await assertSucceeds(update(ref(dbM3, "members/1003"), { ownerUid: "qa-member-3", resetCode: "ABCD2345" }));
     await assertSucceeds(remove(ref(dbM3, "members/1003/resetCode")));
     await assertSucceeds(set(ref(dbM3, "memberLogin/1001"), { email: "p3@members.mtm-join.invalid" }));
+    await assertSucceeds(set(ref(dbM3, `memberNameLogin/${"a".repeat(64)}/1001`), { email: "p3@members.mtm-join.invalid" }));
+    await assertFails(set(ref(dbM1, `memberNameLogin/${"a".repeat(64)}/1001`), { email: "p1@members.mtm-join.invalid" }));
     await assertFails(update(ref(dbM1, "members/1001"), { nickname: "옛주인" }));
     await assertFails(update(ref(dbM1, "members/1001"), { ownerUid: "qa-member-1", resetCode: "ABCD2345" }));
 
     // admin can clean up
     await assertSucceeds(remove(ref(dbBootstrapAdmin, "members/1002")));
     await assertSucceeds(remove(ref(dbBootstrapAdmin, "memberPrivate/1002")));
+    await assertSucceeds(remove(ref(dbBootstrapAdmin, `memberNameLogin/${"a".repeat(64)}/1001`)));
   });
 
   if (contractFailures.length) {

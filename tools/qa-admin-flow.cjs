@@ -599,6 +599,7 @@ async function inspectMembersV331(page, failures, viewport) {
       1003: { nickname: "코너킹", ownerUid: "u2", team: "A팀" }
     };
     store.memberPrivate = { 1001: { realName: "김보호" }, 1002: { realName: "김꼬마" }, 1003: { realName: "박코너" } };
+    store.memberLogin = { 1001: { email: "p1@members.mtm-join.invalid" }, 1003: { email: "p3@members.mtm-join.invalid" } };
     store.checkins = { [venueId]: { [day]: { 1001: { ownerUid: "u1", nickname: "번개", at: 1 }, 1003: { ownerUid: "u2", nickname: "오늘코너", at: 2 } } } };
     state.tournament.status = "draft";
     stopMemberSyncV331();
@@ -811,11 +812,29 @@ async function inspectMembersV331(page, failures, viewport) {
     const nickKept = window.__qaFirebaseStore.members[1001].nickname;
     window.prompt = () => "번개";
     await editMemberNickV359(1001);
+    // v426: admin edits the real name; the 본명 login entry moves to the new name.
+    await syncMemberNameLoginsV426();
+    const oldKey = await memberNameLoginKeyV426("김 보호");
+    const synced = window.__qaFirebaseStore.memberNameLogin?.[oldKey]?.[1001]?.email || "";
+    window.prompt = () => "  김  새보호 ";
+    await editMemberRealNameV426(1001);
+    const newKey = await memberNameLoginKeyV426("김새보호");
+    const realEdit = {
+      synced,
+      real: window.__qaFirebaseStore.memberPrivate[1001]?.realName,
+      moved: window.__qaFirebaseStore.memberNameLogin?.[newKey]?.[1001]?.email || "",
+      oldGone: !window.__qaFirebaseStore.memberNameLogin?.[oldKey]?.[1001],
+      childSkipped: !Object.values(window.__qaFirebaseStore.memberNameLogin || {}).some(entry => entry && entry[1002]),
+      buttons: document.querySelectorAll("#memberCardV331 button[onclick^='editMemberRealNameV426']").length
+    };
+    window.prompt = () => "김보호";
+    await editMemberRealNameV426(1001);
     window.alert = keepAlert;
     const nickButtons = document.querySelectorAll("#memberCardV331 button[onclick^='editMemberNickV359']").length;
     window.prompt = keepPrompt;
-    return { nick, nickKept, nickButtons, buttons, set, cleared: cleared === undefined || cleared === null, back: window.__qaFirebaseStore.members[1003].team, suggested, snapped, shown: /A팀/.test(document.getElementById("memberCardV331")?.innerText || "") };
+    return { realEdit, nick, nickKept, nickButtons, buttons, set, cleared: cleared === undefined || cleared === null, back: window.__qaFirebaseStore.members[1003].team, suggested, snapped, shown: /A팀/.test(document.getElementById("memberCardV331")?.innerText || "") };
   });
+  if (teamEdit.realEdit.synced !== "p1@members.mtm-join.invalid" || teamEdit.realEdit.real !== "김 새보호" || teamEdit.realEdit.moved !== "p1@members.mtm-join.invalid" || !teamEdit.realEdit.oldGone || !teamEdit.realEdit.childSkipped || teamEdit.realEdit.buttons !== 3) failures.push(`v426 member real name edit ${JSON.stringify(teamEdit.realEdit)}`);
   if (teamEdit.nick !== "새번개" || teamEdit.nickKept !== "새번개" || teamEdit.nickButtons !== 3) failures.push(`v359 member nickname edit ${JSON.stringify(teamEdit)}`);
   if (teamEdit.buttons !== 3 || teamEdit.set !== "B팀" || !teamEdit.cleared || teamEdit.back !== "A팀" || !teamEdit.suggested.includes("A팀") || teamEdit.snapped !== "A팀" || !teamEdit.shown) failures.push(`v345 member team edit ${JSON.stringify(teamEdit)}`);
   if (process.env.MINI4WD_QA_SHOT_DIR) { await page.locator("#memberCardV331").scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(process.env.MINI4WD_QA_SHOT_DIR, `v345-members-${viewport.width}.png`), fullPage: false }); }
