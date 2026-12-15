@@ -9959,7 +9959,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, introCar: true, winzzal: true, barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, introCar: true, winzzal: true, introSize: "1", carSize: "1", winSize: "1", barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -9987,6 +9987,10 @@ function parseBooleanCell(value, defaultValue = false) {
         career: o.career !== false,
         introCar: o.introCar !== false,
         winzzal: o.winzzal !== false,
+        // v424: 등장 짤 · 옆 차량 칸 · 승자 이름 배너 크기를 관리자가 고른다.
+        introSize: ["0.6", "0.8", "1"].includes(String(o.introSize)) ? String(o.introSize) : "1",
+        carSize: ["0.7", "1", "1.3", "1.6"].includes(String(o.carSize)) ? String(o.carSize) : "1",
+        winSize: ["0.7", "1", "1.3", "1.6"].includes(String(o.winSize)) ? String(o.winSize) : "1",
         // v421: 하단 제목 바 크기 · 길이 · 내용을 관리자가 직접 고른다.
         barSize: ["0.8", "1", "1.3", "1.6", "2"].includes(String(o.barSize)) ? String(o.barSize) : "1",
         barLen: ["auto", "short", "long", "xlong"].includes(o.barLen) ? o.barLen : "auto",
@@ -10032,6 +10036,9 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!o.intro) params.push("intro=0");
       if (o.intro && !o.career) params.push("career=0");
       if (o.intro && !o.introCar) params.push("introcar=0");
+      if (o.intro && o.introSize !== "1") params.push(`introsize=${o.introSize}`);
+      if (o.intro && o.introCar && o.carSize !== "1") params.push(`carsize=${o.carSize}`);
+      if (o.winSize !== "1") params.push(`winsize=${o.winSize}`);
       if (!o.winzzal) params.push("winzzal=0");
       const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
       return [base, ...params, extra].filter(Boolean).join("&");
@@ -10108,12 +10115,15 @@ function parseBooleanCell(value, defaultValue = false) {
         ${o.style === "race" && o.bar !== "off" && o.barText === "custom" ? `<label class="obs-row-v392 obs-name-v392"><span>바에 쓸 글</span><input class="mini-input" value="${escapeAttr(o.barCustom)}" maxlength="40" placeholder="예: GEEKS 12월 정기전" onchange="setObsOptV392('barCustom', this.value)" /></label>` : ""}
         ${o.style === "race" && o.bar !== "off" ? row("경기 단계 줄", "barSub", [["true", "보이기"], ["false", "숨기기"]]) : ""}
         ${o.style === "race" ? row("승자 이름", "winner", [[0, "끄기"], [3, "3초"], [4, "4초"], [6, "6초"], [10, "10초"]]) : ""}
+        ${o.style === "race" && o.winner > 0 ? row("승자 배너 크기", "winSize", [["0.7", "작게"], ["1", "보통"], ["1.3", "크게"], ["1.6", "아주 크게"]]) : ""}
         ${o.winner > 0 ? row("승자 움짤", "winzzal", [["true", "켜기"], ["false", "끄기"]]) : ""}
         ${row("결과 표시", "result", [[0, "끄기"], [5, "5초"], [10, "10초"], [20, "20초"]])}
         ${row("팀 이름", "team", [["true", "보이기"], ["false", "숨기기"]])}
         ${row("선수 등장 짤", "intro", [["true", "켜기"], ["false", "끄기"]])}
         ${o.intro ? row("짤과 입상 경력", "career", [["true", "보이기"], ["false", "숨기기"]]) : ""}
+        ${o.intro ? row("등장 짤 크기", "introSize", [["0.6", "작게"], ["0.8", "조금 작게"], ["1", "보통"]]) : ""}
         ${o.intro ? row("짤 옆 출전 차량", "introCar", [["true", "보이기"], ["false", "숨기기"]]) : ""}
+        ${o.intro && o.introCar ? row("차량 칸 크기", "carSize", [["0.7", "작게"], ["1", "보통"], ["1.3", "크게"], ["1.6", "아주 크게"]]) : ""}
         ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}`;
     }
 
@@ -10559,7 +10569,7 @@ function parseBooleanCell(value, defaultValue = false) {
       style.textContent = [
         `#entranceV399{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,.55) 0%,rgba(0,0,0,.25) 55%,rgba(0,0,0,0) 80%);animation:entFadeV399 .35s ease-out both}`,
         `#entranceV399.is-out{animation:entOutV399 .45s ease-in both}`,
-        `#entranceV399 .ent-card-v399{display:flex;flex-direction:column;align-items:center;gap:1.2vh;animation:entPopV399 .55s cubic-bezier(.2,1.4,.4,1) both}`,
+        `#entranceV399 .ent-card-v399{zoom:var(--ent-zoom-v424,1);display:flex;flex-direction:column;align-items:center;gap:1.2vh;animation:entPopV399 .55s cubic-bezier(.2,1.4,.4,1) both}`,
         `#entranceV399 .ent-media-v399{display:flex;align-items:center;justify-content:center;min-height:20vh}`,
         `#entranceV399 .ent-body-v402{display:flex;align-items:center;gap:2.4vh}`,
         `#entranceV399 .ent-career-v402{align-self:center;width:38vh;max-height:68vh;overflow:hidden;background:linear-gradient(180deg,rgba(17,17,17,.94),rgba(29,29,29,.94));border:.3vh solid #f5b82e;border-radius:1.4vh;box-shadow:0 2vh 6vh rgba(0,0,0,.6);color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;animation:entCareerV402 .6s .25s cubic-bezier(.2,1.2,.4,1) both}`,
@@ -10577,7 +10587,7 @@ function parseBooleanCell(value, defaultValue = false) {
         `#entranceV399 .ent-career-list-v402 strong{font-size:1.9vh;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
         `#entranceV399 .ent-career-list-v402 span{font-size:1.5vh;color:#c9d3de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
         `#entranceV399 .ent-career-more-v402{padding:0 2vh 1.4vh;font-size:1.5vh;color:#9fb0c2}`,
-        `#entranceV399 .ent-car-v423{align-self:center;width:34vh;background:linear-gradient(180deg,rgba(17,17,17,.94),rgba(29,29,29,.94));border:.3vh solid #f5b82e;border-radius:1.4vh;box-shadow:0 2vh 6vh rgba(0,0,0,.6);color:#fff;overflow:hidden;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;text-align:center;animation:entCareerV402 .6s .15s cubic-bezier(.2,1.2,.4,1) both}`,
+        `#entranceV399 .ent-car-v423{zoom:var(--car-zoom-v424,1);align-self:center;width:34vh;background:linear-gradient(180deg,rgba(17,17,17,.94),rgba(29,29,29,.94));border:.3vh solid #f5b82e;border-radius:1.4vh;box-shadow:0 2vh 6vh rgba(0,0,0,.6);color:#fff;overflow:hidden;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;text-align:center;animation:entCareerV402 .6s .15s cubic-bezier(.2,1.2,.4,1) both}`,
         `#entranceV399 .ent-car-v423 h3{margin:0;padding:1.2vh 2vh;background:#f5b82e;color:#111;font-size:2.1vh;font-weight:900;letter-spacing:.06em;text-align:left}`,
         `#entranceV399 .ent-car-v423 img{display:block;width:100%;height:24vh;object-fit:contain;background:#050c19}`,
         `#entranceV399 .ent-car-v423 b{display:block;padding:1.2vh 1.6vh;font-size:2.6vh;font-weight:900}`,
@@ -15172,6 +15182,10 @@ function normalizePlayerForFinal(player, extra = {}) {
         career: params.get("career") !== "0",
         // v423: &introcar=0 hides the member's chosen garage car next to the entrance images.
         introCar: params.get("introcar") !== "0",
+        // v424: &introsize / &carsize / &winsize scale the entrance card, its car panel and the WINNER banner.
+        introSize: (() => { const v = Number(params.get("introsize")); return Number.isFinite(v) && v >= 0.4 && v <= 1 ? v : 1; })(),
+        carSize: (() => { const v = Number(params.get("carsize")); return Number.isFinite(v) && v >= 0.5 && v <= 2 ? v : 1; })(),
+        winSize: (() => { const v = Number(params.get("winsize")); return Number.isFinite(v) && v >= 0.5 && v <= 2 ? v : 1; })(),
         // v407: &winzzal=0 stops the heat winner's 짤 from playing above the WINNER name.
         winZzal: params.get("winzzal") !== "0",
         winnerSeconds: (() => { const raw = params.get("winner"); if (raw == null || raw === "") return 4; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 30 ? v : 4; })()
@@ -15281,9 +15295,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       const style = document.createElement("style");
       style.id = "winZzalStyleV407";
       style.textContent = [
-        `#winZzalV407{position:fixed;left:0;right:0;top:6vh;height:62vh;z-index:6;display:flex;align-items:flex-end;justify-content:center;gap:2.4vh;pointer-events:none}`,
+        `#winZzalV407{position:fixed;left:0;right:0;top:6vh;height:calc(62vh - (var(--win-zoom-v424, 1) - 1) * 24vh);z-index:6;display:flex;align-items:flex-end;justify-content:center;gap:2.4vh;pointer-events:none}`,
         `#winZzalV407 .wz-item-v407{animation:wzInV407 .6s .1s cubic-bezier(.2,1.4,.4,1) both}`,
-        `#winZzalV407 img,#winZzalV407 video{display:block;height:58vh;width:auto;max-width:72vw;object-fit:contain;border-radius:1.4vh;border:.45vh solid #f5b82e;background:#000;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 6vh rgba(245,184,46,.55)}`,
+        `#winZzalV407 img,#winZzalV407 video{display:block;height:calc(58vh - (var(--win-zoom-v424, 1) - 1) * 24vh);width:auto;max-width:72vw;object-fit:contain;border-radius:1.4vh;border:.45vh solid #f5b82e;background:#000;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 6vh rgba(245,184,46,.55)}`,
         `#winZzalV407.is-multi img,#winZzalV407.is-multi video{height:auto;max-height:44vh;max-width:30vw}`,
         `#winZzalV407.is-out{animation:wzOutV407 .4s ease-in both}`,
         `body.win-zzal-on-v407 .ovl-win{align-items:flex-end;padding-bottom:9vh}`,
@@ -15301,14 +15315,14 @@ function normalizePlayerForFinal(player, extra = {}) {
       style.id = "winner-style-v377";
       style.textContent = `
       .ovl-win { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 5; font-family: "Titillium Web", "Noto Sans KR", "Pretendard", Arial, sans-serif; }
-      .ovl-win-card { position: relative; min-width: min(760px, 86vw); max-width: 92vw; padding: 0 0 18px; background: linear-gradient(180deg, rgba(16,16,20,.96), rgba(28,28,36,.94)); color: #fff; clip-path: polygon(28px 0, 100% 0, calc(100% - 28px) 100%, 0 100%); box-shadow: 0 24px 60px rgba(0,0,0,.6); animation: winInV377 .55s calc(0s - var(--win-t, 0s)) cubic-bezier(.2,.9,.25,1.2) both; text-align: center; }
+      .ovl-win-card { zoom: var(--win-zoom-v424, 1); position: relative; min-width: min(760px, calc(86vw / var(--win-zoom-v424, 1))); max-width: calc(92vw / var(--win-zoom-v424, 1)); padding: 0 0 18px; background: linear-gradient(180deg, rgba(16,16,20,.96), rgba(28,28,36,.94)); color: #fff; clip-path: polygon(28px 0, 100% 0, calc(100% - 28px) 100%, 0 100%); box-shadow: 0 24px 60px rgba(0,0,0,.6); animation: winInV377 .55s calc(0s - var(--win-t, 0s)) cubic-bezier(.2,.9,.25,1.2) both; text-align: center; }
       .ovl-win-head { display: flex; align-items: baseline; justify-content: center; gap: 14px; padding: 12px 40px; background: linear-gradient(90deg, #c80500, #ff1a12 50%, #c80500); }
       .ovl-win-head span { font-size: 30px; font-weight: 900; font-style: italic; letter-spacing: .14em; }
       .ovl-win-head small { font-size: 20px; font-weight: 800; opacity: .9; white-space: nowrap; }
       .ovl-win.is-champ .ovl-win-head { background: linear-gradient(90deg, #b8860b, #ffd24a 50%, #b8860b); color: #1b1300; }
       .ovl-win-names { display: flex; flex-direction: column; gap: 6px; padding: 18px 96px 6px; }
       .ovl-win-name { display: flex; align-items: baseline; justify-content: center; gap: 16px; }
-      .ovl-win-name b { font-size: clamp(40px, 6.2vw, 96px); line-height: 1.05; font-weight: 900; font-style: italic; letter-spacing: .01em; color: #fff; text-shadow: 0 0 24px rgba(255,210,74,.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 78vw; animation: winNameV377 .7s calc(.15s - var(--win-t, 0s)) cubic-bezier(.2,.9,.25,1) both; }
+      .ovl-win-name b { font-size: clamp(40px, 6.2vw, 96px); line-height: 1.05; font-weight: 900; font-style: italic; letter-spacing: .01em; color: #fff; text-shadow: 0 0 24px rgba(255,210,74,.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(78vw / var(--win-zoom-v424, 1)); animation: winNameV377 .7s calc(.15s - var(--win-t, 0s)) cubic-bezier(.2,.9,.25,1) both; }
       .ovl-win.is-multi .ovl-win-name b { font-size: clamp(30px, 4vw, 60px); }
       .ovl-win-name small { font-size: clamp(16px, 1.6vw, 26px); font-weight: 800; color: #c4c4cf; white-space: nowrap; }
       .ovl-win-name em { font-style: normal; font-size: clamp(16px, 1.6vw, 26px); font-weight: 900; padding: 2px 10px; border-radius: 4px; background: #f5b82e; color: #1b1b1b; }
@@ -15794,7 +15808,14 @@ function normalizePlayerForFinal(player, extra = {}) {
       }
     }
 
+    function applyBannerSizesV424(options) {
+      const rootStyle = document.documentElement.style;
+      rootStyle.setProperty("--ent-zoom-v424", String(options.introSize || 1));
+      rootStyle.setProperty("--car-zoom-v424", String(options.carSize || 1));
+      rootStyle.setProperty("--win-zoom-v424", String(options.winSize || 1));
+    }
     function renderBroadcastOverlayV301(payload, message = "") {
+      if ((getHashParams().get("view") || "") === "overlay") applyBannerSizesV424(getBroadcastOverlayOptionsV301());
       try {
         return renderOverlayContentV422(payload, message);
       } finally {
