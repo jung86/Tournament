@@ -945,6 +945,29 @@ async function inspectMembersV331(page, failures, viewport) {
     store.seasonSettings = keepSettings;
     return result;
   });
+  // v431: a removed number that has a child moves the child under the kept number and its login.
+  const mergeKids = await page.evaluate(async () => {
+    const store = window.__qaFirebaseStore;
+    const keepSettings = store.seasonSettings;
+    store.seasonSettings = { points: { champion: 10, runnerUp: 7, third: 5, finalist: 3, participant: 1 }, updatedAt: 1 };
+    store.members[1201] = { nickname: "남길부모", ownerUid: "u1201" };
+    store.members[1202] = { nickname: "없앨부모", ownerUid: "u1202", children: { 1203: true } };
+    store.members[1203] = { nickname: "아이", ownerUid: "u1202", parentNo: "1202", relation: "자녀" };
+    store.memberAccounts = store.memberAccounts || {};
+    store.memberAccounts.u1201 = { primaryNo: 1201, nos: { 1201: true } };
+    store.memberAccounts.u1202 = { primaryNo: 1202, nos: { 1202: true, 1203: true } };
+    [1201, 1202, 1203].forEach(no => { memberCacheV331[no] = JSON.parse(JSON.stringify(store.members[no])); });
+    let error = "";
+    let ok = false;
+    try { ok = await mergeMembersV387(1202, 1201, { skipConfirm: true }); } catch (e) { error = e.message; }
+    const child = store.members[1203] || {};
+    const result = { ok, error, gone: !store.members[1202], parentNo: child.parentNo, owner: child.ownerUid, kids: Object.keys(store.members[1201]?.children || {}).join(","), keepNos: Object.keys(store.memberAccounts.u1201?.nos || {}).join(","), dropNos: Object.keys(store.memberAccounts.u1202?.nos || {}).join(",") };
+    [1201, 1202, 1203].forEach(no => { delete store.members[no]; delete memberCacheV331[no]; });
+    delete store.memberAccounts.u1201; delete store.memberAccounts.u1202;
+    store.seasonSettings = keepSettings;
+    return result;
+  });
+  if (!mergeKids.ok || !mergeKids.gone || mergeKids.parentNo !== "1201" || mergeKids.owner !== "u1201" || mergeKids.kids !== "1203" || mergeKids.keepNos !== "1201,1203" || mergeKids.dropNos !== "1202") failures.push(`v431 merge moves children ${JSON.stringify(mergeKids)}`);
   if (merge.twins !== "1101" || !merge.ok || merge.merges !== '{"1102":1101}' || merge.link !== 1101 || !merge.gone || merge.team !== "합칠팀" || merge.people !== 1 || merge.events !== 2) failures.push(`v387 member merge ${JSON.stringify(merge)}`);
   if (link.stored !== 1003 || link.linkedNo !== 1003 || link.key !== "member#1003" || link.people !== 1 || link.first?.events !== 2 || !link.afterUnlink || !link.hidden || !link.shownAgain) failures.push(`v384 roster member link ${JSON.stringify(link)}`);
   if (!/등록 선수/.test(tabs.on) || tabs.rosterCards !== 1 || !/가입 회원\s*0/.test(tabs.memberTab) || !tabs.joined || !tabs.allHas || tabs.lightning !== 1 || tabs.overflow) failures.push(`v383 member tabs ${JSON.stringify(tabs)}`);
