@@ -16138,7 +16138,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       blue: { name: "블루", icon: "🌊", h: ["#1e6fd9", "#0d3f8a"], ht: "#fff", card: "8,20,40", main: "14,44,90", sub: "#0f2a4d", subt: "#cfe6ff", s: ["#7cc4ff", "#fff"], foot: ["#0d3f8a", "#1e6fd9"], tag: ["#3aa0ff", "#1563c6"], tagt: "#fff", line: "#9fd8ff", acc: "#cfe9ff", now: "#3aa0ff", e: ["🏁", "🏁", "💙", "🏆"], fx: "" },
       sakura: { name: "벚꽃", icon: "🌸", h: ["#f472b6", "#db2777"], ht: "#fff", card: "40,14,28", main: "80,24,52", sub: "#4a1a33", subt: "#ffe0ef", s: ["#ffd1e6", "#fff"], foot: ["#db2777", "#f472b6"], tag: ["#ff8cc6", "#e0458f"], tagt: "#fff", line: "#ffc2dd", acc: "#ffd6ea", now: "#f472b6", e: ["🌸", "🌸", "🌸", "🌷"], fx: "petals", fxName: "꽃잎 날리기" },
       halloween: { name: "할로윈", icon: "🎃", h: ["#f97316", "#c2410c"], ht: "#1a0a00", card: "18,10,24", main: "42,20,54", sub: "#2a1736", subt: "#fde2c8", s: ["#f97316", "#111"], foot: ["#6b21a8", "#9333ea"], tag: ["#9333ea", "#6b21a8"], tagt: "#fff", line: "#f97316", acc: "#fdba74", now: "#f97316", e: ["🎃", "👻", "🎃", "🦇"], fx: "" },
-      gold: { name: "챔피언 골드", icon: "🏆", h: ["#b8860b", "#8a6408"], ht: "#fff8e1", card: "16,14,10", main: "40,32,14", sub: "#2a2312", subt: "#f5e6b8", s: ["#ffd24a", "#111"], foot: ["#8a6408", "#d4a017"], tag: ["#ffd24a", "#c8960c"], tagt: "#1b1300", line: "#ffd24a", acc: "#ffe9a8", now: "#d4a017", e: ["🏆", "🏆", "🏆", "🥇"], fx: "" }
+      gold: { name: "챔피언 골드", icon: "🏆", h: ["#e8c25a", "#9c7410"], ht: "#1b1300", card: "12,10,6", main: "26,20,10", sub: "#18130a", subt: "#e8d49a", s: ["#ffe9a0", "#9c7410"], foot: ["#9c7410", "#e8c25a"], tag: ["#1a150b", "#0c0a06"], tagt: "#ffd24a", line: "#d4a017", acc: "#e8d49a", now: "#d4a017", e: ["🏆", "👑", "🏆", "🏆"], fx: "", metal: true }
     }); }
     function themeStyleV430() { return `
       html[data-ovl-theme] .ovl-rc-card, html[data-ovl-theme] .ovl-v301-card { background: rgba(var(--th-card),.93); box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 0 2px color-mix(in srgb, var(--th-line) 35%, transparent); }
@@ -16178,6 +16178,19 @@ function normalizePlayerForFinal(player, extra = {}) {
       html[data-ovl-glow] .ovl-rc-card, html[data-ovl-glow] .ovl-v301-card, html[data-ovl-glow] .ovl-win-card { box-shadow: 0 0 0 2px #00e5ff, 0 0 26px rgba(0,229,255,.55), 0 0 60px rgba(255,47,179,.35); }
       html[data-ovl-glow] .ovl-rc-top b, html[data-ovl-glow] .ovl-ev-main b, html[data-ovl-glow] .ovl-win-name { text-shadow: 0 0 10px rgba(0,229,255,.8), 0 0 22px rgba(255,47,179,.6); }
       html[data-ovl-glow] .ovl-ev { filter: drop-shadow(0 0 14px rgba(0,229,255,.55)); }
+      /* v432: 챔피언 골드 = brushed-metal gold plates with a slow shine, thin gold frames, no hazard stripes. */
+      html[data-ovl-metal] { --metal-v432: linear-gradient(100deg, #7a5a0c 0%, #c9971a 16%, #ffeaa6 30%, #d9a520 44%, #8a6408 60%, #e8c25a 78%, #9c7410 100%); }
+      html[data-ovl-metal] .ovl-rc-card, html[data-ovl-metal] .ovl-v301-card, html[data-ovl-metal] .ovl-win-card { box-shadow: 0 12px 30px rgba(0,0,0,.6), inset 0 0 0 2px #c9971a, inset 0 0 0 3px rgba(0,0,0,.6), inset 0 0 0 4px rgba(255,234,166,.25); }
+      html[data-ovl-metal] .ovl-rc-top, html[data-ovl-metal] .ovl-v301-head, html[data-ovl-metal] .ovl-win-head, html[data-ovl-metal] .ovl-rc-foot, html[data-ovl-metal] .ovl-v307-head, html[data-ovl-metal] body .entry-board-v363 .eb-head { background: var(--metal-v432); background-size: 220% 100%; animation: metalShineV432 7s ease-in-out infinite alternate; color: #1b1300; text-shadow: 0 1px 0 rgba(255,244,200,.55); }
+      html[data-ovl-metal] .ovl-rc-top small, html[data-ovl-metal] .ovl-rc-foot, html[data-ovl-metal] body .entry-board-v363 .eb-head small, html[data-ovl-metal] body .entry-board-v363 .eb-head strong, html[data-ovl-metal] body .entry-board-v363 .eb-head span { color: #1b1300; border-color: rgba(27,19,0,.4); }
+      html[data-ovl-metal] .ovl-rc-top::after, html[data-ovl-metal] body .entry-board-v363 .eb-head::after { width: 46px; opacity: 1; background: linear-gradient(90deg, rgba(27,19,0,.0), rgba(27,19,0,.18)), repeating-linear-gradient(90deg, rgba(27,19,0,.35) 0 2px, transparent 2px 6px); }
+      html[data-ovl-metal] .ovl-rc-sub { border-bottom: 1px solid rgba(201,151,26,.45); letter-spacing: .1em; }
+      html[data-ovl-metal] .ovl-ev-tag { box-shadow: inset 0 0 0 2px #c9971a; letter-spacing: .12em; }
+      html[data-ovl-metal] .ovl-ev-main { background: linear-gradient(90deg, rgba(26,20,10,.97), rgba(12,10,6,.95)); box-shadow: inset 0 -3px 0 #c9971a, inset 0 3px 0 rgba(255,234,166,.35); }
+      html[data-ovl-metal] .ovl-ev-flag, html[data-ovl-metal] .ovl-win-flag, html[data-ovl-metal] body .entry-board-v363 .eb-card::after { background: var(--metal-v432); background-size: 220% 100%; animation: metalShineV432 7s ease-in-out infinite alternate; }
+      html[data-ovl-metal] .ovl-win-flag { height: 8px; }
+      html[data-ovl-metal] .ovl-win-name b { background: linear-gradient(180deg, #fff6d0 0%, #ffd86a 45%, #c9971a 55%, #ffe9a0 100%); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 0 rgba(0,0,0,.55)); }
+      @keyframes metalShineV432 { from { background-position: 0% 0; } to { background-position: 100% 0; } }
       .ovl-fx-v430 { position: fixed; inset: 0; pointer-events: none; z-index: 4; overflow: hidden; }
       .ovl-fx-v430 i { position: absolute; top: -16px; width: var(--s); height: var(--s); opacity: var(--o); animation: ovlFallV430 var(--d) linear var(--w) infinite; will-change: transform; }
       .ovl-fx-v430.fx-snow i { border-radius: 50%; background: #fff; box-shadow: 0 0 6px rgba(255,255,255,.8); }
@@ -16188,7 +16201,7 @@ function normalizePlayerForFinal(player, extra = {}) {
     function applyOverlayThemeV429(options) {
       const root = document.documentElement;
       const theme = overlayThemesV430()[options.theme] || null;
-      ["data-ovl-theme", "data-ovl-cap", "data-ovl-glow"].forEach(name => root.removeAttribute(name));
+      ["data-ovl-theme", "data-ovl-cap", "data-ovl-glow", "data-ovl-metal"].forEach(name => root.removeAttribute(name));
       if (theme) {
         if (!document.getElementById("themeStyleV430")) {
           const style = document.createElement("style");
@@ -16202,6 +16215,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         root.setAttribute("data-ovl-theme", options.theme);
         if (theme.cap) root.setAttribute("data-ovl-cap", "1");
         if (theme.glow) root.setAttribute("data-ovl-glow", "1");
+        if (theme.metal) root.setAttribute("data-ovl-metal", "1");
       }
       const fx = theme && options.snow ? theme.fx : "";
       let layer = document.getElementById("ovlFxV430");

@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 431,
-    label: "BUILD v431 MERGE WITH CHILDREN",
-    title: "MINI4WD TOURNAMENT MAKER - v431 MERGE WITH CHILDREN",
+    version: 432,
+    label: "BUILD v432 GOLD THEME",
+    title: "MINI4WD TOURNAMENT MAKER - v432 GOLD THEME",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 431,
-      app: 431,
+      build: 432,
+      app: 432,
       css: 365,
       operatorMobileCss: 358,
       og: 51
