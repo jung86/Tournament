@@ -11629,9 +11629,12 @@ function parseBooleanCell(value, defaultValue = false) {
       const dropMember = memberCacheV331[drop];
       const keepMember = memberCacheV331[keep];
       if (!dropMember || !keepMember) throw new Error("회원 정보를 찾지 못했어요.");
-      const children = Object.keys(dropMember.children || {});
-      if (children.length) throw new Error(`#${drop}에 자녀 회원(${children.map(c => `#${c}`).join(", ")})이 있어요. 자녀가 있는 번호는 남길 번호로 골라 주세요.`);
-      if (!skipConfirm && !confirm(`#${drop}을(를) #${keep}(으)로 합칠까요?\n\n· #${drop}의 지난 기록과 시즌 포인트가 #${keep}에 더해져요.\n· #${drop} 회원 정보와 로그인은 지워져요. 이 사람은 앞으로 #${keep}으로 로그인해요.\n· 되돌리려면 #${drop}으로 다시 가입해야 해요.`)) return false;
+      // v431: children of the removed number move under the kept number (and its login) instead of blocking the merge.
+      const children = Object.keys(dropMember.children || {}).map(Number).filter(child => isMemberNoV331(child) && child !== keep);
+      if (children.length && keepMember.parentNo) throw new Error(`#${drop}에 자녀 회원(${children.map(c => `#${c}`).join(", ")})이 있는데 #${keep}도 자녀 회원이라 옮길 수 없어요. 부모 회원 번호를 남길 번호로 골라 주세요.`);
+      if (Number(keepMember.parentNo) === drop) throw new Error(`#${keep}은(는) #${drop}의 자녀 회원이에요. #${drop}을(를) 남길 번호로 골라 주세요.`);
+      const childLine = children.length ? `\n· #${drop}의 자녀 회원(${children.map(c => `#${c}`).join(", ")})은 #${keep}의 가족으로 옮겨져요.` : "";
+      if (!skipConfirm && !confirm(`#${drop}을(를) #${keep}(으)로 합칠까요?\n\n· #${drop}의 지난 기록과 시즌 포인트가 #${keep}에 더해져요.\n· #${drop} 회원 정보와 로그인은 지워져요. 이 사람은 앞으로 #${keep}으로 로그인해요.${childLine}\n· 되돌리려면 #${drop}으로 다시 가입해야 해요.`)) return false;
       const settings = await readSeasonSettingsLiteV401(db, true);
       const now = Date.now();
       if (settings?.points) {
@@ -11647,6 +11650,15 @@ function parseBooleanCell(value, defaultValue = false) {
       const memberUpdates = { [`members/${drop}`]: null, [`memberPrivate/${drop}`]: null, [`memberLogin/${drop}`]: null };
       if (dropMember.parentNo) memberUpdates[`members/${dropMember.parentNo}/children/${drop}`] = null;
       if (!keepMember.team && dropMember.team) memberUpdates[`members/${keep}/team`] = dropMember.team;
+      const keepUid = String(keepMember.ownerUid || "");
+      const dropUid = String(dropMember.ownerUid || "");
+      children.forEach(child => {
+        memberUpdates[`members/${child}/parentNo`] = String(keep);
+        memberUpdates[`members/${keep}/children/${child}`] = true;
+        if (keepUid && memberCacheV331[child]) memberUpdates[`members/${child}/ownerUid`] = keepUid;
+        if (keepUid) memberUpdates[`memberAccounts/${keepUid}/nos/${child}`] = true;
+        if (dropUid && dropUid !== keepUid) memberUpdates[`memberAccounts/${dropUid}/nos/${child}`] = null;
+      });
       await db.ref().update(memberUpdates);
       // Registered players on this device that pointed at the removed number now point at the kept one.
       const roster = loadRoster();
