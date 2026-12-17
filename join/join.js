@@ -1505,9 +1505,10 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     const uid = auth.currentUser?.uid;
     if (!no || !uid) return;
     try {
-      const [entry, request] = await Promise.all([
+      const [entry, request, musicReq] = await Promise.all([
         db.ref(`seasonSettings/entranceV399/${no}`).get().then(s => s.val()).catch(() => null),
-        db.ref(`memberAccounts/${uid}/entranceV405/${no}`).get().then(s => s.val()).catch(() => null)
+        db.ref(`memberAccounts/${uid}/entranceV405/${no}`).get().then(s => s.val()).catch(() => null),
+        db.ref(`memberAccounts/${uid}/musicV435/${no}`).get().then(s => s.val()).catch(() => null)
       ]);
       // Built into the site (the operator app's ENTRANCE_DEFAULTS_V399) unless the admin turned it off or replaced it.
       const builtIn = { 1066: ["media/entrance/1066.gif", "media/entrance/1066.jpg"] };
@@ -1519,9 +1520,15 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
         if (/^media\/entrance\/[\w.-]+$/.test(ref)) return `../${ref}`;
         return "";
       }))).filter(src => /^(data:image\/|https:\/\/|\.\.\/media\/)/.test(src));
-      ui.zzal = { live, request: request || null };
+      // v435: the entrance music on air now (built-in song name, uploaded clip, or web address) and this member's music request.
+      const music = String(entry && !entry.off ? entry.music || "" : "");
+      const musicKey = music.match(/^db:([\w-]{1,40})$/);
+      const liveMusic = MUSIC_STYLES[music] ? { style: music } : musicKey
+        ? { src: await db.ref(`seasonSettings/entranceMediaV401/${musicKey[1]}/data`).get().then(s => String(s.val() || "")).catch(() => "") }
+        : /^https:\/\//i.test(music) ? { src: music } : null;
+      ui.zzal = { live, request: request || null, music: liveMusic && (liveMusic.style || /^(data:audio\/|https:)/.test(liveMusic.src)) ? liveMusic : null, musicReq: musicReq || null };
     } catch (error) {
-      ui.zzal = { live: [], request: null };
+      ui.zzal = { live: [], request: null, music: null, musicReq: null };
       ui.error = "짤 정보를 못 불러왔어요. 인터넷 연결을 확인해 주세요.";
     }
     if (ui.view === "zzal" && ui.zzalNo === no) render();
@@ -1612,6 +1619,198 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       await loadZzal();
     });
   }
+  /* v435: 등장 음악 — 회원이 노래 파일을 고르면 파형과 노란 5초 칸이 나오고, 칸을 옮기며 들어본 뒤 그 5초만 잘라
+     (모노 22kHz WAV, 약 220KB) 승인 요청을 보낸다. memberAccounts/{uid}/musicV435/{no} = { data, status, at, note }와
+     members/{no}/musicAtV435 = at. 관리자가 운영 사이트 "짤 승인"에서 들어보고 승인하면 그 선수 짤이 나올 때 5초 동안 나온다. */
+  const MUSIC_SECONDS = 5;
+  const MUSIC_FILE_MAX = 30 * 1024 * 1024;
+  const MUSIC_STYLES = { fanfare: "팡파르", rock: "록", edm: "EDM" };
+  const music = { ctx: null, src: null, raf: 0, draft: null, audio: null };
+  function musicCtx() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    if (!music.ctx) music.ctx = new AC();
+    if (music.ctx.state === "suspended") music.ctx.resume().catch(() => {});
+    return music.ctx;
+  }
+  function musicTime(sec) {
+    const t = Math.max(0, Number(sec) || 0);
+    return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}${t % 1 >= 0.05 ? `.${Math.floor((t % 1) * 10)}` : ""}`;
+  }
+  function musicMax(d = music.draft) {
+    return d ? Math.max(0, d.buffer.duration - Math.min(MUSIC_SECONDS, d.buffer.duration)) : 0;
+  }
+  function musicRange(d = music.draft) {
+    return `${musicTime(d.start)} ~ ${musicTime(d.start + Math.min(MUSIC_SECONDS, d.buffer.duration))}`;
+  }
+  async function pickMusicFile(input) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    ui.error = "";
+    if (!/^audio\//.test(String(file.type || "")) && !/\.(mp3|m4a|aac|wav|ogg)$/i.test(file.name)) { ui.error = "음악 파일(mp3, m4a 등)만 고를 수 있어요."; return render(); }
+    if (file.size > MUSIC_FILE_MAX) { ui.error = "음악 파일이 너무 커요. 30MB까지 고를 수 있어요."; return render(); }
+    const ctx = musicCtx();
+    if (!ctx) { ui.error = "이 브라우저에서는 음악을 열 수 없어요. 크롬에서 해 주세요."; return render(); }
+    stopMusic();
+    await busy(async () => {
+      let buffer;
+      try { buffer = await new Promise((resolve, reject) => file.arrayBuffer().then(data => ctx.decodeAudioData(data, resolve, reject), reject)); }
+      catch (error) { throw Object.assign(new Error("이 음악 파일은 열 수 없어요. mp3나 m4a 파일로 골라 주세요."), { zzal: true }); }
+      const ch = buffer.getChannelData(0);
+      const bins = 160, per = Math.max(1, Math.floor(ch.length / bins)), peaks = [];
+      for (let i = 0; i < bins; i += 1) {
+        let max = 0;
+        for (let j = i * per; j < Math.min(ch.length, (i + 1) * per); j += 16) max = Math.max(max, Math.abs(ch[j]));
+        peaks.push(max);
+      }
+      const top = Math.max(0.01, ...peaks);
+      music.draft = { no: ui.zzalNo, name: String(file.name || "노래").slice(0, 60), buffer, peaks: peaks.map(v => v / top), start: 0 };
+    });
+  }
+  function drawMusicWave(playAt = -1) {
+    const d = music.draft;
+    const canvas = root.querySelector("[data-music-wave]");
+    if (!d || !canvas) return;
+    const g = canvas.getContext("2d");
+    const w = canvas.width, h = canvas.height, dur = d.buffer.duration || 1;
+    g.fillStyle = "#09132a"; g.fillRect(0, 0, w, h);
+    const x0 = d.start / dur * w, x1 = Math.min(dur, d.start + MUSIC_SECONDS) / dur * w;
+    g.fillStyle = "rgba(248,213,107,.25)"; g.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+    const bw = w / d.peaks.length;
+    d.peaks.forEach((v, i) => {
+      const x = i * bw;
+      g.fillStyle = x + bw > x0 && x < x1 ? "#f8d56b" : "#4b6690";
+      const bh = Math.max(2, v * (h - 10));
+      g.fillRect(x + 0.5, (h - bh) / 2, Math.max(1, bw - 1), bh);
+    });
+    g.strokeStyle = "#f8d56b"; g.lineWidth = 3; g.strokeRect(x0 + 1.5, 1.5, Math.max(2, x1 - x0 - 3), h - 3);
+    if (playAt >= 0) { g.fillStyle = "#fff"; g.fillRect(playAt / dur * w - 1, 0, 3, h); }
+  }
+  function setMusicStart(value, fromCode = false) {
+    const d = music.draft;
+    if (!d) return;
+    d.start = Math.round(Math.max(0, Math.min(musicMax(d), Number(value) || 0)) * 10) / 10;
+    const label = root.querySelector("[data-music-range]");
+    if (label) label.textContent = musicRange(d);
+    const range = root.querySelector("[data-music-start]");
+    if (range && fromCode) range.value = d.start.toFixed(1);
+    if (music.src) playDraft(); else drawMusicWave();
+  }
+  function stopMusic() {
+    cancelAnimationFrame(music.raf);
+    if (music.src) { try { music.src.onended = null; music.src.stop(); } catch (error) {} }
+    music.src = null;
+    if (music.audio) { music.audio.pause(); music.audio = null; }
+    const btn = root.querySelector('[data-act="music-play"]');
+    if (btn) btn.textContent = `▶ ${MUSIC_SECONDS}초 들어보기`;
+    drawMusicWave();
+  }
+  function playDraft() {
+    const d = music.draft;
+    const ctx = musicCtx();
+    if (!d || !ctx) return;
+    stopMusic();
+    const len = Math.min(MUSIC_SECONDS, d.buffer.duration - d.start);
+    const src = ctx.createBufferSource(), gain = ctx.createGain(), t = ctx.currentTime;
+    src.buffer = d.buffer;
+    gain.gain.setValueAtTime(1, t); gain.gain.setValueAtTime(1, t + Math.max(0, len - 0.6)); gain.gain.linearRampToValueAtTime(0, t + len);
+    src.connect(gain); gain.connect(ctx.destination);
+    src.start(t, d.start, len);
+    src.onended = () => { if (music.src === src) stopMusic(); };
+    music.src = src;
+    const btn = root.querySelector('[data-act="music-play"]');
+    if (btn) btn.textContent = "⏹ 멈추기";
+    const from = d.start;
+    const frame = () => { if (music.src !== src) return; drawMusicWave(from + ctx.currentTime - t); music.raf = requestAnimationFrame(frame); };
+    frame();
+  }
+  // Plays a saved clip (on air or sent) the way the broadcast does: 5 seconds from the start.
+  function playClip(src) {
+    stopMusic();
+    if (!src) return;
+    const audio = music.audio = new Audio(src);
+    audio.play().catch(() => {});
+    setTimeout(() => { if (music.audio === audio) stopMusic(); }, MUSIC_SECONDS * 1000);
+  }
+  async function cutMusic(d) {
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OAC) throw Object.assign(new Error("이 브라우저에서는 음악을 자를 수 없어요. 크롬에서 해 주세요."), { zzal: true });
+    const len = Math.min(MUSIC_SECONDS, d.buffer.duration - d.start), rate = 22050;
+    const off = new OAC(1, Math.ceil(len * rate), rate);
+    const src = off.createBufferSource(), g = off.createGain();
+    src.buffer = d.buffer;
+    g.gain.setValueAtTime(1, 0); g.gain.setValueAtTime(1, Math.max(0, len - 0.6)); g.gain.linearRampToValueAtTime(0, len);
+    src.connect(g); g.connect(off.destination);
+    src.start(0, d.start, len);
+    const pcm = (await off.startRendering()).getChannelData(0);
+    const view = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+    const text = (at, str) => [...str].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    text(0, "RIFF"); view.setUint32(4, 36 + pcm.length * 2, true); text(8, "WAVE"); text(12, "fmt ");
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    text(36, "data"); view.setUint32(40, pcm.length * 2, true);
+    pcm.forEach((v, i) => view.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+    const u8 = new Uint8Array(view.buffer);
+    let bin = "";
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return `data:audio/wav;base64,${btoa(bin)}`;
+  }
+  async function sendMusic() {
+    const d = music.draft;
+    const no = ui.zzalNo;
+    const uid = auth.currentUser?.uid;
+    const member = ui.family.find(item => item.no === no);
+    if (!d || d.no !== no || !member || !uid) return;
+    stopMusic();
+    await busy(async () => {
+      const data = await cutMusic(d);
+      const at = Date.now();
+      await db.ref(`memberAccounts/${uid}/musicV435/${no}`).set({ data, status: "pending", at });
+      await db.ref(`members/${no}`).update({ musicAtV435: at });
+      music.draft = null;
+      ui.message = `${member.nickname} 등장 음악을 보냈어요. 관리자가 승인하면 방송에 나와요.`;
+      await loadZzal();
+    });
+  }
+  async function cancelMusicRequest() {
+    const no = ui.zzalNo;
+    const uid = auth.currentUser?.uid;
+    if (!no || !uid || !window.confirm("보낸 음악 요청을 취소할까요?")) return;
+    stopMusic();
+    await busy(async () => {
+      await db.ref(`memberAccounts/${uid}/musicV435/${no}`).remove();
+      await db.ref(`members/${no}`).update({ musicAtV435: null });
+      ui.message = "음악 요청을 취소했어요.";
+      await loadZzal();
+    });
+  }
+  function viewMusic(z) {
+    const d = music.draft && music.draft.no === ui.zzalNo ? music.draft : null;
+    const req = z.musicReq;
+    const live = z.music;
+    if (d) setTimeout(drawMusicWave, 0);
+    const status = !req ? "" : req.status === "pending"
+      ? `<div class="zzal-status wait music-req"><b>⏳ 보낸 음악 · 승인 기다리는 중</b><div class="music-row"><button type="button" class="btn g" data-act="music-req-play" ${dis()}>▶ 들어보기</button><button type="button" class="btn g" data-act="music-req-cancel" ${dis()}>요청 취소</button></div></div>`
+      : req.status === "approved" ? `<div class="zzal-status ok music-req"><b>✅ 음악이 승인됐어요</b></div>`
+      : req.status === "rejected" ? `<div class="zzal-status no music-req"><b>❌ 음악이 승인되지 않았어요</b><div class="muted">${esc(req.note || "다른 음악으로 다시 보내 주세요.")}</div></div>` : "";
+    return `<div class="card dash music-card"><b>🎵 등장 음악</b>
+      <div class="muted" style="margin-top:4px">짤이 나올 때 ${MUSIC_SECONDS}초 동안 나오는 음악이에요. 방송 짤이 있어야 음악도 나와요.</div>
+      <div class="music-row" style="margin-top:8px"><span class="muted">지금 방송: <b>${live ? (live.style ? `기본 곡 · ${MUSIC_STYLES[live.style]}` : "올린 음악") : "없음"}</b></span>${live && live.src ? `<button type="button" class="btn g" data-act="music-live-play">▶ 들어보기</button>` : ""}</div>
+      ${status}
+      ${d ? `<div class="music-draft">
+          <div class="music-row"><b class="music-name">🎵 ${esc(d.name)}</b><span class="muted">전체 ${musicTime(d.buffer.duration)}</span></div>
+          <canvas data-music-wave width="640" height="90" aria-label="노래 파형, 눌러서 위치 고르기"></canvas>
+          <input type="range" data-music-start min="0" max="${musicMax(d).toFixed(1)}" step="0.1" value="${d.start.toFixed(1)}" aria-label="시작 위치" />
+          <div class="music-time"><button type="button" class="btn g" data-act="music-nudge" data-step="-1">◀ 1초</button><b data-music-range>${musicRange(d)}</b><button type="button" class="btn g" data-act="music-nudge" data-step="1">1초 ▶</button></div>
+          <button type="button" class="btn g" data-act="music-play">▶ ${MUSIC_SECONDS}초 들어보기</button>
+          <button type="button" class="btn gold" data-act="music-send" ${dis()}>${ui.busy ? "보내는 중…" : "이 구간으로 보내기"}</button>
+          <button type="button" class="link" data-act="music-drop">취소</button>
+        </div>` : ""}
+      <label class="btn g zzal-pick">🎵 노래 파일 고르기<input type="file" accept="audio/*,.mp3,.m4a" data-music-file ${dis()} /></label>
+      <div class="hint">노래 전체를 골라도 돼요. 노란 칸을 옮기며 들어보고, 마음에 드는 ${MUSIC_SECONDS}초만 잘라서 보내요. 저작권이 있는 노래는 유튜브 방송에서 소리가 막힐 수 있어요.</div>
+    </div>`;
+  }
   function viewZzal() {
     const member = ui.family.find(item => item.no === ui.zzalNo);
     if (!member) return `${header("방송 짤")}<button type="button" class="btn g" data-go="family">‹ 내 가족</button>`;
@@ -1636,7 +1835,8 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
         <label class="btn g zzal-pick">📷 사진 · GIF 고르기<input type="file" accept="image/*" multiple data-zzal-file ${dis()} /></label>
         <button type="button" class="btn gold" data-act="zzal-send" ${ui.zzalPick.length && !ui.busy ? "" : "disabled"}>${ui.busy ? "보내는 중…" : "관리자에게 승인 요청 보내기"}</button>
         <div class="hint">사진은 자동으로 줄여서 보내요. GIF가 3MB를 넘으면 화질을 최대한 지키며 줄여서 보내요. 다른 사람이 불쾌할 수 있는 짤은 승인되지 않아요.</div>
-      </div>`}`;
+      </div>
+      ${viewMusic(z)}`}`;
   }
 
   function render() {
@@ -1647,6 +1847,12 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   }
 
   root.addEventListener("click", event => {
+    const wave = event.target.closest("[data-music-wave]");
+    if (wave && music.draft) {
+      const rect = wave.getBoundingClientRect();
+      // The tap point becomes the middle of the 5-second window.
+      return setMusicStart((event.clientX - rect.left) / Math.max(1, rect.width) * music.draft.buffer.duration - MUSIC_SECONDS / 2, true);
+    }
     const garage = event.target.closest("[data-garage]");
     if (garage) return openGarage(Number(garage.dataset.garage), garage);
     const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation],[data-zzal],[data-zzal-drop],[data-month]");
@@ -1683,6 +1889,13 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     if (target.dataset.zzalDrop !== undefined) { ui.zzalPick.splice(Number(target.dataset.zzalDrop), 1); return render(); }
     if (target.dataset.act === "zzal-send") return sendZzal();
     if (target.dataset.act === "zzal-cancel") return cancelZzal();
+    if (target.dataset.act === "music-nudge") return music.draft && setMusicStart(music.draft.start + Number(target.dataset.step || 0), true);
+    if (target.dataset.act === "music-play") return music.src ? stopMusic() : playDraft();
+    if (target.dataset.act === "music-send") return sendMusic();
+    if (target.dataset.act === "music-drop") { stopMusic(); music.draft = null; return render(); }
+    if (target.dataset.act === "music-req-play") return playClip(ui.zzal?.musicReq?.data);
+    if (target.dataset.act === "music-live-play") return playClip(ui.zzal?.music?.src);
+    if (target.dataset.act === "music-req-cancel") return cancelMusicRequest();
     if (target.dataset.qr) return showMemberQr(Number(target.dataset.qr), getTodayNick(Number(target.dataset.qr)));
     if (target.dataset.nick) return changeTodayNick(Number(target.dataset.nick));
     if (target.dataset.closeQr !== undefined) { ui.qrNo = 0; return render(); }
@@ -1703,9 +1916,11 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
 
   root.addEventListener("change", event => {
     if (event.target.matches?.("[data-zzal-file]")) pickZzalFiles(event.target);
+    if (event.target.matches?.("[data-music-file]")) pickMusicFile(event.target);
   });
 
   root.addEventListener("input", event => {
+    if (event.target.matches?.("[data-music-start]")) return setMusicStart(event.target.value);
     if (event.target.classList.contains("pin") || event.target.name === "no") {
       event.target.value = event.target.value.replace(/\D/g, "").slice(0, event.target.classList.contains("pin") ? 4 : 7);
     }

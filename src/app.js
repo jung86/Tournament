@@ -11337,7 +11337,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!memberLoadedV331) return `<p class="mp-empty-v382">회원 정보를 불러오는 중이에요…</p>`;
       const list = renderEntranceRequestsV405();
       setTimeout(() => loadGarageReviewV422(document.getElementById("garageReview")), 0);
-      return `<section class="obs-card-v392"><b>차량 사진 승인</b> <button class="ghost" onclick="refreshEntrancePageV401()">새로고침</button><div id="garageReview">불러오는 중…</div></section>` + (list || `<section class="obs-card-v392 zzal-empty-v415"><b>승인 기다리는 짤이 없어요</b>회원이 회원 사이트에서 짤을 보내면 여기에 나와요.</section>`)
+      return `<section class="obs-card-v392"><b>차량 사진 승인</b> <button class="ghost" onclick="refreshEntrancePageV401()">새로고침</button><div id="garageReview">불러오는 중…</div></section>` + (list || `<section class="obs-card-v392 zzal-empty-v415"><b>승인 기다리는 짤 · 음악이 없어요</b>회원이 회원 사이트에서 짤이나 등장 음악을 보내면 여기에 나와요.</section>`)
         + `<p class="obs-hint-v392" style="text-align:center"><button type="button" class="ghost" onclick="openEntrancePageV401()">🎬 선수별 등장 짤 전체 보기 ›</button></p>`;
     }
     function refreshEntrancePageV401() {
@@ -11764,9 +11764,10 @@ function parseBooleanCell(value, defaultValue = false) {
     function zzalTileSubV428() {
       if (isAdminUser() && Date.now() - garagePendingAtV428 > 30000) refreshGaragePendingCountV428();
       const zzal = memberLoadedV331 ? pendingEntranceNosV405().length : 0;
+      const songs = memberLoadedV331 ? pendingMusicNosV435().length : 0;
       const cars = garagePendingCountV428 || 0;
-      if (!zzal && !cars) return "회원이 보낸 짤 · 차량 사진";
-      return "승인 기다림 " + [zzal ? `짤 ${zzal}개` : "", cars ? `차량 ${cars}개` : ""].filter(Boolean).join(" · ");
+      if (!zzal && !cars && !songs) return "회원이 보낸 짤 · 음악 · 차량 사진";
+      return "승인 기다림 " + [zzal ? `짤 ${zzal}개` : "", songs ? `음악 ${songs}개` : "", cars ? `차량 ${cars}개` : ""].filter(Boolean).join(" · ");
     }
     async function refreshGaragePendingCountV428() {
       const db = initFirebase();
@@ -11800,6 +11801,9 @@ function parseBooleanCell(value, defaultValue = false) {
       refreshEntrancePageV401();
     }
     function renderEntranceRequestsV405(onlyNo = 0) {
+      return renderZzalRequestsV405(onlyNo) + renderMusicRequestsV435(onlyNo);
+    }
+    function renderZzalRequestsV405(onlyNo = 0) {
       if (!isAdminUser()) return "";
       const nos = pendingEntranceNosV405().filter(no => !onlyNo || no === onlyNo);
       if (!nos.length) return "";
@@ -11817,6 +11821,83 @@ function parseBooleanCell(value, defaultValue = false) {
         </div>`;
       }).join("");
       return `<section class="obs-card-v392 ent-reqs-v405"><b class="obs-label-v392">📮 회원이 보낸 짤 · 승인 기다림 ${nos.length}</b><p class="obs-hint-v392">회원 사이트에서 보낸 짤이에요. 승인해야 방송에 나와요.</p><div class="ent-list-v399">${rows}</div></section>`;
+    }
+    /* v435: 회원이 회원 사이트에서 보낸 등장 음악(5초 WAV). memberAccounts/{ownerUid}/musicV435/{no} = { data, status, at }이고
+       members/{no}.musicAtV435가 있으면 승인 대기다. 들어보고 승인하면 entranceMediaV401로 옮겨 그 선수 음악으로 정한다(짤이 있어야 한다). */
+    const musicRequestsV435 = {};
+    let musicRequestsLoadingV435 = false;
+    function pendingMusicNosV435() {
+      return Object.entries(memberCacheV331 || {}).filter(([, member]) => member && Number(member.musicAtV435) > 0 && member.ownerUid)
+        .sort((a, b) => Number(a[1].musicAtV435) - Number(b[1].musicAtV435)).map(([no]) => Number(no));
+    }
+    async function loadMusicRequestsV435() {
+      const db = initFirebase();
+      if (!db || !isAdminUser() || musicRequestsLoadingV435) return;
+      const todo = pendingMusicNosV435().filter(no => !musicRequestsV435[no] || musicRequestsV435[no].at !== Number(memberCacheV331[no].musicAtV435));
+      if (!todo.length) return;
+      musicRequestsLoadingV435 = true;
+      await Promise.all(todo.map(no => db.ref(`memberAccounts/${memberCacheV331[no].ownerUid}/musicV435/${no}`).get()
+        .then(snapshot => {
+          const value = snapshot.val();
+          const data = String(value?.data || "");
+          musicRequestsV435[no] = { at: Number(memberCacheV331[no].musicAtV435), status: String(value?.status || ""), data: /^data:audio\/(wav|x-wav);base64,/.test(data) && data.length < 1500000 ? data : "" };
+        }).catch(() => {})));
+      musicRequestsLoadingV435 = false;
+      refreshEntrancePageV401();
+    }
+    function renderMusicRequestsV435(onlyNo = 0) {
+      if (!isAdminUser()) return "";
+      const nos = pendingMusicNosV435().filter(no => !onlyNo || no === onlyNo);
+      if (!nos.length) return "";
+      setTimeout(loadMusicRequestsV435, 0);
+      const rows = nos.map(no => {
+        const req = musicRequestsV435[no];
+        const item = entranceListV399()[no];
+        const hasZzal = item && !item.off && item.images.length;
+        const zzalWaiting = pendingEntranceNosV405().includes(no);
+        return `<div class="ent-row-v399 ent-req-v405">
+          <div class="ent-row-head-v399"><b>#${escapeHtml(no)}</b><span>${escapeHtml(entranceNickV401(no))}</span><small>🎵 ${ENTRANCE_MUSIC_SECONDS_V433}초 음악</small></div>
+          ${hasZzal ? (item.music ? `<p class="obs-hint-v392">승인하면 지금 음악 대신 이 음악이 나와요.</p>` : "") : `<p class="obs-hint-v392">이 선수는 아직 방송 짤이 없어요. ${zzalWaiting ? "위의 짤을 먼저 승인해 주세요." : "짤이 있어야 음악도 나와요."}</p>`}
+          <div class="ent-row-acts-v399"><button type="button" class="ghost" onclick="listenMusicRequestV435(${no})" ${req?.data ? "" : "disabled"}>${req ? (req.data ? "▶ 들어보기" : "파일 없음") : "불러오는 중"}</button><button type="button" onclick="approveMusicRequestV435(${no})" ${req?.data && hasZzal ? "" : "disabled"}>✅ 승인</button><button type="button" class="ghost obs-del-v392" onclick="rejectMusicRequestV435(${no})">거절</button></div>
+        </div>`;
+      }).join("");
+      return `<section class="obs-card-v392 ent-reqs-v405"><b class="obs-label-v392">🎵 회원이 보낸 등장 음악 · 승인 기다림 ${nos.length}</b><p class="obs-hint-v392">들어보고 승인하면 그 선수 짤이 나올 때 ${ENTRANCE_MUSIC_SECONDS_V433}초 동안 나와요.</p><div class="ent-list-v399">${rows}</div></section>`;
+    }
+    function listenMusicRequestV435(no) {
+      const data = musicRequestsV435[no]?.data;
+      if (data) entranceBgmPlayV433({ key: `req-${no}`, src: data });
+    }
+    async function approveMusicRequestV435(no) {
+      const db = initFirebase();
+      const member = memberCacheV331?.[no];
+      const req = musicRequestsV435[no];
+      if (!db || !isAdminUser() || !member?.ownerUid || !req?.data) return;
+      entranceBgmStopV433(0.2);
+      await runEntranceV401("승인하는 중…", async () => {
+        await ensureSeasonSettingsV401(db);
+        const key = `${no}-m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data: req.data, type: "audio/wav", no, at: Date.now(), fromMember: true });
+        entranceMediaCacheV401[key] = req.data;
+        await writeEntranceMusicV433(no, `db:${key}`);
+        await db.ref(`memberAccounts/${member.ownerUid}/musicV435/${no}`).set({ status: "approved", at: req.at, decidedAt: Date.now() });
+        await db.ref(`members/${no}/musicAtV435`).set(null);
+        delete musicRequestsV435[no];
+        if (memberCacheV331[no]) delete memberCacheV331[no].musicAtV435;
+      });
+    }
+    async function rejectMusicRequestV435(no) {
+      const db = initFirebase();
+      const member = memberCacheV331?.[no];
+      if (!db || !isAdminUser() || !member?.ownerUid) return;
+      const note = window.prompt(`#${no} 음악을 거절해요. 회원에게 보일 이유를 써 주세요. (비워도 돼요)`, "");
+      if (note === null) return;
+      entranceBgmStopV433(0.2);
+      await runEntranceV401("저장 중…", async () => {
+        await db.ref(`memberAccounts/${member.ownerUid}/musicV435/${no}`).set({ status: "rejected", note: String(note || "").slice(0, 80), at: musicRequestsV435[no]?.at || Date.now(), decidedAt: Date.now() });
+        await db.ref(`members/${no}/musicAtV435`).set(null);
+        delete musicRequestsV435[no];
+        if (memberCacheV331[no]) delete memberCacheV331[no].musicAtV435;
+      });
     }
     async function approveEntranceRequestV405(no) {
       const db = initFirebase();
