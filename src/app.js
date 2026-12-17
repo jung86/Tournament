@@ -10132,7 +10132,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, introCar: true, winzzal: true, introSize: "1", carSize: "1", winSize: "1", barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, introCar: true, winzzal: true, introSize: "1", carSize: "1", winSize: "1", bgm: "player", bgmVol: "0.6", bgmUrl: "", barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -10164,6 +10164,10 @@ function parseBooleanCell(value, defaultValue = false) {
         introSize: ["0.6", "0.8", "1"].includes(String(o.introSize)) ? String(o.introSize) : "1",
         carSize: ["0.7", "1", "1.3", "1.6"].includes(String(o.carSize)) ? String(o.carSize) : "1",
         winSize: ["0.7", "1", "1.3", "1.6"].includes(String(o.winSize)) ? String(o.winSize) : "1",
+        // v433: 선수 등장 배경음악. player = 선수별로 정한 음악만, fanfare/rock/edm/url = 선수 음악이 없으면 이 곡, off = 모두 끄기.
+        bgm: ["off", "player", "fanfare", "rock", "edm", "url"].includes(o.bgm) ? o.bgm : "player",
+        bgmVol: ["0.3", "0.6", "1"].includes(String(o.bgmVol)) ? String(o.bgmVol) : "0.6",
+        bgmUrl: /^https:\/\/[^\s"'<>]+$/i.test(String(o.bgmUrl || "").trim()) ? String(o.bgmUrl).trim().slice(0, 500) : "",
         // v421: 하단 제목 바 크기 · 길이 · 내용을 관리자가 직접 고른다.
         barSize: ["0.8", "1", "1.3", "1.6", "2"].includes(String(o.barSize)) ? String(o.barSize) : "1",
         barLen: ["auto", "short", "long", "xlong"].includes(o.barLen) ? o.barLen : "auto",
@@ -10216,6 +10220,12 @@ function parseBooleanCell(value, defaultValue = false) {
       if (o.intro && o.introCar && o.carSize !== "1") params.push(`carsize=${o.carSize}`);
       if (o.winSize !== "1") params.push(`winsize=${o.winSize}`);
       if (!o.winzzal) params.push("winzzal=0");
+      if (o.intro && o.bgm === "off") params.push("bgm=0");
+      else if (o.intro) {
+        if (o.bgm !== "player" && (o.bgm !== "url" || o.bgmUrl)) params.push(`bgm=${o.bgm}`);
+        if (o.bgm === "url" && o.bgmUrl) params.push(`bgmurl=${encodeURIComponent(o.bgmUrl)}`);
+        if (o.bgmVol !== "0.6") params.push(`bgmvol=${o.bgmVol}`);
+      }
       if (o.theme !== "default") params.push(`theme=${o.theme}`);
       if (o.theme !== "default" && overlayThemesV430()[o.theme].fx && !o.snow) params.push("snow=0");
       const base = getBroadcastOverlayUrlV301(currentVenueName() || state.tournament?.venue || "");
@@ -10251,7 +10261,7 @@ function parseBooleanCell(value, defaultValue = false) {
         <div class="obs-main-v392"><div class="obs-view-v392" style="display:flex;flex-direction:column;gap:12px">
         <section class="obs-card-v392">
           <div class="obs-scenes-v392" role="group" aria-label="미리보기 장면">${scene("pre", "경기 전")}${scene("win", "승자")}${scene("entry", "엔트리")}${scene("intro", "등장 짤")}${scene("live", running ? "🔴 지금 경기" : "지금 경기")}</div>
-          <div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="방송 화면 미리보기" src="${escapeAttr(obsPreviewSrcV392(screen))}"></iframe></div>
+          <div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="방송 화면 미리보기" allow="autoplay" src="${escapeAttr(obsPreviewSrcV392(screen))}"></iframe></div>
           <p class="obs-hint-v392">${obsStudioSceneV392 === "live" ? (running ? "지금 진행 중인 경기를 그대로 보여줘요." : "진행 중인 대회가 없어서 비어 보여요. 예시 장면을 눌러 보세요.") : "예시 선수로 보여주는 미리보기예요. 실제 방송에는 지금 경기가 나와요."}</p>
         </section>
         <section class="obs-card-v392">
@@ -10293,7 +10303,7 @@ function parseBooleanCell(value, defaultValue = false) {
         + Object.entries(themes).map(([key, t]) => card(key, t)).join("");
       return `<div class="obs-pickrow-v430"><span class="obs-label-v392">모양</span><div class="obs-picks-v430 is-two">${shapes}</div></div>
         <div class="obs-pickrow-v430"><span class="obs-label-v392">테마 <small>누르면 미리보기에 바로 보여요</small></span><div class="obs-picks-v430">${themeCards}</div></div>
-        ${window.innerWidth < 900 ? `<div class="obs-preview-v392 obs-preview2-v430" id="obsPreview2V430"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrame2V430" title="테마 미리보기" src="${escapeAttr(obsPreviewSrcV392(screen))}"></iframe></div>` : ""}`;
+        ${window.innerWidth < 900 ? `<div class="obs-preview-v392 obs-preview2-v430" id="obsPreview2V430"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrame2V430" title="테마 미리보기" allow="autoplay" src="${escapeAttr(obsPreviewSrcV392(screen))}"></iframe></div>` : ""}`;
     }
 
     function ensureObsPickerStyleV430() {
@@ -10351,6 +10361,11 @@ function parseBooleanCell(value, defaultValue = false) {
         ${o.intro ? row("등장 짤 크기", "introSize", [["0.6", "작게"], ["0.8", "조금 작게"], ["1", "보통"]]) : ""}
         ${o.intro ? row("짤 옆 출전 차량", "introCar", [["true", "보이기"], ["false", "숨기기"]]) : ""}
         ${o.intro && o.introCar ? row("차량 칸 크기", "carSize", [["0.7", "작게"], ["1", "보통"], ["1.3", "크게"], ["1.6", "아주 크게"]]) : ""}
+        ${o.intro ? `<div class="obs-row-v392"><span>등장 음악</span><div class="obs-seg-v392"><button type="button" class="${o.bgm !== "off" ? "is-on" : ""}" onclick="setObsOptV392('bgm', '${o.bgm === "off" ? "player" : o.bgm}')">켜기</button><button type="button" class="${o.bgm === "off" ? "is-on" : ""}" onclick="setObsOptV392('bgm', 'off')">끄기</button></div></div>` : ""}
+        ${o.intro && o.bgm !== "off" ? row("음악 없는 선수", "bgm", [["player", "조용히"], ["fanfare", "팡파르"], ["rock", "록"], ["edm", "EDM"], ["url", "내 음악"]]) : ""}
+        ${o.intro && o.bgm === "url" ? `<label class="obs-row-v392 obs-name-v392"><span>음악 주소</span><input class="mini-input" value="${escapeAttr(o.bgmUrl)}" maxlength="500" placeholder="https://… .mp3" onchange="setObsOptV392('bgmUrl', this.value)" /></label>${o.bgmUrl ? "" : `<p class="obs-hint-v392">https로 시작하는 mp3 주소를 넣어 주세요. 저작권이 있는 노래는 방송에서 막힐 수 있어요.</p>`}` : ""}
+        ${o.intro && o.bgm !== "off" ? row("음악 소리 크기", "bgmVol", [["0.3", "작게"], ["0.6", "보통"], ["1", "크게"]]) : ""}
+        ${o.intro && o.bgm !== "off" ? `<p class="obs-hint-v392">🎵 선수마다 음악은 아래 "선수별 짤 넣기 · 바꾸기"에서 정해요. 🔊 등장 짤 미리보기에서 소리가 나요. 같은 OBS 장면에 방송 화면을 2개 넣었다면 음악은 한 화면에서만 켜 주세요.</p>` : ""}
         ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}`;
     }
 
@@ -10558,7 +10573,7 @@ function parseBooleanCell(value, defaultValue = false) {
         if (!/^\d{1,7}$/.test(no) || !item) return;
         if (item.off) { if (out[no]) out[no].off = true; return; }
         const images = cleanEntranceImagesV399(item.images);
-        if (images.length) out[no] = { no: Number(no), images, seconds: entranceSecondsV399(item.seconds), builtIn: false };
+        if (images.length) out[no] = { no: Number(no), images, seconds: entranceSecondsV399(item.seconds), music: cleanEntranceMusicV433(item.music), builtIn: false };
       });
       return out;
     }
@@ -10625,7 +10640,7 @@ function parseBooleanCell(value, defaultValue = false) {
       // Let the winner's big name finish first; both sit in the middle of the screen.
       const wait = Math.max(0, Number(overlayResultShowV307?.winnerUntil || 0) - Date.now());
       if (wait > 0) { entranceTimersV399.push(setTimeout(playNextEntranceV399, wait + 150)); return; }
-      const missing = entranceQueueV399[0].images.map(entranceMediaKeyV401).filter(key => key && !entranceMediaCacheV401[key]);
+      const missing = [...entranceQueueV399[0].images, entranceQueueV399[0].music || ""].map(entranceMediaKeyV401).filter(key => key && !entranceMediaCacheV401[key]);
       if (missing.length && !entranceQueueV399[0].mediaTried) {
         entranceQueueV399[0].mediaTried = true;
         loadEntranceMediaV401(missing).then(playNextEntranceV399);
@@ -10648,6 +10663,7 @@ function parseBooleanCell(value, defaultValue = false) {
       item.images = item.images.filter(src => entranceSrcV399(src));
       if (!item.images.length) { playNextEntranceV399(); return; }
       entranceShowingV399 = item;
+      entranceBgmPlayV433(entranceTrackV433(item));
       ensureEntranceStyleV399();
       let layer = document.getElementById("entranceV399");
       if (!layer) { layer = document.createElement("div"); layer.id = "entranceV399"; document.body.appendChild(layer); }
@@ -10666,6 +10682,8 @@ function parseBooleanCell(value, defaultValue = false) {
         layer.remove();
         entranceShowingV399 = null;
         playNextEntranceV399();
+        // v433: 그 조의 마지막 선수까지 끝났으면 배경음악을 천천히 끈다.
+        if (!entranceShowingV399 && !entranceQueueV399.length) entranceBgmStopV433();
       }, total + 150));
     }
     /* v423: 등장 짤 옆에 그 선수가 오늘 참석할 때 고른 출전 차량(승인된 사진)을 띄운다. 가족 차량이면 garageNo 쪽 차고에서 읽는다.
@@ -10706,6 +10724,213 @@ function parseBooleanCell(value, defaultValue = false) {
       entranceQueueV399 = [];
       entranceShowingV399 = null;
       document.getElementById("entranceV399")?.remove();
+      entranceBgmStopV433(0.25);
+    }
+
+    /* v433: 선수 등장 배경음악 — 짤이 나오는 동안 음악을 틀고, 그 조의 마지막 선수 짤이 끝나면 천천히 줄여 끈다.
+       선수마다 음악을 정할 수 있다(entranceV399/{번호}.music = 기본 곡 이름 | "db:키"(올린 파일, entranceMediaV401) | https 주소).
+       선수 음악이 없으면 방송 화면 설정(&bgm=fanfare|rock|edm|url, &bgmurl=)의 곡을, 그것도 없으면 조용히 둔다. &bgm=0이면 모두 끈다.
+       기본 곡(팡파르·록·EDM)은 파일 없이 브라우저(Web Audio)가 직접 연주하므로 저작권 걱정이 없다.
+       OBS 브라우저 소스는 자동 재생이 허용되어 있어 바로 소리가 난다(OBS 오디오 믹서에서 그 소스 소리를 조절). */
+    const entranceBgmV433 = { ctx: null, comp: null, out: null, noise: null, sess: null, timer: 0, audio: null, stopTimer: 0, key: "" };
+    function entranceBgmStylesV433() {
+      return {
+        fanfare: { name: "팡파르", bpm: 120 },
+        rock: { name: "록", bpm: 140 },
+        edm: { name: "EDM", bpm: 128 }
+      };
+    }
+    function cleanEntranceMusicV433(value) {
+      const v = String(value || "").trim();
+      if (entranceBgmStylesV433()[v] || /^db:[\w-]{1,40}$/.test(v) || /^https:\/\/[^\s"'<>`]+$/i.test(v)) return v.slice(0, 500);
+      return "";
+    }
+    // Which music goes with this player's card: the player's own, else the screen's, else none.
+    function entranceTrackV433(item) {
+      const o = getBroadcastOverlayOptionsV301();
+      if (!o.bgm) return null;
+      const own = cleanEntranceMusicV433(item?.music);
+      const pick = own || (o.bgm === "url" ? o.bgmUrl : (entranceBgmStylesV433()[o.bgm] ? o.bgm : ""));
+      if (!pick) return null;
+      if (entranceBgmStylesV433()[pick]) return { key: pick, synth: pick };
+      const mediaKey = entranceMediaKeyV401(pick);
+      const src = mediaKey ? entranceMediaCacheV401[mediaKey] || "" : pick;
+      return src ? { key: pick, src } : null;
+    }
+    function entranceBgmPlayV433(track) {
+      const b = entranceBgmV433;
+      if (!track) { entranceBgmStopV433(0.6); return; }
+      const vol = getBroadcastOverlayOptionsV301().bgmVol;
+      clearTimeout(b.stopTimer);
+      b.stopTimer = 0;
+      const same = b.key === track.key && ((track.src && b.audio && !b.audio.paused) || (track.synth && b.timer));
+      if (!same) entranceBgmStopV433(0.3);
+      clearTimeout(b.stopTimer);
+      b.stopTimer = 0;
+      b.key = track.key;
+      if (track.src) {
+        if (same) { clearInterval(b.audio._fade); b.audio.volume = vol; return; }
+        const audio = b.audio = new Audio(track.src);
+        audio.loop = true;
+        audio.volume = vol;
+        audio.play().catch(() => {});
+        return;
+      }
+      const styles = entranceBgmStylesV433();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || !styles[track.synth]) return;
+      if (!b.ctx) {
+        try { b.ctx = new AC(); } catch (error) { return; }
+        const comp = b.ctx.createDynamicsCompressor();
+        comp.threshold.value = -14; comp.ratio.value = 4;
+        comp.connect(b.ctx.destination);
+        b.comp = comp;
+        const buf = b.ctx.createBuffer(1, b.ctx.sampleRate, b.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
+        b.noise = buf;
+      }
+      if (b.ctx.state === "suspended") b.ctx.resume().catch(() => {});
+      const now = b.ctx.currentTime;
+      if (same) {
+        b.sess.out.gain.cancelScheduledValues(now);
+        b.sess.out.gain.setValueAtTime(0.55 * vol, now);
+        return;
+      }
+      // Each song gets its own output, so a fading song and the next one never share a volume or a beat clock.
+      const sess = { out: b.ctx.createGain(), style: track.synth, step: 0, next: now + 0.08 };
+      sess.out.gain.setValueAtTime(0.55 * vol, now);
+      sess.out.connect(b.comp);
+      b.sess = sess;
+      b.out = sess.out;
+      entranceBgmHitV433("riser", now + 0.02, 1);
+      const sixteenth = 60 / styles[sess.style].bpm / 4;
+      const tick = () => {
+        b.out = sess.out;
+        while (sess.next < b.ctx.currentTime + 0.35) {
+          entranceBgmStepV433(sess.style, sess.step, sess.next, sixteenth);
+          sess.step += 1;
+          sess.next += sixteenth;
+        }
+      };
+      tick();
+      sess.timer = b.timer = setInterval(tick, 90);
+    }
+    function entranceBgmStopV433(fade = 1.4) {
+      const b = entranceBgmV433;
+      clearTimeout(b.stopTimer);
+      b.key = "";
+      if (b.audio) {
+        const audio = b.audio;
+        b.audio = null;
+        const from = audio.volume;
+        const started = Date.now();
+        clearInterval(audio._fade);
+        audio._fade = setInterval(() => {
+          const k = Math.min(1, (Date.now() - started) / (fade * 1000 || 1));
+          audio.volume = Math.max(0, from * (1 - k));
+          if (k >= 1) { clearInterval(audio._fade); audio.pause(); audio.removeAttribute("src"); }
+        }, 50);
+      }
+      if (!b.ctx || !b.timer || !b.sess) return;
+      const now = b.ctx.currentTime;
+      const sess = b.sess;
+      b.timer = 0;
+      b.sess = null;
+      // The synth keeps scheduling notes under the fade, then stops.
+      sess.out.gain.cancelScheduledValues(now);
+      sess.out.gain.setValueAtTime(sess.out.gain.value, now);
+      sess.out.gain.linearRampToValueAtTime(0.0001, now + Math.max(0.05, fade));
+      setTimeout(() => { clearInterval(sess.timer); sess.out.disconnect(); }, Math.max(0.05, fade) * 1000 + 600);
+    }
+    function entranceBgmToneV433(freq, at, len, opt = {}) {
+      const { ctx, out } = entranceBgmV433;
+      const g = ctx.createGain();
+      const f = ctx.createBiquadFilter();
+      f.type = "lowpass";
+      f.frequency.setValueAtTime(opt.cut || 2400, at);
+      if (opt.sweep) f.frequency.exponentialRampToValueAtTime(opt.sweep, at + len);
+      f.Q.value = opt.q || 1;
+      const vol = opt.vol || 0.15;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(vol, at + (opt.attack || 0.01));
+      g.gain.setValueAtTime(vol, at + Math.max(opt.attack || 0.01, len * 0.6));
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      f.connect(g); g.connect(out);
+      (opt.detune || [0]).forEach(cents => {
+        const osc = ctx.createOscillator();
+        osc.type = opt.type || "sawtooth";
+        osc.frequency.setValueAtTime(freq, at);
+        osc.detune.value = cents;
+        if (opt.drive) {
+          const shaper = ctx.createWaveShaper();
+          const curve = new Float32Array(256);
+          for (let i = 0; i < 256; i += 1) { const x = i / 128 - 1; curve[i] = Math.tanh(x * opt.drive); }
+          shaper.curve = curve;
+          osc.connect(shaper); shaper.connect(f);
+        } else osc.connect(f);
+        osc.start(at); osc.stop(at + len + 0.05);
+      });
+    }
+    function entranceBgmHitV433(kind, at, vol = 1) {
+      const { ctx, out, noise } = entranceBgmV433;
+      if (kind === "kick") {
+        const osc = ctx.createOscillator(); const g = ctx.createGain();
+        osc.frequency.setValueAtTime(150, at); osc.frequency.exponentialRampToValueAtTime(42, at + 0.14);
+        g.gain.setValueAtTime(0.9 * vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.32);
+        osc.connect(g); g.connect(out); osc.start(at); osc.stop(at + 0.35);
+        return;
+      }
+      const src = ctx.createBufferSource(); src.buffer = noise;
+      const f = ctx.createBiquadFilter(); const g = ctx.createGain();
+      const set = { snare: ["bandpass", 1800, 0.18, 0.35], clap: ["bandpass", 1200, 0.2, 0.4], hat: ["highpass", 8000, 0.04, 0.12], open: ["highpass", 7000, 0.22, 0.1], crash: ["highpass", 4500, 1.6, 0.25], riser: ["bandpass", 600, 1.2, 0.18] }[kind];
+      if (!set) return;
+      f.type = set[0]; f.frequency.setValueAtTime(set[1], at);
+      if (kind === "riser") { f.frequency.exponentialRampToValueAtTime(7000, at + set[2]); f.Q.value = 3; g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(set[3] * vol, at + set[2] * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, at + set[2] + 0.05); }
+      else { g.gain.setValueAtTime(set[3] * vol, at); g.gain.exponentialRampToValueAtTime(0.0001, at + set[2]); }
+      src.connect(f); f.connect(g); g.connect(out);
+      src.start(at, Math.random() * 0.5); src.stop(at + set[2] + 0.1);
+      if (kind === "snare") entranceBgmToneV433(190, at, 0.1, { type: "triangle", vol: 0.18 * vol, cut: 900 });
+    }
+    // 16칸(한 마디)씩 4마디를 돌며 연주한다. 첫 음은 riser가 끝난 뒤 심벌과 함께 시작.
+    function entranceBgmStepV433(style, n, at, s) {
+      const step = n % 16;
+      const bar = Math.floor(n / 16) % 4;
+      const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+      if (n === 0) entranceBgmHitV433("crash", at);
+      if (style === "fanfare") {
+        // D - G - A - D, 금관 화음 + 팀파니 같은 킥 + 위로 오르는 나팔 선율
+        const roots = [50, 55, 57, 50];
+        const r = roots[bar];
+        if (step === 0 || step === 8) entranceBgmHitV433("kick", at, 0.9);
+        if (step === 4 || step === 12) entranceBgmHitV433("snare", at, 0.7);
+        if (bar === 3 && step >= 12) entranceBgmHitV433("snare", at, 0.4 + (step - 12) * 0.15);
+        if (step % 2 === 0) entranceBgmHitV433("hat", at, 0.5);
+        if ([0, 6, 8, 14].includes(step)) [r + 12, r + 16, r + 19].forEach(m => entranceBgmToneV433(hz(m), at, step === 14 ? s * 2 : s * 5, { detune: [-7, 7], vol: 0.06, cut: 2600, sweep: 900, attack: 0.03 }));
+        if (step % 4 === 0) entranceBgmToneV433(hz(r - 12), at, s * 3.5, { type: "triangle", vol: 0.22, cut: 600 });
+        const mel = [[74, 0, 3], [78, 3, 1], [81, 4, 4], [86, 8, 6], [83, 14, 2]];
+        const mel2 = [[79, 0, 3], [83, 3, 1], [86, 4, 4], [88, 8, 8]];
+        (bar % 2 === 0 ? mel : mel2).forEach(([m, at16, len]) => { if (step === at16) entranceBgmToneV433(hz(m + (r - 50) * (bar === 2 ? 1 : 0)), at, s * len, { detune: [-5, 5], vol: 0.07, cut: 3200, attack: 0.04 }); });
+      } else if (style === "rock") {
+        // E5 E5 C5 D5 파워 코드 + 백비트 드럼
+        const r = [40, 40, 36, 38][bar];
+        if ([0, 3, 8, 10].includes(step)) entranceBgmHitV433("kick", at);
+        if (step === 4 || step === 12) entranceBgmHitV433("snare", at);
+        if (step % 2 === 0) entranceBgmHitV433("hat", at, step % 4 === 0 ? 0.8 : 0.5);
+        if (step % 2 === 0) [r + 12, r + 19, r + 24].forEach(m => entranceBgmToneV433(hz(m), at, s * 1.8, { drive: 6, vol: 0.05, cut: 2200, detune: [-6, 6] }));
+        if (step % 2 === 0) entranceBgmToneV433(hz(r), at, s * 1.6, { type: "square", vol: 0.12, cut: 500 });
+        const lick = [[76, 0], [79, 2], [81, 4], [83, 6], [84, 7], [83, 10], [81, 12]];
+        if (bar === 3) lick.forEach(([m, at16]) => { if (step === at16) entranceBgmToneV433(hz(m - (40 - r)), at, s * 2, { drive: 3, type: "square", vol: 0.05, cut: 3000 }); });
+      } else {
+        // Am - F - C - G, 4박 킥 + 오프비트 베이스 + 신스 코드 + 반짝이는 아르페지오
+        const chords = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]][bar];
+        if (step % 4 === 0) entranceBgmHitV433("kick", at);
+        if (step === 4 || step === 12) entranceBgmHitV433("clap", at);
+        if (step % 4 === 2) { entranceBgmHitV433("open", at); entranceBgmToneV433(hz(chords[0] - 24), at, s * 1.8, { type: "sawtooth", vol: 0.18, cut: 700, q: 4 }); }
+        if (step % 4 === 2 || step === 0) chords.forEach(m => entranceBgmToneV433(hz(m + 12), at, s * 1.5, { detune: [-12, 0, 12], vol: 0.035, cut: 3500, sweep: 1200 }));
+        const arp = [chords[0], chords[1], chords[2], chords[1] + 12];
+        if (step % 2 === 1) entranceBgmToneV433(hz(arp[(step >> 1) % 4] + 24), at, s * 0.9, { type: "square", vol: 0.03, cut: 4500 });
+      }
     }
 
     // Studio preview (&demo=intro&introNo=1066): the example heat with that member in lane 2, replayed in a loop.
@@ -10948,7 +11173,7 @@ function parseBooleanCell(value, defaultValue = false) {
       return Promise.all(todo.map(key => {
         if (!entranceMediaLoadingV401[key]) {
           entranceMediaLoadingV401[key] = db.ref(`seasonSettings/entranceMediaV401/${key}/data`).get()
-            .then(snapshot => { const data = String(snapshot.val() || ""); if (/^data:image\/(gif|jpeg|png|webp);base64,/.test(data)) entranceMediaCacheV401[key] = data; })
+            .then(snapshot => { const data = String(snapshot.val() || ""); if (/^data:(image\/(gif|jpeg|png|webp)|audio\/(mpeg|mp3|mp4|x-m4a|aac|ogg|wav|x-wav|webm));base64,/.test(data)) entranceMediaCacheV401[key] = data; })
             .catch(() => {})
             .finally(() => { delete entranceMediaLoadingV401[key]; });
         }
@@ -11188,7 +11413,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const pendingReq = admin ? renderEntranceRequestsV405(no) : "";
       return `${pendingReq}<section class="obs-card-v392">
           <div class="ent-player-head-v401"><b>#${escapeHtml(no)}</b><span>${escapeHtml(nick || "회원")}</span>${item?.off ? `<small>꺼짐</small>` : images.length ? `<small>${seconds}초 · ${images.length}장</small>` : `<small>짤 없음</small>`}</div>
-          ${previewSrc ? `<div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="등장 짤 미리보기" src="${escapeAttr(previewSrc)}"></iframe></div><p class="obs-hint-v392">방송에 나오는 모습이에요. 계속 다시 보여 줘요.</p>` : ""}
+          ${previewSrc ? `<div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="등장 짤 미리보기" allow="autoplay" src="${escapeAttr(previewSrc)}"></iframe></div><p class="obs-hint-v392">방송에 나오는 모습이에요. 계속 다시 보여 줘요.</p>` : ""}
         </section>
         <section class="obs-card-v392">
           <b class="obs-label-v392">짤 (나오는 순서대로)</b>
@@ -11200,17 +11425,80 @@ function parseBooleanCell(value, defaultValue = false) {
           <details class="ent-url-v401"><summary>인터넷 주소로 넣기</summary><div class="ent-form-row-v399"><input class="mini-input" id="entUrlV401" placeholder="https://...gif" /><button type="button" onclick="addEntranceUrlV401(${no})">넣기</button></div></details>
           ${item && !item.off && images.length ? `<button type="button" class="ghost obs-del-v392 ent-off-v401" onclick="toggleEntranceV399(${no}, false)">이 선수 짤 ${item.builtIn ? "끄기" : "모두 지우기"}</button>` : ""}
           ${item?.off ? `<button type="button" class="ent-off-v401" onclick="toggleEntranceV399(${no}, true)">다시 켜기</button>` : ""}` : `<p class="obs-hint-v392">관리자 계정에서 짤을 올리거나 바꿀 수 있어요.</p>`}
+        </section>
+        ${images.length ? renderEntranceMusicV433(no, item, admin) : ""}`;
+    }
+
+    // v433: 선수별 등장 음악 칸. 기본 곡을 고르거나, 음악 파일을 올리거나, https 주소를 넣는다.
+    const ENTRANCE_MUSIC_MAX_V433 = 3 * 1024 * 1024;
+    function renderEntranceMusicV433(no, item, admin) {
+      const music = cleanEntranceMusicV433(item?.music);
+      const styles = entranceBgmStylesV433();
+      const kind = !music ? "" : styles[music] ? music : entranceMediaKeyV401(music) ? "file" : "url";
+      const now = !music ? "없음 (방송 화면 설정대로)" : styles[music] ? `기본 곡 · ${styles[music].name}` : kind === "file" ? "올린 음악 파일" : "인터넷 주소 음악";
+      const pick = (value, label) => `<button type="button" class="${kind === value ? "is-on" : ""}" onclick="setEntranceMusicV433(${no}, '${value}')" ${entranceBusyV401 ? "disabled" : ""}>${label}</button>`;
+      return `<section class="obs-card-v392" id="entranceMusicV433">
+          <b class="obs-label-v392">🎵 등장 음악</b>
+          <p class="obs-hint-v392">지금: <b>${escapeHtml(now)}</b> · 이 선수 짤이 나오는 동안 흘러나와요.</p>
+          ${admin ? `<div class="obs-row-v392"><span>기본 곡</span><div class="obs-seg-v392">${pick("", "없음")}${Object.keys(styles).map(key => pick(key, styles[key].name)).join("")}</div></div>
+          <label class="ent-upload-v401"><input type="file" accept="audio/*,.mp3,.m4a" onchange="uploadEntranceMusicV433(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />🎵 음악 파일 올리기 (mp3 · 3MB까지)</label>
+          <details class="ent-url-v401"><summary>인터넷 주소로 넣기</summary><div class="ent-form-row-v399"><input class="mini-input" id="entMusicUrlV433" placeholder="https://...mp3" value="${kind === "url" ? escapeAttr(music) : ""}" /><button type="button" onclick="setEntranceMusicV433(${no}, 'url')">넣기</button></div></details>
+          <p class="obs-hint-v392">노래 앞부분 20~30초만 잘라 올리면 빨리 불러와요. 저작권이 있는 노래는 유튜브 방송에서 소리가 막히거나 경고를 받을 수 있어요. 기본 곡은 이 사이트가 직접 만든 음악이라 괜찮아요.</p>` : ""}
         </section>`;
+    }
+    async function writeEntranceMusicV433(no, music) {
+      const db = initFirebase();
+      if (!db || !isAdminUser()) throw new Error("관리자 계정에서만 바꿀 수 있어요.");
+      const item = entranceListV399()[no];
+      if (!item || item.off || !item.images.length) throw new Error("먼저 짤을 넣어 주세요.");
+      const before = cleanEntranceMusicV433(item.music);
+      const value = { images: item.images, seconds: item.seconds, ...(music ? { music } : {}), updatedAt: Date.now() };
+      await writeEntranceV399(no, value);
+      const oldKey = entranceMediaKeyV401(before);
+      if (oldKey && before !== music) await db.ref(SEASON_SETTINGS_PATH).update({ [`entranceMediaV401/${oldKey}`]: null }).catch(() => {});
+    }
+    function setEntranceMusicV433(no, value) {
+      let music = value;
+      if (value === "url") {
+        music = cleanEntranceMusicV433(document.getElementById("entMusicUrlV433")?.value);
+        if (!/^https:/i.test(music)) return alert("https://로 시작하는 음악 주소(mp3)를 넣어 주세요.");
+      } else if (value && !entranceBgmStylesV433()[value]) return;
+      runEntranceV401("저장 중…", () => writeEntranceMusicV433(no, music));
+    }
+    async function uploadEntranceMusicV433(no, input) {
+      const file = input?.files?.[0];
+      if (input) input.value = "";
+      if (!file) return;
+      const db = initFirebase();
+      if (!db || !isAdminUser()) return alert("관리자 계정에서만 올릴 수 있어요.");
+      const type = String(file.type || (/\.m4a$/i.test(file.name) ? "audio/mp4" : /\.mp3$/i.test(file.name) ? "audio/mpeg" : ""));
+      if (!/^audio\/(mpeg|mp3|mp4|x-m4a|aac|ogg|wav|x-wav|webm)$/.test(type)) return alert("mp3나 m4a 음악 파일만 올릴 수 있어요.");
+      if (file.size > ENTRANCE_MUSIC_MAX_V433) return alert(`음악 파일이 ${(file.size / 1024 / 1024).toFixed(1)}MB예요. 3MB까지 올릴 수 있어요. 앞부분 20~30초만 잘라서 올려 주세요.`);
+      await runEntranceV401("음악 올리는 중…", async () => {
+        const data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || "").replace(/^data:[^;]*;/, `data:${type};`));
+          reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
+          reader.readAsDataURL(file);
+        });
+        await ensureSeasonSettingsV401(db);
+        const key = `${no}-m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data, type, no, at: Date.now() });
+        entranceMediaCacheV401[key] = data;
+        await writeEntranceMusicV433(no, `db:${key}`);
+      });
     }
 
     async function saveEntranceListV401(no, images, seconds) {
       const before = entranceListV399()[no];
       const clean = cleanEntranceImagesV399(images);
-      const value = clean.length ? { images: clean, seconds: entranceSecondsV399(seconds), updatedAt: Date.now() } : (before?.builtIn ? { off: true, updatedAt: Date.now() } : null);
+      // v433: the player's entrance music stays with the images; clearing all images clears it too.
+      const music = clean.length ? cleanEntranceMusicV433(before?.music) : "";
+      const value = clean.length ? { images: clean, seconds: entranceSecondsV399(seconds), ...(music ? { music } : {}), updatedAt: Date.now() } : (before?.builtIn ? { off: true, updatedAt: Date.now() } : null);
       await writeEntranceV399(no, value);
       // Media no longer used by this player is removed.
       const db = initFirebase();
-      const gone = (before?.images || []).map(entranceMediaKeyV401).filter(key => key && !clean.includes(`db:${key}`));
+      const gone = [...(before?.images || []), before?.music || ""].map(entranceMediaKeyV401).filter(key => key && !clean.includes(`db:${key}`) && `db:${key}` !== music);
       if (db && gone.length) await db.ref(SEASON_SETTINGS_PATH).update(Object.fromEntries(gone.map(key => [`entranceMediaV401/${key}`, null]))).catch(() => {});
     }
     function entranceCurrentV401(no) {
@@ -15499,6 +15787,11 @@ function normalizePlayerForFinal(player, extra = {}) {
         winSize: (() => { const v = Number(params.get("winsize")); return Number.isFinite(v) && v >= 0.5 && v <= 2 ? v : 1; })(),
         // v407: &winzzal=0 stops the heat winner's 짤 from playing above the WINNER name.
         winZzal: params.get("winzzal") !== "0",
+        // v433: entrance music. No &bgm = each player's own music only; &bgm=fanfare|rock|edm|url = that song for players without one
+        // (&bgmurl= https mp3); &bgm=0 = no music. &bgmvol=0.1~1.
+        bgm: params.get("intro") === "0" || params.get("bgm") === "0" ? "" : (["fanfare", "rock", "edm"].includes(params.get("bgm")) ? params.get("bgm") : (params.get("bgm") === "url" && /^https:\/\//i.test(params.get("bgmurl") || "") ? "url" : "player")),
+        bgmUrl: /^https:\/\//i.test(params.get("bgmurl") || "") ? String(params.get("bgmurl")).slice(0, 500) : "",
+        bgmVol: (() => { const v = Number(params.get("bgmvol")); return Number.isFinite(v) && v >= 0.1 && v <= 1 ? v : 0.6; })(),
         // v429/v430: &theme=xmas|newyear|neon|blue|sakura|halloween|gold picks a skin; &snow=0 stops its falling effect.
         theme: Object.keys(overlayThemesV430()).includes(params.get("theme")) ? params.get("theme") : "",
         snow: params.get("snow") !== "0",
