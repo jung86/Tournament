@@ -11423,7 +11423,28 @@ function parseBooleanCell(value, defaultValue = false) {
 
     // v433: 선수별 등장 음악 칸. 기본 곡을 고르거나, 음악 파일을 올리거나, https 주소를 넣는다.
     const ENTRANCE_MUSIC_FILE_MAX_V433 = 30 * 1024 * 1024;
+    function ensureEntranceMusicStyleV434() {
+      if (document.getElementById("entDraftStyleV434")) return;
+      {
+        const style = document.createElement("style");
+        style.id = "entDraftStyleV434";
+        style.textContent = `
+          .ent-draft-v434{display:flex;flex-direction:column;gap:8px;padding:10px;border:2px solid #facc15;border-radius:12px;background:#fffbeb}
+          .ent-draft-head-v434{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+          .ent-draft-head-v434 b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+          .ent-draft-head-v434 small{flex:none;color:#64748b;font-weight:700}
+          #entWaveV434{width:100%;height:76px;border-radius:8px;cursor:pointer;touch-action:manipulation}
+          #entStartV434{width:100%;accent-color:#ca8a04}
+          .ent-draft-time-v434{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;text-align:center}
+          .ent-draft-time-v434 b{font-size:16px;font-variant-numeric:tabular-nums}
+          .ent-draft-acts-v434{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}
+          .ent-listen-v434{margin-left:6px;padding:2px 10px!important;min-height:0!important;height:auto!important}
+        `;
+        document.head.appendChild(style);
+      }
+    }
     function renderEntranceMusicV433(no, item, admin) {
+      ensureEntranceMusicStyleV434();
       const music = cleanEntranceMusicV433(item?.music);
       const styles = entranceBgmStylesV433();
       const kind = !music ? "" : styles[music] ? music : entranceMediaKeyV401(music) ? "file" : "url";
@@ -11431,12 +11452,12 @@ function parseBooleanCell(value, defaultValue = false) {
       const pick = (value, label) => `<button type="button" class="${kind === value ? "is-on" : ""}" onclick="setEntranceMusicV433(${no}, '${value}')" ${entranceBusyV401 ? "disabled" : ""}>${label}</button>`;
       return `<section class="obs-card-v392" id="entranceMusicV433">
           <b class="obs-label-v392">🎵 등장 음악</b>
-          <p class="obs-hint-v392">지금: <b>${escapeHtml(now)}</b> · 이 선수 짤이 나올 때 ${ENTRANCE_MUSIC_SECONDS_V433}초 동안 나와요.</p>
+          <p class="obs-hint-v392">지금: <b>${escapeHtml(now)}</b> · 이 선수 짤이 나올 때 ${ENTRANCE_MUSIC_SECONDS_V433}초 동안 나와요.${music && kind !== "url" ? ` <button type="button" class="ghost ent-listen-v434" onclick="listenEntranceMusicV434(${no})">▶ 들어보기</button>` : ""}</p>
           ${admin ? `<div class="obs-row-v392"><span>기본 곡</span><div class="obs-seg-v392">${pick("", "없음")}${Object.keys(styles).map(key => pick(key, styles[key].name)).join("")}</div></div>
-          <div class="obs-row-v392"><span>노래 몇 초부터</span><input class="mini-input" id="entMusicStartV433" type="number" min="0" max="600" step="1" value="0" inputmode="numeric" style="max-width:110px" /></div>
-          <label class="ent-upload-v401"><input type="file" accept="audio/*,.mp3,.m4a" onchange="uploadEntranceMusicV433(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />🎵 음악 파일 올리기 (${ENTRANCE_MUSIC_SECONDS_V433}초만 잘라서 올려요)</label>
+          ${renderEntranceMusicDraftV434(no)}
+          <label class="ent-upload-v401"><input type="file" accept="audio/*,.mp3,.m4a" onchange="pickEntranceMusicV434(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />🎵 노래 파일 고르기 (들어보며 ${ENTRANCE_MUSIC_SECONDS_V433}초 구간을 골라요)</label>
           <details class="ent-url-v401"><summary>인터넷 주소로 넣기</summary><div class="ent-form-row-v399"><input class="mini-input" id="entMusicUrlV433" placeholder="https://...mp3" value="${kind === "url" ? escapeAttr(music) : ""}" /><button type="button" onclick="setEntranceMusicV433(${no}, 'url')">넣기</button></div></details>
-          <p class="obs-hint-v392">노래 전체를 골라도 정한 위치부터 ${ENTRANCE_MUSIC_SECONDS_V433}초만 잘라서 저장해요. 하이라이트가 1분 10초부터면 70을 넣어 주세요. 저작권이 있는 노래는 유튜브 방송에서 소리가 막히거나 경고를 받을 수 있어요. 기본 곡은 이 사이트가 직접 만든 음악이라 괜찮아요.</p>` : ""}
+          <p class="obs-hint-v392">노래 전체를 고르면 파형이 나와요. 노란 칸을 옮기며 들어보고, 마음에 드는 ${ENTRANCE_MUSIC_SECONDS_V433}초를 저장하면 그 부분만 잘라서 올려요. 저작권이 있는 노래는 유튜브 방송에서 소리가 막히거나 경고를 받을 수 있어요. 기본 곡은 이 사이트가 직접 만든 음악이라 괜찮아요.</p>` : ""}
         </section>`;
     }
     async function writeEntranceMusicV433(no, music) {
@@ -11460,15 +11481,9 @@ function parseBooleanCell(value, defaultValue = false) {
     }
     // Any song file is cut to a short WAV (mono, 22 kHz, ENTRANCE_MUSIC_SECONDS_V433 seconds from the chosen start, faded at the end),
     // so it stays about 200 KB in the database and loads at once on the broadcast screen.
-    async function trimEntranceMusicV433(file, startSec) {
-      const AC = window.AudioContext || window.webkitAudioContext;
+    async function trimEntranceMusicV433(decoded, startSec) {
       const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-      if (!AC || !OAC) throw new Error("이 브라우저에서는 음악을 자를 수 없어요. 크롬에서 해 주세요.");
-      const ctx = new AC();
-      let decoded;
-      try { decoded = await ctx.decodeAudioData(await file.arrayBuffer()); }
-      catch (error) { throw new Error("이 음악 파일은 열 수 없어요. mp3나 m4a 파일로 올려 주세요."); }
-      finally { ctx.close?.().catch(() => {}); }
+      if (!OAC) throw new Error("이 브라우저에서는 음악을 자를 수 없어요. 크롬에서 해 주세요.");
       const start = Math.max(0, Math.min(Number(startSec) || 0, Math.max(0, decoded.duration - 1)));
       const len = Math.min(ENTRANCE_MUSIC_SECONDS_V433, decoded.duration - start);
       const rate = 22050;
@@ -11494,24 +11509,176 @@ function parseBooleanCell(value, defaultValue = false) {
       for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
       return `data:audio/wav;base64,${btoa(bin)}`;
     }
-    async function uploadEntranceMusicV433(no, input) {
+    /* v434: 노래를 고르면 바로 올리지 않고 파형과 노란 5초 칸을 보여 준다. 칸을 옮기며(슬라이더, 파형 누르기, ±1초) 들어보고
+       "이 구간 저장"을 누를 때 그 5초만 잘라 올린다. 고른 노래는 이 기기 메모리에만 있다. */
+    let entranceMusicDraftV434 = null;
+    const entranceListenV434 = { ctx: null, src: null, timer: 0, startedAt: 0, from: 0 };
+    function entranceListenCtxV434() {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      if (!entranceListenV434.ctx) entranceListenV434.ctx = new AC();
+      if (entranceListenV434.ctx.state === "suspended") entranceListenV434.ctx.resume().catch(() => {});
+      return entranceListenV434.ctx;
+    }
+    function entranceTimeV434(sec) {
+      const t = Math.max(0, Number(sec) || 0);
+      return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}${t % 1 >= 0.05 ? `.${Math.floor((t % 1) * 10)}` : ""}`;
+    }
+    async function pickEntranceMusicV434(no, input) {
       const file = input?.files?.[0];
       if (input) input.value = "";
       if (!file) return;
-      const db = initFirebase();
-      if (!db || !isAdminUser()) return alert("관리자 계정에서만 올릴 수 있어요.");
+      if (!isAdminUser()) return alert("관리자 계정에서만 올릴 수 있어요.");
       if (!/^audio\//.test(String(file.type || "")) && !/\.(mp3|m4a|aac|wav|ogg)$/i.test(file.name)) return alert("음악 파일(mp3, m4a 등)만 올릴 수 있어요.");
       if (file.size > ENTRANCE_MUSIC_FILE_MAX_V433) return alert(`음악 파일이 ${(file.size / 1024 / 1024).toFixed(0)}MB예요. 30MB까지 올릴 수 있어요.`);
-      const startSec = Number(document.getElementById("entMusicStartV433")?.value) || 0;
-      await runEntranceV401(`음악 ${ENTRANCE_MUSIC_SECONDS_V433}초 자르는 중…`, async () => {
-        const data = await trimEntranceMusicV433(file, startSec);
+      const ctx = entranceListenCtxV434();
+      if (!ctx) return alert("이 브라우저에서는 음악을 열 수 없어요. 크롬에서 해 주세요.");
+      stopEntranceListenV434();
+      entranceBusyV401 = "노래 여는 중…";
+      refreshEntrancePageV401();
+      try {
+        const buffer = await new Promise((resolve, reject) => file.arrayBuffer().then(data => ctx.decodeAudioData(data, resolve, reject), reject));
+        const ch = buffer.getChannelData(0);
+        const bins = 240;
+        const per = Math.max(1, Math.floor(ch.length / bins));
+        const peaks = [];
+        for (let i = 0; i < bins; i += 1) {
+          let max = 0;
+          for (let j = i * per; j < Math.min(ch.length, (i + 1) * per); j += 16) max = Math.max(max, Math.abs(ch[j]));
+          peaks.push(max);
+        }
+        const top = Math.max(0.01, ...peaks);
+        entranceMusicDraftV434 = { no, name: String(file.name || "노래").slice(0, 60), buffer, peaks: peaks.map(v => v / top), start: 0 };
+      } catch (error) {
+        alert("이 음악 파일은 열 수 없어요. mp3나 m4a 파일로 골라 주세요.");
+      }
+      entranceBusyV401 = "";
+      refreshEntrancePageV401();
+    }
+    function entranceDraftMaxV434(d = entranceMusicDraftV434) {
+      return d ? Math.max(0, d.buffer.duration - Math.min(ENTRANCE_MUSIC_SECONDS_V433, d.buffer.duration)) : 0;
+    }
+    function renderEntranceMusicDraftV434(no) {
+      const d = entranceMusicDraftV434;
+      if (!d || d.no !== no) return "";
+      const max = entranceDraftMaxV434(d);
+      setTimeout(drawEntranceWaveV434, 0);
+
+      return `<div class="ent-draft-v434" id="entDraftV434">
+          <div class="ent-draft-head-v434"><b>🎵 ${escapeHtml(d.name)}</b><small>전체 ${entranceTimeV434(d.buffer.duration)}</small></div>
+          <canvas id="entWaveV434" width="720" height="90" onclick="clickEntranceWaveV434(event)" aria-label="노래 파형, 눌러서 위치 고르기"></canvas>
+          <input type="range" id="entStartV434" min="0" max="${max.toFixed(1)}" step="0.1" value="${d.start.toFixed(1)}" oninput="setEntranceDraftStartV434(this.value)" aria-label="시작 위치" />
+          <div class="ent-draft-time-v434"><button type="button" class="ghost" onclick="nudgeEntranceDraftV434(-1)">◀ 1초</button><b id="entStartLabelV434">${entranceTimeV434(d.start)} ~ ${entranceTimeV434(d.start + Math.min(ENTRANCE_MUSIC_SECONDS_V433, d.buffer.duration))}</b><button type="button" class="ghost" onclick="nudgeEntranceDraftV434(1)">1초 ▶</button></div>
+          <div class="ent-draft-acts-v434"><button type="button" class="ghost" id="entListenBtnV434" onclick="entranceListenV434.src ? stopEntranceListenV434() : listenEntranceDraftV434()">▶ ${ENTRANCE_MUSIC_SECONDS_V433}초 들어보기</button><button type="button" onclick="saveEntranceDraftV434()" ${entranceBusyV401 ? "disabled" : ""}>✓ 이 구간 저장</button><button type="button" class="ghost" onclick="cancelEntranceDraftV434()">취소</button></div>
+        </div>`;
+    }
+    function drawEntranceWaveV434(playAt = -1) {
+      const d = entranceMusicDraftV434;
+      const canvas = document.getElementById("entWaveV434");
+      if (!d || !canvas) return;
+      const g = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height, dur = d.buffer.duration || 1;
+      g.clearRect(0, 0, w, h);
+      g.fillStyle = "#0f172a"; g.fillRect(0, 0, w, h);
+      const x0 = d.start / dur * w, x1 = Math.min(dur, d.start + ENTRANCE_MUSIC_SECONDS_V433) / dur * w;
+      g.fillStyle = "rgba(250,204,21,.28)"; g.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+      const bw = w / d.peaks.length;
+      d.peaks.forEach((v, i) => {
+        const x = i * bw, in5 = x + bw > x0 && x < x1;
+        g.fillStyle = in5 ? "#facc15" : "#64748b";
+        const bh = Math.max(2, v * (h - 10));
+        g.fillRect(x + 0.5, (h - bh) / 2, Math.max(1, bw - 1), bh);
+      });
+      g.strokeStyle = "#facc15"; g.lineWidth = 3; g.strokeRect(x0 + 1.5, 1.5, Math.max(2, x1 - x0 - 3), h - 3);
+      if (playAt >= 0) { g.fillStyle = "#fff"; g.fillRect(playAt / dur * w - 1, 0, 3, h); }
+    }
+    function setEntranceDraftStartV434(value, fromCode = false) {
+      const d = entranceMusicDraftV434;
+      if (!d) return;
+      d.start = Math.round(Math.max(0, Math.min(entranceDraftMaxV434(d), Number(value) || 0)) * 10) / 10;
+      const label = document.getElementById("entStartLabelV434");
+      if (label) label.textContent = `${entranceTimeV434(d.start)} ~ ${entranceTimeV434(d.start + Math.min(ENTRANCE_MUSIC_SECONDS_V433, d.buffer.duration))}`;
+      const range = document.getElementById("entStartV434");
+      if (range && fromCode) range.value = d.start.toFixed(1);
+      if (entranceListenV434.src) listenEntranceDraftV434();
+      else drawEntranceWaveV434();
+    }
+    function nudgeEntranceDraftV434(step) {
+      if (entranceMusicDraftV434) setEntranceDraftStartV434(entranceMusicDraftV434.start + step, true);
+    }
+    function clickEntranceWaveV434(event) {
+      const d = entranceMusicDraftV434;
+      const canvas = event.currentTarget;
+      if (!d || !canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const at = (event.clientX - rect.left) / Math.max(1, rect.width) * d.buffer.duration;
+      // The tap point becomes the middle of the 5-second window.
+      setEntranceDraftStartV434(at - ENTRANCE_MUSIC_SECONDS_V433 / 2, true);
+    }
+    function stopEntranceListenV434() {
+      const l = entranceListenV434;
+      cancelAnimationFrame(l.timer);
+      if (l.src) { try { l.src.onended = null; l.src.stop(); } catch (error) {} }
+      l.src = null;
+      const btn = document.getElementById("entListenBtnV434");
+      if (btn) btn.textContent = `▶ ${ENTRANCE_MUSIC_SECONDS_V433}초 들어보기`;
+      drawEntranceWaveV434();
+    }
+    function listenEntranceDraftV434() {
+      const d = entranceMusicDraftV434;
+      const ctx = entranceListenCtxV434();
+      if (!d || !ctx) return;
+      const l = entranceListenV434;
+      stopEntranceListenV434();
+      const len = Math.min(ENTRANCE_MUSIC_SECONDS_V433, d.buffer.duration - d.start);
+      const src = ctx.createBufferSource();
+      const g = ctx.createGain();
+      src.buffer = d.buffer;
+      const t = ctx.currentTime;
+      g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(1, t + Math.max(0, len - 0.6)); g.gain.linearRampToValueAtTime(0, t + len);
+      src.connect(g); g.connect(ctx.destination);
+      src.start(t, d.start, len);
+      src.onended = () => { if (l.src === src) stopEntranceListenV434(); };
+      l.src = src; l.startedAt = t; l.from = d.start;
+      const btn = document.getElementById("entListenBtnV434");
+      if (btn) btn.textContent = "⏹ 멈추기";
+      const frame = () => {
+        if (l.src !== src) return;
+        drawEntranceWaveV434(l.from + (ctx.currentTime - l.startedAt));
+        l.timer = requestAnimationFrame(frame);
+      };
+      frame();
+    }
+    function cancelEntranceDraftV434() {
+      stopEntranceListenV434();
+      entranceMusicDraftV434 = null;
+      refreshEntrancePageV401();
+    }
+    async function saveEntranceDraftV434() {
+      const d = entranceMusicDraftV434;
+      const db = initFirebase();
+      if (!d) return;
+      if (!db || !isAdminUser()) return alert("관리자 계정에서만 올릴 수 있어요.");
+      stopEntranceListenV434();
+      await runEntranceV401(`음악 ${ENTRANCE_MUSIC_SECONDS_V433}초 올리는 중…`, async () => {
+        const data = await trimEntranceMusicV433(d.buffer, d.start);
         await ensureSeasonSettingsV401(db);
-        const key = `${no}-m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data, type: "audio/wav", no, at: Date.now() });
+        const key = `${d.no}-m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+        await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data, type: "audio/wav", no: d.no, at: Date.now() });
         entranceMediaCacheV401[key] = data;
-        await writeEntranceMusicV433(no, `db:${key}`);
+        await writeEntranceMusicV433(d.no, `db:${key}`);
+        entranceMusicDraftV434 = null;
       });
     }
+    // Plays the player's saved music for 5 seconds, the way the broadcast does.
+    async function listenEntranceMusicV434(no) {
+      const music = cleanEntranceMusicV433(entranceListV399()[no]?.music);
+      if (!music) return;
+      const key = entranceMediaKeyV401(music);
+      if (key && !entranceMediaCacheV401[key]) await loadEntranceMediaV401([key]);
+      entranceBgmPlayV433(entranceBgmStylesV433()[music] ? { key: music, synth: music } : { key: music, src: key ? entranceMediaCacheV401[key] || "" : music });
+    }
+
 
 
     async function saveEntranceListV401(no, images, seconds) {
