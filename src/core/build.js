@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 432,
-    label: "BUILD v432 GOLD THEME",
-    title: "MINI4WD TOURNAMENT MAKER - v432 GOLD THEME",
+    version: 433,
+    label: "BUILD v433 ENTRANCE MUSIC",
+    title: "MINI4WD TOURNAMENT MAKER - v433 ENTRANCE MUSIC",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 432,
-      app: 432,
+      build: 433,
+      app: 433,
       css: 365,
       operatorMobileCss: 358,
       og: 51
