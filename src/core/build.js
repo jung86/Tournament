@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 434,
-    label: "BUILD v434 MUSIC TRIM",
-    title: "MINI4WD TOURNAMENT MAKER - v434 MUSIC TRIM",
+    version: 435,
+    label: "BUILD v435 MEMBER MUSIC",
+    title: "MINI4WD TOURNAMENT MAKER - v435 MEMBER MUSIC",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 434,
-      app: 434,
+      build: 435,
+      app: 435,
       css: 365,
       operatorMobileCss: 358,
       og: 51

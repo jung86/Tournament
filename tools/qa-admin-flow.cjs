@@ -762,7 +762,7 @@ async function inspectMembersV331(page, failures, viewport) {
     const thumb = !!document.querySelector("#entrancePageV401 img.ent-thumb-v399");
     await approveEntranceRequestV405(1003);
     const after = { flag: store.members[1003]?.entranceAtV405 ?? null, status: store.memberAccounts.u2.entranceV405[1003]?.status, live: (store.seasonSettings?.entranceV399?.[1003]?.images || []).length };
-    const empty = /승인 기다리는 짤이 없어요/.test(document.getElementById("entrancePageV401")?.innerText || "");
+    const empty = /승인 기다리는 짤 · 음악이 없어요/.test(document.getElementById("entrancePageV401")?.innerText || "");
     renderHomeMenuV326();
     const tile = /짤 승인/.test(app.innerText);
     history.replaceState(null, "", keepHash || "#");
