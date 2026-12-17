@@ -10727,11 +10727,12 @@ function parseBooleanCell(value, defaultValue = false) {
       entranceBgmStopV433(0.25);
     }
 
-    /* v433: 선수 등장 배경음악 — 짤이 나오는 동안 음악을 틀고, 그 조의 마지막 선수 짤이 끝나면 천천히 줄여 끈다.
+    /* v433: 선수 등장 음악 — 선수 짤이 나올 때마다 그 선수 음악을 처음부터 5초(ENTRANCE_MUSIC_SECONDS_V433) 틀고 빠르게 줄여 끈다.
        선수마다 음악을 정할 수 있다(entranceV399/{번호}.music = 기본 곡 이름 | "db:키"(올린 파일, entranceMediaV401) | https 주소).
        선수 음악이 없으면 방송 화면 설정(&bgm=fanfare|rock|edm|url, &bgmurl=)의 곡을, 그것도 없으면 조용히 둔다. &bgm=0이면 모두 끈다.
        기본 곡(팡파르·록·EDM)은 파일 없이 브라우저(Web Audio)가 직접 연주하므로 저작권 걱정이 없다.
        OBS 브라우저 소스는 자동 재생이 허용되어 있어 바로 소리가 난다(OBS 오디오 믹서에서 그 소스 소리를 조절). */
+    const ENTRANCE_MUSIC_SECONDS_V433 = 5;
     const entranceBgmV433 = { ctx: null, comp: null, out: null, noise: null, sess: null, timer: 0, audio: null, stopTimer: 0, key: "" };
     function entranceBgmStylesV433() {
       return {
@@ -10761,17 +10762,13 @@ function parseBooleanCell(value, defaultValue = false) {
       const b = entranceBgmV433;
       if (!track) { entranceBgmStopV433(0.6); return; }
       const vol = getBroadcastOverlayOptionsV301().bgmVol;
-      clearTimeout(b.stopTimer);
-      b.stopTimer = 0;
-      const same = b.key === track.key && ((track.src && b.audio && !b.audio.paused) || (track.synth && b.timer));
-      if (!same) entranceBgmStopV433(0.3);
-      clearTimeout(b.stopTimer);
-      b.stopTimer = 0;
+      // Every player gets their own short burst from the start of the song: at most ENTRANCE_MUSIC_SECONDS_V433, then a quick fade.
+      entranceBgmStopV433(0.2);
       b.key = track.key;
+      b.stopTimer = setTimeout(() => entranceBgmStopV433(0.7), Math.max(1, ENTRANCE_MUSIC_SECONDS_V433 - 0.7) * 1000);
       if (track.src) {
-        if (same) { clearInterval(b.audio._fade); b.audio.volume = vol; return; }
         const audio = b.audio = new Audio(track.src);
-        audio.loop = true;
+        audio.loop = false;
         audio.volume = vol;
         audio.play().catch(() => {});
         return;
@@ -10792,11 +10789,6 @@ function parseBooleanCell(value, defaultValue = false) {
       }
       if (b.ctx.state === "suspended") b.ctx.resume().catch(() => {});
       const now = b.ctx.currentTime;
-      if (same) {
-        b.sess.out.gain.cancelScheduledValues(now);
-        b.sess.out.gain.setValueAtTime(0.55 * vol, now);
-        return;
-      }
       // Each song gets its own output, so a fading song and the next one never share a volume or a beat clock.
       const sess = { out: b.ctx.createGain(), style: track.synth, step: 0, next: now + 0.08 };
       sess.out.gain.setValueAtTime(0.55 * vol, now);
@@ -11430,7 +11422,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     // v433: 선수별 등장 음악 칸. 기본 곡을 고르거나, 음악 파일을 올리거나, https 주소를 넣는다.
-    const ENTRANCE_MUSIC_MAX_V433 = 3 * 1024 * 1024;
+    const ENTRANCE_MUSIC_FILE_MAX_V433 = 30 * 1024 * 1024;
     function renderEntranceMusicV433(no, item, admin) {
       const music = cleanEntranceMusicV433(item?.music);
       const styles = entranceBgmStylesV433();
@@ -11439,11 +11431,12 @@ function parseBooleanCell(value, defaultValue = false) {
       const pick = (value, label) => `<button type="button" class="${kind === value ? "is-on" : ""}" onclick="setEntranceMusicV433(${no}, '${value}')" ${entranceBusyV401 ? "disabled" : ""}>${label}</button>`;
       return `<section class="obs-card-v392" id="entranceMusicV433">
           <b class="obs-label-v392">🎵 등장 음악</b>
-          <p class="obs-hint-v392">지금: <b>${escapeHtml(now)}</b> · 이 선수 짤이 나오는 동안 흘러나와요.</p>
+          <p class="obs-hint-v392">지금: <b>${escapeHtml(now)}</b> · 이 선수 짤이 나올 때 ${ENTRANCE_MUSIC_SECONDS_V433}초 동안 나와요.</p>
           ${admin ? `<div class="obs-row-v392"><span>기본 곡</span><div class="obs-seg-v392">${pick("", "없음")}${Object.keys(styles).map(key => pick(key, styles[key].name)).join("")}</div></div>
-          <label class="ent-upload-v401"><input type="file" accept="audio/*,.mp3,.m4a" onchange="uploadEntranceMusicV433(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />🎵 음악 파일 올리기 (mp3 · 3MB까지)</label>
+          <div class="obs-row-v392"><span>노래 몇 초부터</span><input class="mini-input" id="entMusicStartV433" type="number" min="0" max="600" step="1" value="0" inputmode="numeric" style="max-width:110px" /></div>
+          <label class="ent-upload-v401"><input type="file" accept="audio/*,.mp3,.m4a" onchange="uploadEntranceMusicV433(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />🎵 음악 파일 올리기 (${ENTRANCE_MUSIC_SECONDS_V433}초만 잘라서 올려요)</label>
           <details class="ent-url-v401"><summary>인터넷 주소로 넣기</summary><div class="ent-form-row-v399"><input class="mini-input" id="entMusicUrlV433" placeholder="https://...mp3" value="${kind === "url" ? escapeAttr(music) : ""}" /><button type="button" onclick="setEntranceMusicV433(${no}, 'url')">넣기</button></div></details>
-          <p class="obs-hint-v392">노래 앞부분 20~30초만 잘라 올리면 빨리 불러와요. 저작권이 있는 노래는 유튜브 방송에서 소리가 막히거나 경고를 받을 수 있어요. 기본 곡은 이 사이트가 직접 만든 음악이라 괜찮아요.</p>` : ""}
+          <p class="obs-hint-v392">노래 전체를 골라도 정한 위치부터 ${ENTRANCE_MUSIC_SECONDS_V433}초만 잘라서 저장해요. 하이라이트가 1분 10초부터면 70을 넣어 주세요. 저작권이 있는 노래는 유튜브 방송에서 소리가 막히거나 경고를 받을 수 있어요. 기본 곡은 이 사이트가 직접 만든 음악이라 괜찮아요.</p>` : ""}
         </section>`;
     }
     async function writeEntranceMusicV433(no, music) {
@@ -11465,29 +11458,61 @@ function parseBooleanCell(value, defaultValue = false) {
       } else if (value && !entranceBgmStylesV433()[value]) return;
       runEntranceV401("저장 중…", () => writeEntranceMusicV433(no, music));
     }
+    // Any song file is cut to a short WAV (mono, 22 kHz, ENTRANCE_MUSIC_SECONDS_V433 seconds from the chosen start, faded at the end),
+    // so it stays about 200 KB in the database and loads at once on the broadcast screen.
+    async function trimEntranceMusicV433(file, startSec) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!AC || !OAC) throw new Error("이 브라우저에서는 음악을 자를 수 없어요. 크롬에서 해 주세요.");
+      const ctx = new AC();
+      let decoded;
+      try { decoded = await ctx.decodeAudioData(await file.arrayBuffer()); }
+      catch (error) { throw new Error("이 음악 파일은 열 수 없어요. mp3나 m4a 파일로 올려 주세요."); }
+      finally { ctx.close?.().catch(() => {}); }
+      const start = Math.max(0, Math.min(Number(startSec) || 0, Math.max(0, decoded.duration - 1)));
+      const len = Math.min(ENTRANCE_MUSIC_SECONDS_V433, decoded.duration - start);
+      const rate = 22050;
+      const off = new OAC(1, Math.ceil(len * rate), rate);
+      const src = off.createBufferSource();
+      src.buffer = decoded;
+      const g = off.createGain();
+      g.gain.setValueAtTime(1, 0);
+      g.gain.setValueAtTime(1, Math.max(0, len - 0.6));
+      g.gain.linearRampToValueAtTime(0, len);
+      src.connect(g); g.connect(off.destination);
+      src.start(0, start, len);
+      const pcm = (await off.startRendering()).getChannelData(0);
+      const bytes = new DataView(new ArrayBuffer(44 + pcm.length * 2));
+      const text = (at, str) => [...str].forEach((c, i) => bytes.setUint8(at + i, c.charCodeAt(0)));
+      text(0, "RIFF"); bytes.setUint32(4, 36 + pcm.length * 2, true); text(8, "WAVE"); text(12, "fmt ");
+      bytes.setUint32(16, 16, true); bytes.setUint16(20, 1, true); bytes.setUint16(22, 1, true);
+      bytes.setUint32(24, rate, true); bytes.setUint32(28, rate * 2, true); bytes.setUint16(32, 2, true); bytes.setUint16(34, 16, true);
+      text(36, "data"); bytes.setUint32(40, pcm.length * 2, true);
+      pcm.forEach((v, i) => bytes.setInt16(44 + i * 2, Math.max(-1, Math.min(1, v)) * 32767, true));
+      let bin = "";
+      const u8 = new Uint8Array(bytes.buffer);
+      for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+      return `data:audio/wav;base64,${btoa(bin)}`;
+    }
     async function uploadEntranceMusicV433(no, input) {
       const file = input?.files?.[0];
       if (input) input.value = "";
       if (!file) return;
       const db = initFirebase();
       if (!db || !isAdminUser()) return alert("관리자 계정에서만 올릴 수 있어요.");
-      const type = String(file.type || (/\.m4a$/i.test(file.name) ? "audio/mp4" : /\.mp3$/i.test(file.name) ? "audio/mpeg" : ""));
-      if (!/^audio\/(mpeg|mp3|mp4|x-m4a|aac|ogg|wav|x-wav|webm)$/.test(type)) return alert("mp3나 m4a 음악 파일만 올릴 수 있어요.");
-      if (file.size > ENTRANCE_MUSIC_MAX_V433) return alert(`음악 파일이 ${(file.size / 1024 / 1024).toFixed(1)}MB예요. 3MB까지 올릴 수 있어요. 앞부분 20~30초만 잘라서 올려 주세요.`);
-      await runEntranceV401("음악 올리는 중…", async () => {
-        const data = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || "").replace(/^data:[^;]*;/, `data:${type};`));
-          reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
-          reader.readAsDataURL(file);
-        });
+      if (!/^audio\//.test(String(file.type || "")) && !/\.(mp3|m4a|aac|wav|ogg)$/i.test(file.name)) return alert("음악 파일(mp3, m4a 등)만 올릴 수 있어요.");
+      if (file.size > ENTRANCE_MUSIC_FILE_MAX_V433) return alert(`음악 파일이 ${(file.size / 1024 / 1024).toFixed(0)}MB예요. 30MB까지 올릴 수 있어요.`);
+      const startSec = Number(document.getElementById("entMusicStartV433")?.value) || 0;
+      await runEntranceV401(`음악 ${ENTRANCE_MUSIC_SECONDS_V433}초 자르는 중…`, async () => {
+        const data = await trimEntranceMusicV433(file, startSec);
         await ensureSeasonSettingsV401(db);
         const key = `${no}-m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data, type, no, at: Date.now() });
+        await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data, type: "audio/wav", no, at: Date.now() });
         entranceMediaCacheV401[key] = data;
         await writeEntranceMusicV433(no, `db:${key}`);
       });
     }
+
 
     async function saveEntranceListV401(no, images, seconds) {
       const before = entranceListV399()[no];
