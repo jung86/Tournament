@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 438,
-    label: "BUILD v438 CLASS WIN RATE",
-    title: "MINI4WD TOURNAMENT MAKER - v438 CLASS WIN RATE",
+    version: 439,
+    label: "BUILD v439 TODAY NICK SYNC",
+    title: "MINI4WD TOURNAMENT MAKER - v439 TODAY NICK SYNC",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 438,
-      app: 438,
+      build: 439,
+      app: 439,
       css: 365,
       operatorMobileCss: 358,
       og: 51
