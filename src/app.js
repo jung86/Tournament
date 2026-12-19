@@ -9451,7 +9451,20 @@ function parseBooleanCell(value, defaultValue = false) {
       };
       watch("members", value => { memberCacheV331 = value; memberLoadedV331 = true; scheduleMemberNameLoginSyncV426(); });
       if (isAdminUser()) watch("memberPrivate", value => { memberRealNamesV331 = value; scheduleMemberNameLoginSyncV426(); });
-      if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => { memberCheckinsV331 = value; });
+      if (venueId) watch(`checkins/${venueId}/${memberTodayKeyV331()}`, value => {
+        // v438: a member who changes 오늘 닉네임 on the member page after checking in renames their line and running heats.
+        const before = memberCheckinsV331 || {};
+        memberCheckinsV331 = value;
+        Object.keys(value).forEach(no => {
+          const nick = String(value[no]?.nickname || "").trim();
+          const old = String(before[no]?.nickname || "").trim();
+          if (nick && old && nick !== old) {
+            renameDraftMemberLineV339(Number(no), nick);
+            // Only the browser that runs the tournament saves the running state, so a second screen never takes the lease.
+            if (typeof window.operatorLeaseIsMineV438 === "function" && window.operatorLeaseIsMineV438()) renameRunningMemberV438(Number(no), nick);
+          }
+        });
+      });
     }
 
     /* v426: 본명 로그인. memberNameLogin/{sha256 of the name}/{no} = { email } (same key as join/join.js nameLoginKey).
@@ -12400,11 +12413,45 @@ html body #addMemberV368 .add-member-actions-v368 button.ghost{background:#fff!i
       try {
         await db.ref(`members/${no}/nickname`).set(nickname);
         member.nickname = nickname;
+        // v438: 오늘 참석한 회원이면 오늘 이름(참석 기록의 닉네임)과 지금 대회 안의 이름도 같이 바꾼다.
+        // 참석 기록의 닉네임이 회원 닉네임보다 먼저 쓰여서, 이것을 안 바꾸면 대회·방송·기록에 예전 이름이 남는다.
+        if (memberCheckinsV331[no]) {
+          await checkInMemberByOperatorV338(no, nickname);
+          memberCheckinsV331[no] = { ...memberCheckinsV331[no], nickname };
+        }
+        renameDraftMemberLineV339(no, nickname);
+        if (typeof window.operatorLeaseIsMineV438 === "function" && window.operatorLeaseIsMineV438()) renameRunningMemberV438(no, nickname);
         refreshMemberViewsV331();
       } catch (error) {
         console.warn("member nickname update failed", error);
         showError("닉네임을 바꾸지 못했어요.");
       }
+    }
+
+    // v438: a member renamed while the tournament runs keeps racing under the new name (heats, final, OBS, saved results).
+    function renameRunningMemberV438(no, nickname) {
+      if (String(state.tournament?.status || "") !== "running") return false;
+      const target = Number(no);
+      let changed = false;
+      const seen = new Set();
+      const walk = value => {
+        if (!value || typeof value !== "object" || seen.has(value)) return;
+        seen.add(value);
+        if (Array.isArray(value)) { value.forEach(walk); return; }
+        if (!value.isEmptyLane && typeof value.name === "string") {
+          const ownNo = memberNoFromIdV331(value.sourcePlayerId || value.originalPlayerId || value.basePlayerId || value.id) || memberNoFromIdV331(value.id);
+          if (ownNo === target && (value.name !== nickname || (value.nickname != null && value.nickname !== nickname))) {
+            value.name = nickname;
+            if (value.nickname != null) value.nickname = nickname;
+            changed = true;
+          }
+        }
+        Object.keys(value).forEach(key => walk(value[key]));
+      };
+      walk(state.qualifierRounds);
+      walk(state.finalRace);
+      if (changed) { saveLiveState(); }
+      return changed;
     }
 
     // v426: admins fix a member's real name (memberPrivate/{no}/realName). A guardian logs in with it, so the
@@ -20118,6 +20165,9 @@ function stopLiveLobbyRealtimeV50() {
         const until = leaseUntilV178(lease);
         return !lease || !until || firebaseServerNowV279() > until;
       }
+
+      // v438: lets code outside this block ask, without side effects, whether this browser runs the tournament now.
+      window.operatorLeaseIsMineV438 = () => { try { return isOperationLeaseLoadedV278() && isLeaseMineV178(); } catch (error) { return false; } };
 
       function isLeaseMineV178(lease = cachedOperationLeaseV278()) {
         if (!lease || isLeaseExpiredV178(lease)) return false;

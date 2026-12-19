@@ -418,6 +418,33 @@
     ui.error = "";
     ui.message = nick && nick !== member.nickname ? `${member.nickname} → 오늘은 "${nick}"(으)로 나가요. 내 QR과 참석에 같이 들어가요.` : `${member.nickname} 오늘 닉네임을 원래대로 했어요.`;
     render();
+    sendTodayNick(no, nick || member.nickname);
+  }
+
+  // v438: 이미 참석을 누른 뒤 오늘 닉네임을 바꾸면 경기장 참석 기록에도 새 이름을 보낸다. 운영 화면이 그 이름으로
+  // 대회 명단과 진행 중인 경기 이름을 바꾼다. 참석 기록은 경기장 QR 키가 있어야 쓸 수 있어서, QR로 들어온 때만 보낼 수 있다.
+  async function sendTodayNick(no, nickname) {
+    const uid = auth.currentUser?.uid;
+    if (!uid || !nickname) return;
+    if (!ui.checkin) {
+      ui.message += " 이미 참석을 눌렀다면 경기장 QR을 다시 찍고 바꿔 주세요. 그래야 오늘 경기에 바로 들어가요.";
+      return render();
+    }
+    const path = `checkins/${ui.checkin.venueId}/${todayKST()}/${no}`;
+    try {
+      const current = await db.ref(path).get().then(snap => snap.val()).catch(() => null);
+      if (!current) return;
+      if (String(current.nickname || "") === nickname) return;
+      const next = { ownerUid: uid, nickname, k: ui.checkin.key, at: TS };
+      ["garageId", "garageNo", "inspected"].forEach(key => { if (current[key] != null) next[key] = current[key]; });
+      await db.ref(path).set(next);
+      ui.checkedIn[no] = { nickname };
+      ui.message = `오늘 경기에 "${nickname}"(으)로 바꿔 보냈어요.`;
+    } catch (error) {
+      console.warn("today nick send failed", error);
+      ui.message += " 경기장에 보내지 못했어요. 경기장 QR을 다시 찍고 바꿔 주세요.";
+    }
+    render();
   }
 
   /* v418: team-name autocomplete. Any input with data-team-suggest shows the team names already in use
