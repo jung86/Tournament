@@ -10690,6 +10690,8 @@ function parseBooleanCell(value, defaultValue = false) {
         <div class="ent-body-v402"><div class="ent-media-v399" id="entranceMediaV399"></div>${carOn ? entranceCarHtmlV423(item.car) : ""}${career}</div>
         <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong><em>#${escapeHtml(item.no)}</em> ${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
       </div>`;
+      fitEntranceCardV440();
+      layer.querySelectorAll(".ent-car-v423 img").forEach(img => img.addEventListener("load", fitEntranceCardV440));
       const total = item.seconds * 1000;
       const each = total / item.images.length;
       item.images.forEach((src, index) => entranceTimersV399.push(setTimeout(() => showEntranceMediaV399(src), index * each)));
@@ -10713,13 +10715,54 @@ function parseBooleanCell(value, defaultValue = false) {
       const day = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
       const base = `checkins/${venue}/${day}/${no}`;
       try {
-        const id = (await db.ref(`${base}/garageId`).get()).val();
+        let id = (await db.ref(`${base}/garageId`).get().catch(() => null))?.val();
+        let owner = null;
+        if (/^[-_A-Za-z0-9]{20}$/.test(String(id || ""))) owner = (await db.ref(`${base}/garageNo`).get().catch(() => null))?.val();
+        // v440: 오늘 참석할 때 차를 고르지 않았으면, 관리자가 승인한 그 선수의 차(seasonSettings/entranceCarV440)를 쓴다.
+        else id = await entranceCarPointerV440(db, no);
         if (!/^[-_A-Za-z0-9]{20}$/.test(String(id || ""))) return null;
-        const owner = (await db.ref(`${base}/garageNo`).get().catch(() => null))?.val();
         const from = /^[1-9]\d{3,6}$/.test(String(owner || "")) ? String(owner) : String(no);
         const car = (await db.ref(`garageCars/${from}/${id}`).get()).val();
         return car?.status === "approved" && typeof car.photo === "string" ? car : null;
       } catch (error) { return null; }
+    }
+    /* v440: 회원 대부분이 참석할 때 "출전 차량 선택"(선택 사항)을 건너뛰어 방송 등장 카드에 차가 한 번도 안 나왔다.
+       관리자가 차량 사진을 승인하면 그 차 id를 공개 설정 seasonSettings/entranceCarV440/{번호}에 적어 두고,
+       오늘 고른 차가 없을 때 그 차를 보여 준다. 차고 사진 자체는 계속 승인된 것만 공개로 읽힌다(규칙 변경 없음). */
+    const entranceCarPointersV440 = new Map();
+    async function entranceCarPointerV440(db, no) {
+      const key = String(no || "");
+      if (!/^[1-9]\d{3,6}$/.test(key)) return null;
+      const hit = entranceCarPointersV440.get(key);
+      if (hit && Date.now() - hit.at < 60000) return hit.id;
+      const id = await db.ref(`${SEASON_SETTINGS_PATH}/entranceCarV440/${key}`).get().then(snap => snap.val(), () => null);
+      const clean = /^[-_A-Za-z0-9]{20}$/.test(String(id || "")) ? String(id) : null;
+      entranceCarPointersV440.set(key, { id: clean, at: Date.now() });
+      return clean;
+    }
+    async function writeEntranceCarPointerV440(db, no, id) {
+      if (!db || !isAdminUser() || !/^[1-9]\d{3,6}$/.test(String(no)) || !/^[-_A-Za-z0-9]{20}$/.test(String(id))) return;
+      const settings = await readSeasonSettingsLiteV401(db, true);
+      const change = { [`entranceCarV440/${no}`]: id, updatedAt: Date.now() };
+      if (!settings?.points) Object.assign(change, { points: { ...SEASON_DEFAULT_POINTS_V306 }, updatedBy: String(currentAuthUser?.uid || "") });
+      await db.ref(SEASON_SETTINGS_PATH).update(change);
+      entranceCarPointersV440.set(String(no), { id, at: Date.now() });
+    }
+    // 예전에 승인된 차도 방송에 나오도록, 관리자가 "짤 승인 · 차량" 화면을 열 때 아직 연결 안 된 회원의 가장 최근 승인 차를 연결한다.
+    let entranceCarBackfillV440 = 0;
+    async function backfillEntranceCarsV440() {
+      const db = initFirebase();
+      if (!db || !isAdminUser() || !memberCacheV331 || Date.now() - entranceCarBackfillV440 < 10 * 60000) return;
+      entranceCarBackfillV440 = Date.now();
+      try {
+        const known = (await db.ref(`${SEASON_SETTINGS_PATH}/entranceCarV440`).get()).val() || {};
+        for (const no of Object.keys(memberCacheV331)) {
+          if (!/^[1-9]\d{3,6}$/.test(no) || known[no] || !isAdminUser()) continue;
+          const cars = (await db.ref(`garageCars/${no}`).get().catch(() => null))?.val() || {};
+          const id = Object.keys(cars).filter(key => cars[key]?.status === "approved").sort().pop();
+          if (id) await writeEntranceCarPointerV440(db, no, id);
+        }
+      } catch (error) { console.warn("entrance car backfill failed", error); }
     }
     function entranceCarHtmlV423(car) {
       if (!car) return "";
@@ -10732,7 +10775,26 @@ function parseBooleanCell(value, defaultValue = false) {
       box.innerHTML = entranceIsVideoV399(src)
         ? `<video src="${url}" autoplay muted loop playsinline></video>`
         : `<img src="${url}" alt="" />`;
+      box.firstElementChild?.addEventListener(entranceIsVideoV399(src) ? "loadedmetadata" : "load", fitEntranceCardV440);
+      fitEntranceCardV440();
     }
+    /* v440: 방송 화면(OBS 소스)이 세로로 길거나 4:3보다 좁으면 짤·차량·선수 기록이 세로로 쌓여 화면보다 커졌고,
+       가운데 정렬이라 위(짤의 머리)와 아래(이름 줄)가 잘려 나갔다. 카드 전체가 화면 안에 들어오도록 크기를 줄인다. */
+    function fitEntranceCardV440() {
+      const card = document.querySelector("#entranceV399 .ent-card-v399");
+      if (!card) return;
+      card.style.setProperty("--ent-fit-v440", "1");
+      const rect = card.getBoundingClientRect();
+      // The pop-in animation scales the card; undo that so the fit uses the final size.
+      const matrix = getComputedStyle(card).transform;
+      const scale = matrix && matrix !== "none" ? Math.hypot(...matrix.slice(matrix.indexOf("(") + 1, -1).split(",").slice(0, 2).map(Number)) || 1 : 1;
+      const height = rect.height / scale;
+      const width = rect.width / scale;
+      if (!height || !width) return;
+      const fit = Math.min(1, (innerHeight * 0.96) / height, (innerWidth * 0.96) / width);
+      card.style.setProperty("--ent-fit-v440", fit.toFixed(3));
+    }
+    window.addEventListener("resize", () => fitEntranceCardV440());
     function stopEntranceV399() {
       stopWinZzalV407();
       entranceTimersV399.forEach(clearTimeout);
@@ -11061,7 +11123,7 @@ function parseBooleanCell(value, defaultValue = false) {
       style.textContent = [
         `#entranceV399{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(ellipse at center,rgba(0,0,0,.55) 0%,rgba(0,0,0,.25) 55%,rgba(0,0,0,0) 80%);animation:entFadeV399 .35s ease-out both}`,
         `#entranceV399.is-out{animation:entOutV399 .45s ease-in both}`,
-        `#entranceV399 .ent-card-v399{zoom:var(--ent-zoom-v424,1);display:flex;flex-direction:column;align-items:center;gap:1.2vh;animation:entPopV399 .55s cubic-bezier(.2,1.4,.4,1) both}`,
+        `#entranceV399 .ent-card-v399{zoom:calc(var(--ent-zoom-v424,1) * var(--ent-fit-v440,1));display:flex;flex-direction:column;align-items:center;gap:1.2vh;animation:entPopV399 .55s cubic-bezier(.2,1.4,.4,1) both}`,
         `#entranceV399 .ent-media-v399{display:flex;align-items:center;justify-content:center;min-height:20vh}`,
         `#entranceV399 .ent-body-v402{display:flex;align-items:center;gap:2.4vh}`,
         `#entranceV399 .ent-career-v402{align-self:center;width:38vh;max-height:68vh;overflow:hidden;background:linear-gradient(180deg,rgba(17,17,17,.94),rgba(29,29,29,.94));border:.3vh solid #f5b82e;border-radius:1.4vh;box-shadow:0 2vh 6vh rgba(0,0,0,.6);color:#fff;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;animation:entCareerV402 .6s .25s cubic-bezier(.2,1.2,.4,1) both}`,
@@ -11092,7 +11154,7 @@ function parseBooleanCell(value, defaultValue = false) {
         `#entranceV399 .ent-car-v423 h3{margin:0;padding:1.2vh 2vh;background:#f5b82e;color:#111;font-size:2.1vh;font-weight:900;letter-spacing:.06em;text-align:left}`,
         `#entranceV399 .ent-car-v423 img{display:block;width:100%;height:24vh;object-fit:contain;background:#050c19}`,
         `#entranceV399 .ent-car-v423 b{display:block;padding:1.2vh 1.6vh;font-size:2.6vh;font-weight:900}`,
-        `@media (max-aspect-ratio:4/3){#entranceV399 .ent-body-v402{flex-direction:column}#entranceV399 .ent-career-v402,#entranceV399 .ent-car-v423{width:min(60vw,46vh)}#entranceV399 .ent-media-v399 img{max-height:42vh}}`,
+        `@media (max-aspect-ratio:4/3){#entranceV399 .ent-body-v402{flex-wrap:wrap;justify-content:center;max-width:96vw}#entranceV399 .ent-media-v399{flex:0 0 100%}#entranceV399 .ent-career-v402,#entranceV399 .ent-car-v423{width:min(44vw,40vh);max-height:44vh}#entranceV399 .ent-media-v399 img,#entranceV399 .ent-media-v399 video{max-height:46vh;max-width:92vw}}`,
         `@keyframes entCareerV402{0%{opacity:0;transform:translateX(4vh)}100%{opacity:1;transform:none}}`,
         `#entranceV399 .ent-media-v399 img,#entranceV399 .ent-media-v399 video{display:block;max-height:68vh;max-width:70vw;border-radius:1.4vh;border:.45vh solid #f5b82e;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 5vh rgba(245,184,46,.45);animation:entSwapV399 .4s ease-out both;background:#000}`,
         `#entranceV399 .ent-cap-v399{display:flex;align-items:stretch;background:linear-gradient(90deg,#111 0%,#1d1d1d 100%);border-radius:1vh;overflow:hidden;box-shadow:0 1vh 3vh rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;transform:skewX(-8deg)}`,
@@ -11372,6 +11434,7 @@ function parseBooleanCell(value, defaultValue = false) {
                 }, undefined, false);
                 if (!result.committed || !result.snapshot.exists()) throw new Error("stale");
                 await db.ref(`garageQueue/${no}/${id}`).remove();
+                if (decision === "approved") await writeEntranceCarPointerV440(db, no, id).catch(() => {});
                 if (garagePendingCountV428 > 0) garagePendingCountV428 -= 1;
                 item.textContent = decision === "approved" ? "승인 완료" : "반려 완료";
               } catch {
@@ -11389,7 +11452,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!isAdminUser()) return `<p class="mp-empty-v382">관리자 계정에서만 볼 수 있어요.</p>`;
       if (!memberLoadedV331) return `<p class="mp-empty-v382">회원 정보를 불러오는 중이에요…</p>`;
       const list = renderEntranceRequestsV405();
-      setTimeout(() => loadGarageReviewV422(document.getElementById("garageReview")), 0);
+      setTimeout(() => { loadGarageReviewV422(document.getElementById("garageReview")); backfillEntranceCarsV440(); }, 0);
       return `<section class="obs-card-v392"><b>차량 사진 승인</b> <button class="ghost" onclick="refreshEntrancePageV401()">새로고침</button><div id="garageReview">불러오는 중…</div></section>` + (list || `<section class="obs-card-v392 zzal-empty-v415"><b>승인 기다리는 짤 · 음악이 없어요</b>회원이 회원 사이트에서 짤이나 등장 음악을 보내면 여기에 나와요.</section>`)
         + `<p class="obs-hint-v392" style="text-align:center"><button type="button" class="ghost" onclick="openEntrancePageV401()">🎬 선수별 등장 짤 전체 보기 ›</button></p>`;
     }
@@ -16763,12 +16826,15 @@ function normalizePlayerForFinal(player, extra = {}) {
           carRef = null;
           watch.car = null;
           watch.paint();
-          const id = snapshot?.val();
-          if (!/^[-_A-Za-z0-9]{20}$/.test(id)) return;
+          const picked = snapshot?.val();
+          const todayPick = /^[-_A-Za-z0-9]{20}$/.test(String(picked || ""));
           // v423: a family member's car is stored with garageNo; both are written together at check-in.
+          // v440: no pick today -> the member's admin-approved car (seasonSettings/entranceCarV440).
           const pending = carRef = { off() {} };
-          db.ref(key.replace(/garageId$/, "garageNo")).get().then(snap => snap?.val(), () => null).then(owner => {
-            if (carRef !== pending) return;
+          let id = todayPick ? String(picked) : null;
+          (todayPick ? db.ref(key.replace(/garageId$/, "garageNo")).get().then(snap => snap?.val(), () => null)
+            : entranceCarPointerV440(db, no).then(pointer => { id = pointer; return null; })).then(owner => {
+            if (carRef !== pending || !id) return;
             const from = /^[1-9]\d{3,6}$/.test(String(owner || "")) ? String(owner) : no;
             const ref = carRef = db.ref(`garageCars/${from}/${id}`);
             listener = snap => {

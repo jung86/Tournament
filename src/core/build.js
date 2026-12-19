@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 439,
-    label: "BUILD v439 TODAY NICK SYNC",
-    title: "MINI4WD TOURNAMENT MAKER - v439 TODAY NICK SYNC",
+    version: 440,
+    label: "BUILD v440 ENTRANCE FIT CAR",
+    title: "MINI4WD TOURNAMENT MAKER - v440 ENTRANCE FIT CAR",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 439,
-      app: 439,
+      build: 440,
+      app: 440,
       css: 365,
       operatorMobileCss: 358,
       og: 51
