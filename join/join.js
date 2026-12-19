@@ -57,7 +57,7 @@
     resultsMore: {},
     resultsOpen: {},
     lives: null,          // running publicLive tournaments (polled on the family view)
-    orderOpen: false,
+    orderOpen: true,
     zzalNo: 0,            // v405: whose broadcast 짤 the "zzal" view shows
     zzal: null,           // { live: [src], request: { images, status, at } }
     zzalPick: []          // pictures chosen on this phone, not sent yet (data URLs)
@@ -1003,7 +1003,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   }
   let liveTimer = 0;
   function syncLivePolling() {
-    const want = (ui.view === "family" || ui.view === "live") && Boolean(auth.currentUser) && ui.family.length > 0;
+    const want = (ui.view === "family" || ui.view === "live") && Boolean(auth.currentUser);
     if (want && !liveTimer) {
       loadLives();
       liveTimer = setInterval(() => { if (!document.hidden) loadLives(); }, LIVE_POLL_MS);
@@ -1033,7 +1033,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   // v357: the member menu (내 가족 · 오늘 경기 · 내 성적).
   function navBar() {
     const tabs = [["family", "👪", "내 가족"], ["live", "🏁", "오늘 경기"], ["stats", "📊", "내 성적"], ["season", "🏆", "전체 순위"]];
-    const liveCount = ui.lives ? myLiveEntries().length : 0;
+    const liveCount = ui.lives ? ui.lives.length : 0;
     return `<nav class="menu-v357">${tabs.map(([view, ic, label]) => `<button type="button" class="${ui.view === view ? "on" : ""}" data-menu="${view}"><span class="ic">${ic}</span>${label}${view === "live" && liveCount ? `<i class="dot"></i>` : ""}</button>`).join("")}</nav>`;
   }
 
@@ -1046,7 +1046,14 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   function liveBanner() {
     if (!ui.lives) return "";
     const entries = myLiveEntries();
-    if (!entries.length) return "";
+    if (!entries.length) {
+      // v436: nobody in the family is racing, but a tournament is on: point to 오늘 경기 anyway.
+      const live = ui.lives[0];
+      if (!live) return "";
+      const target = liveTarget(live.state || {});
+      const cur = target ? target.groups.find(group => !groupDone(group, target.type) && realSlots(group).length) : null;
+      return `<button type="button" class="live-banner" data-menu="live"><span class="live-dot">LIVE</span><span class="lb-text"><b>${esc(live.tournamentName || "대회")}</b> 진행 중${target ? ` · ${esc(target.title)}${cur ? ` ${esc(cur.name || "")} 경기 중` : ""}` : ""}${ui.lives.length > 1 ? ` 외 ${ui.lives.length - 1}개` : ""}</span><span class="lb-go">›</span></button>`;
+    }
     const first = entries[0];
     const shown = first.todayNick && first.todayNick !== first.member.nickname ? first.todayNick : first.member.nickname;
     const status = liveStatus(first);
@@ -1073,34 +1080,111 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     return { where, text: `내 차례까지 ${Math.max(0, idx - Math.max(current, 0))}조 남음`, cls: "wait" };
   }
 
+  /* v436: 오늘 경기 shows every running tournament, not only the family's heats:
+     where the tournament is (round/stage steps), the heat on track, what is next and each finished heat's result. */
+  function slotName(slot) { return String(slot?.nickname || slot?.name || ""); }
+  function realSlots(group) { return arr(group?.slots).filter(slot => !slot.isEmptyLane); }
+  function nameById(group, id) { const slot = arr(group?.slots).find(item => String(item.id) === String(id)); return slot ? slotName(slot) : ""; }
+  function stageDone(groups, type) { const list = arr(groups); return list.length > 0 && list.every(group => groupDone(group, type)); }
+  function groupResult(group, type) {
+    if (!groupDone(group, type)) return "";
+    if (type === "points") {
+      const pts = group.points || {};
+      return realSlots(group).slice().sort((a, b) => Number(pts[b.id] ?? 0) - Number(pts[a.id] ?? 0)).map(slot => `${slotName(slot)} ${Number(pts[slot.id] ?? 0)}점`).join(" · ");
+    }
+    const places = group.placeIds || {};
+    const winners = arr(group.advanceIds).map(id => nameById(group, id)).filter(Boolean);
+    if (places["2"] != null || places["3"] != null) {
+      return [["🥇", winners[0]], ["🥈", nameById(group, places["2"])], ["🥉", nameById(group, places["3"])]].filter(([, name]) => name).map(([medal, name]) => `${medal} ${name}`).join("  ");
+    }
+    return winners.length ? `진출 ${winners.join(" · ")}` : "끝";
+  }
+  function liveSteps(state) {
+    const b = state?.broadcast || {};
+    const fr = state?.finalRace;
+    const inFinal = Boolean((b.mode === "final" && fr) || (fr && !arr(state?.qualifierRounds).length));
+    const rounds = arr(state?.qualifierRounds);
+    const curRound = inFinal ? -1 : Number(b.roundIndex) || 0;
+    const roundChips = rounds.map((round, i) => {
+      const stages = arr(round.stages);
+      const done = stages.length > 0 && stages.every(stage => stageDone(stage.groups, stage.type));
+      const cls = i === curRound ? "now" : done || inFinal || i < curRound ? "done" : "";
+      return `<span class="step-v436 ${cls}">${cls === "done" ? "✓ " : ""}${esc(round.title || `${i + 1}라운드`)}</span>`;
+    });
+    if (fr) roundChips.push(`<span class="step-v436 ${inFinal ? "now" : ""}">🏆 ${esc(fr.name || "최종 결승")}</span>`);
+    let stageChips = "";
+    if (!inFinal && rounds[curRound]) {
+      const stages = arr(rounds[curRound].stages);
+      const curStage = Math.min(Number(b.stageIndex) || 0, Math.max(0, stages.length - 1));
+      if (stages.length > 1) stageChips = stages.map((stage, i) => `<span class="sub-v436 ${i === curStage ? "now" : stageDone(stage.groups, stage.type) || i < curStage ? "done" : ""}">${esc(stage.name || `${i + 1}단계`)}</span>`).join(`<i>›</i>`);
+    }
+    return `<div class="steps-v436">${roundChips.join("")}</div>${stageChips ? `<div class="subs-v436">${stageChips}</div>` : ""}`;
+  }
+  function pastResults(state) {
+    const b = state?.broadcast || {};
+    const out = [];
+    arr(state?.qualifierRounds).forEach((round, ri) => arr(round.stages).forEach((stage, si) => {
+      const isNow = b.mode !== "final" && ri === (Number(b.roundIndex) || 0) && si === (Number(b.stageIndex) || 0);
+      if (isNow) return;
+      const rows = arr(stage.groups).slice().sort((x, y) => (parseInt(String(x.name || "").replace(/\D+/g, ""), 10) || 0) - (parseInt(String(y.name || "").replace(/\D+/g, ""), 10) || 0)).filter(group => groupDone(group, stage.type) && realSlots(group).length).map(group => `<div class="res-row-v436"><b>${esc(group.name || "")}</b><span>${esc(groupResult(group, stage.type))}</span></div>`).join("");
+      if (rows) out.push(`<div class="res-stage-v436">${esc(`${round.title || ""} · ${stage.name || ""}`)}</div>${rows}`);
+    }));
+    return out.reverse().join("");
+  }
+  function agoText(ms) {
+    const sec = Math.max(0, Math.round((Date.now() - Number(ms || 0)) / 1000));
+    if (!Number(ms)) return "";
+    if (sec < 60) return "방금 갱신";
+    if (sec < 3600) return `${Math.floor(sec / 60)}분 전 갱신`;
+    return `${Math.floor(sec / 3600)}시간 전 갱신`;
+  }
+
   function liveCard() {
     if (!ui.lives) return "";
+    if (!ui.lives.length) return `<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>지금 진행 중인 경기가 없어요</b><div class="muted" style="margin-top:6px">대회가 시작되면 여기에<br><b style="color:#eee9df">지금 경기 · 다음 경기 · 결과</b>가 바로 나와요.</div></div>`;
     const entries = myLiveEntries();
-    if (!entries.length) return `<div class="card c stat-empty"><div style="font-size:34px">🏁</div><b>지금 나가는 경기가 없어요</b><div class="muted" style="margin-top:6px">대회가 시작되면 여기에<br><b style="color:#eee9df">내 조 · 레인 · 남은 순서</b>가 나와요.</div></div>`;
-    const byLive = new Map();
-    entries.forEach(entry => { const key = entry.live.id || entry.live.tournamentName; if (!byLive.has(key)) byLive.set(key, []); byLive.get(key).push(entry); });
-    return Array.from(byLive.values()).map(list => {
-      const { live, target } = list[0];
+    return ui.lives.map(live => {
+      const state = live.state || {};
+      const target = liveTarget(state);
+      const type = target?.type;
       const groups = target ? target.groups : [];
-      const current = groups.findIndex(group => !groupDone(group, target.type));
-      const lines = list.map(entry => {
+      const current = groups.findIndex(group => !groupDone(group, type) && realSlots(group).length);
+      const mineList = entries.filter(entry => entry.live === live);
+      const lines = mineList.map(entry => {
         const shown = entry.todayNick && entry.todayNick !== entry.member.nickname ? entry.todayNick : entry.member.nickname;
         const st = liveStatus(entry);
         return `<div class="me-line ${st.cls}"><b>${esc(shown)}</b><span class="me-where">${esc(st.where)}</span><span class="me-state">${esc(st.text)}</span></div>`;
       }).join("");
       const mine = new Set();
-      list.forEach(({ member, todayNick }) => groups.forEach((group, i) => { if (arr(group.slots).some(slot => slotIsMember(slot, member, todayNick))) mine.add(i); }));
+      mineList.forEach(({ member, todayNick }) => groups.forEach((group, i) => { if (arr(group.slots).some(slot => slotIsMember(slot, member, todayNick))) mine.add(i); }));
+      const isMineSlot = slot => mineList.some(({ member, todayNick }) => slotIsMember(slot, member, todayNick));
+      let nowBox = "";
+      if (current >= 0) {
+        const group = groups[current];
+        const lanes = arr(group.slots).filter(slot => !slot.isEmptyLane).slice().sort((a, b) => Number(a.lane || 0) - Number(b.lane || 0)).map(slot => `<div class="lane-v436 ${isMineSlot(slot) ? "mine" : ""}"><span class="ln">${slot.lane ? `${Number(slot.lane)}` : "-"}</span><b>${esc(slotName(slot))}</b>${slot.team ? `<span class="tm">${esc(slot.team)}</span>` : ""}</div>`).join("");
+        const next = groups.slice(current + 1).find(item => !groupDone(item, type) && realSlots(item).length);
+        nowBox = `<div class="now-v436"><div class="now-title"><span class="pulse"></span>지금 경기 · <b>${esc(group.name || `${current + 1}조`)}</b></div>${lanes}</div>
+          ${next ? `<div class="next-v436"><span>다음</span><b>${esc(next.name || "")}</b><span class="nm">${realSlots(next).map(slot => esc(slotName(slot))).join(" · ")}</span></div>` : ""}`;
+      } else if (target) {
+        nowBox = `<div class="next-v436"><span>대기</span><b>${esc(target.title)} 끝</b><span class="nm">다음 단계 준비 중이에요</span></div>`;
+      }
       const order = groups.map((group, i) => {
-        const done = groupDone(group, target.type);
-        const names = arr(group.slots).filter(slot => !slot.isEmptyLane).map(slot => esc(slot.nickname || slot.name || "")).join(" · ");
+        const done = groupDone(group, type);
+        const result = done ? groupResult(group, type) : "";
+        const names = realSlots(group).map(slot => esc(slotName(slot))).join(" · ");
         const mark = done ? "✓" : i === current ? "▶" : "";
-        return `<div class="ord ${done ? "done" : i === current ? "now" : ""} ${mine.has(i) ? "mine" : ""}"><span class="ord-mark">${mark}</span><b>${esc(group.name || `${i + 1}조`)}</b><span class="ord-names">${names || "-"}</span></div>`;
+        return `<div class="ord ${done ? "done" : i === current ? "now" : ""} ${mine.has(i) ? "mine" : ""}"><span class="ord-mark">${mark}</span><b>${esc(group.name || `${i + 1}조`)}</b><span class="ord-names">${names || "-"}${result ? `<em class="ord-res">${esc(result)}</em>` : ""}</span></div>`;
       }).join("");
-      return `<div class="card live-card"><div class="live-head"><span class="live-dot">LIVE</span><b>${esc(live.tournamentName || "대회")}</b><span>${esc(live.venueName || "")}</span></div>
-        ${target ? `<div class="live-stage">지금: <b>${esc(target.title)}</b>${current >= 0 ? ` · ${esc(groups[current].name || `${current + 1}조`)} 경기 중` : " · 이 단계 끝"}</div>` : ""}
+      const doneCount = groups.filter(group => groupDone(group, type)).length;
+      const past = pastResults(state);
+      return `<div class="card live-card"><div class="live-head"><span class="live-dot">LIVE</span><b>${esc(live.tournamentName || "대회")}</b><span>${esc([live.venueName, live.raceClass].filter(Boolean).join(" · "))}</span></div>
+        ${liveSteps(state)}
+        ${target ? `<div class="live-stage">지금 단계: <b>${esc(target.title)}</b> · ${doneCount}/${groups.length}조 끝</div>` : ""}
         ${lines}
-        ${groups.length ? `<details class="ord-box"${ui.orderOpen ? " open" : ""}><summary>진행 순서 전체 (${groups.length}개 조)</summary>${order}</details>` : ""}
-        <div class="live-foot"><span>20초마다 새로고침</span><a class="link" href="../#view=mobile-live&t=${encodeURIComponent(live.id || "")}">LIVE 화면 →</a></div></div>`;
+        ${nowBox}
+        ${groups.length ? `<details class="ord-box"${ui.orderOpen ? " open" : ""}><summary>이 단계 진행 순서·결과 (${groups.length}개 조)</summary>${order}</details>` : ""}
+        ${past ? `<details class="ord-box past-v436"><summary>지난 단계 결과</summary>${past}</details>` : ""}
+        <div class="live-foot"><span>${esc(agoText(live.updatedAt))} · 20초마다 새로고침</span><a class="link" href="../#view=mobile-live&t=${encodeURIComponent(live.id || "")}">LIVE 화면 →</a></div></div>`;
     }).join("");
   }
 

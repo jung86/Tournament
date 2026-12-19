@@ -92,7 +92,7 @@ label{display:block;font-size:14px;color:#e1eafe;margin:16px 0 6px;font-weight:7
 .ord{display:flex;gap:8px;align-items:baseline;padding:7px 8px;border-radius:8px}
 .ord b{flex:none;min-width:34px}.ord-names{color:#e1eafe;font-size:13px;overflow-wrap:anywhere}
 .ord-mark{flex:none;width:14px;color:#86efac;font-weight:900}
-.ord.done{opacity:.55}.ord.now{background:rgba(248,213,107,.12)}.ord.now .ord-mark{color:#f8d56b}
+.ord.done b,.ord.done .ord-names{opacity:.6}.ord.now{background:rgba(248,213,107,.12)}.ord.now .ord-mark{color:#f8d56b}
 .ord.mine{outline:1px solid #f8d56b}
 .live-foot{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:12px;color:#6b6459}
 .live-none{font-size:13px;padding:11px 14px}
@@ -174,3 +174,26 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .music-time{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;text-align:center}
 .music-time .btn{width:auto;padding:8px 12px;margin:0}
 .music-time b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* v436: 오늘 경기 shows every running tournament */
+.steps-v436{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.step-v436{font-size:12px;font-weight:800;padding:4px 9px;border-radius:99px;background:#09132a;border:1px solid #3a5179;color:#b8c8e3}
+.step-v436.done{color:#86efac;border-color:rgba(134,239,172,.35)}
+.step-v436.now{background:#164fee;border-color:#164fee;color:#fff}
+.subs-v436{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px;font-size:12px;color:#b8c8e3}
+.subs-v436 i{font-style:normal;color:#3a5179}
+.sub-v436.done{color:#86efac}.sub-v436.now{color:#f8d56b;font-weight:900}
+.now-v436{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid #f8d56b;background:rgba(248,213,107,.08)}
+.now-title{font-size:14px;color:#f8d56b;margin-bottom:6px;display:flex;align-items:center;gap:6px}.now-title b{font-size:16px}
+.now-title .pulse{width:9px;height:9px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 0 rgba(229,72,77,.6);animation:pulse-v436 1.4s infinite}
+@keyframes pulse-v436{70%{box-shadow:0 0 0 8px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}
+.lane-v436{display:flex;align-items:center;gap:10px;padding:7px 4px;border-top:1px solid rgba(238,233,223,.08)}
+.lane-v436:first-of-type{border-top:0}
+.lane-v436 .ln{flex:none;width:26px;height:26px;border-radius:7px;background:#164fee;color:#fff;font-weight:900;display:grid;place-items:center;font-size:14px}
+.lane-v436 b{font-size:16px;overflow-wrap:anywhere}.lane-v436 .tm{margin-left:auto;font-size:12px;color:#b8c8e3;white-space:nowrap}
+.lane-v436.mine b{color:#f8d56b}
+.next-v436{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin-top:8px;padding:9px 12px;border-radius:12px;background:#09132a;border:1px solid #3a5179;font-size:14px}
+.next-v436>span:first-child{font-size:12px;font-weight:800;color:#9ab9f3}.next-v436 .nm{color:#e1eafe;font-size:13px;overflow-wrap:anywhere}
+.ord-res{display:block;font-style:normal;color:#86efac;font-size:12px;margin-top:2px}
+.res-stage-v436{font-size:12px;font-weight:800;color:#9ab9f3;margin:10px 0 2px}
+.res-row-v436{display:flex;gap:8px;align-items:baseline;padding:5px 8px;font-size:13px}
+.res-row-v436 b{flex:none;min-width:34px}.res-row-v436 span{color:#86efac;overflow-wrap:anywhere}
