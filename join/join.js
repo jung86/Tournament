@@ -845,7 +845,25 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       <div class="res-months-v427">${monthBlocks}</div>
       <label>${esc(season.name)} 순위 <span class="muted" style="font-weight:600">· ${ranked.length}명${ui.seasonClass ? ` · ${esc(ui.seasonClass)}` : ""}</span></label>
       <div class="card ev-list">${rankRows}</div>
-      ${!ui.seasonMore && ranked.length > 30 ? `<button type="button" class="btn g" data-act="season-more">${ranked.length - 30}명 더 보기</button>` : ""}`;
+      ${!ui.seasonMore && ranked.length > 30 ? `<button type="button" class="btn g" data-act="season-more">${ranked.length - 30}명 더 보기</button>` : ""}
+      ${seasonRateBoardV438(records, ranked, mine)}`;
+  }
+
+  // v438: 승률 순위 — 야구의 규정타석처럼 조 경기를 RATE_MIN_GAMES번 넘게 뛴 선수만 줄 세운다.
+  const RATE_MIN_GAMES = 10;
+  function seasonRateBoardV438(records, ranked, mine) {
+    const RS = window.RaceStatsV438;
+    if (!RS || !ranked.length) return "";
+    const stats = RS.build(records, { keyOf: rowKey, classOf: recordClass, timeOf: recordTime });
+    const rows = ranked.map(({ key, item }) => {
+      const entry = stats.get(key);
+      const stat = entry ? (ui.seasonClass ? entry.classes[ui.seasonClass] : entry.all) : null;
+      const sum = stat ? RS.summary(stat) : null;
+      return sum && sum.g >= RATE_MIN_GAMES ? { key, item, sum } : null;
+    }).filter(Boolean).sort((a, b) => b.sum.rate - a.sum.rate || b.sum.g - a.sum.g).slice(0, 10);
+    const label = `<label>승률 순위 <span class="muted" style="font-weight:600">· 조 경기 ${RATE_MIN_GAMES}번 이상${ui.seasonClass ? ` · ${esc(ui.seasonClass)}` : ""}</span></label>`;
+    if (!rows.length) return `${label}<div class="card muted c">아직 ${RATE_MIN_GAMES}경기 넘게 뛴 선수가 없어요.</div>`;
+    return `${label}<div class="card ev-list">${rows.map(({ key, item, sum }, index) => `<div class="rk ${mine.has(key) ? "me" : ""}"><span class="rk-no">${index + 1}</span><div class="ev-main"><b>${esc(item.name)}${item.no ? ` <small>#${item.no}</small>` : ""}${mine.has(key) ? ` <em>나</em>` : ""}</b><span>${sum.g}경기 ${sum.w}승 ${sum.l}패${sum.streak.text ? ` · ${esc(sum.streak.text)}` : ""}</span></div><div class="rk-pt"><b>${esc(sum.pct)}</b></div></div>`).join("")}</div>`;
   }
 
   function memberStats(no) {
@@ -888,8 +906,13 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       const r = 1 + classList.filter(v => v.points > me.points || (v.points === me.points && (v.champion > me.champion || (v.champion === me.champion && v.finalist > me.finalist)))).length;
       return { raceClass, points: me.points, rank: r, ranked: classList.length, events: me.events };
     }).filter(Boolean).sort((a, b) => b.points - a.points);
+    // v438: 종목별 승률 — 조 경기마다 승/패를 세어 야구 기록처럼 보여 준다 (src/core/race-stats.js).
+    const RS = window.RaceStatsV438;
+    const statEntry = RS ? RS.build(records, { keyOf: rowKey, classOf: recordClass, timeOf: recordTime }).get(myKey) : null;
+    const classStats = statEntry ? Object.entries(statEntry.classes).map(([raceClass, stat]) => ({ raceClass, ...RS.summary(stat) })).filter(item => item.g).sort((a, b) => b.g - a.g) : [];
+    const allStat = statEntry ? RS.summary(statEntry.all) : null;
     return {
-      classRanks,
+      classRanks, classStats, allStat,
       season, rank, ranked: list.length, seasonPoints: mine ? mine.points : 0,
       seasonEvents: seasonEvents.length, total: events.length,
       champion: events.filter(item => item.tier === "champion").length,
@@ -933,10 +956,35 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
         <div><b>${s.heats ? `${heatRate}%` : "-"}</b><span>조 진출률</span></div>
       </div>
       ${s.heats ? `<div class="hint c">조 경기 ${s.heats}번 중 ${s.heatWins}번 진출 · 결승 ${s.finals}번</div>` : ""}
+      ${renderClassStatsV438(s)}
       <label>대회 기록</label>
       <div class="card ev-list">${rows}</div>
       ${!ui.statsMore && s.events.length > 10 ? `<button type="button" class="btn g" data-act="stats-more">${s.events.length - 10}개 더 보기</button>` : ""}
       ${olderBtn}`;
+  }
+
+  // v438: 종목별 기록표 — 경기·승·패·승률·우승, 그 아래 최근 10경기, 연승/연패, 레인별 승률, 결승 진출률.
+  function renderClassStatsV438(s) {
+    if (!s.classStats || !s.classStats.length) return "";
+    const lines = s.classStats.length > 1 && s.allStat ? [...s.classStats, { raceClass: "전체", total: true, ...s.allStat }] : s.classStats;
+    const dots = item => item.last10.seq.map(v => `<i class="${v ? "w" : "l"}">${v ? "승" : "패"}</i>`).join("");
+    const rows = lines.map(item => `<tr class="${item.total ? "tot" : ""}"><th>${esc(item.raceClass)}</th><td>${item.g}</td><td>${item.w}</td><td>${item.l}</td><td class="pct">${esc(item.pct)}</td><td>${item.champ}</td></tr>`).join("");
+    const details = s.classStats.map(item => {
+      const bits = [
+        `최근 ${item.last10.g}경기 <b>${item.last10.w}승 ${item.last10.l}패</b>`,
+        item.streak.text ? `<b class="${item.streak.win ? "up" : "down"}">${esc(item.streak.text)}</b>` : "",
+        `결승 진출 <b>${item.finals}/${item.events}</b>대회 (${item.finalRate}%)`,
+        item.ptHeats ? `포인트전 1착 <b>${item.ptFirst}/${item.ptHeats}</b> · 평균 <b>${item.ptAvg}</b>점` : ""
+      ].filter(Boolean).join(" · ");
+      const lanes = item.lanes.length ? `<div class="cs-lanes-v438">${item.lanes.map(l => `<span><small>${l.lane}레인</small><b>${esc(l.pct)}</b><em>${l.w}-${l.g - l.w}</em></span>`).join("")}</div>` : "";
+      return `<div class="cs-detail-v438"><div class="cs-head-v438"><b>${esc(item.raceClass)}</b><span class="cs-dots-v438" aria-label="최근 경기">${dots(item)}</span></div><div class="cs-bits-v438">${bits}</div>${lanes}</div>`;
+    }).join("");
+    return `<label>종목별 승률 <span class="muted" style="font-weight:600">· ${ui.recordsAll ? "전체 기록" : "이번 시즌"}</span></label>
+      <div class="card cs-card-v438">
+        <table class="cs-table-v438"><thead><tr><th>종목</th><th>경기</th><th>승</th><th>패</th><th>승률</th><th>우승</th></tr></thead><tbody>${rows}</tbody></table>
+        ${details}
+        <div class="cs-note-v438">조 경기 1번 = 1경기 · 진출·1착·우승은 승, 탈락은 패</div>
+      </div>`;
   }
 
   /* running order: find my heat in today's running tournaments */

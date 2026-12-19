@@ -208,3 +208,26 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .rp-v437.win{color:#86efac;font-weight:900}.rp-v437 i{font-style:normal;color:#f8d56b;font-weight:800}
 .rg-v437.wait{opacity:.6}.rg-wait{font-size:12px;color:#9ab9f3}
 .rec-empty{font-size:13px;padding:8px 2px}
+/* v438 종목별 승률 */
+.cs-card-v438{padding:12px}
+.cs-table-v438{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+.cs-table-v438 th,.cs-table-v438 td{padding:7px 4px;text-align:center;border-bottom:1px solid #2b3f63}
+.cs-table-v438 thead th{font-size:11px;color:#b8c8e3;font-weight:700}
+.cs-table-v438 tbody th{text-align:left;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}
+.cs-table-v438 td.pct{color:#f8d56b;font-weight:900;font-size:16px}
+.cs-table-v438 tr.tot th,.cs-table-v438 tr.tot td{border-bottom:0;color:#d8e2f2;background:rgba(255,255,255,.04)}
+.cs-detail-v438{margin-top:10px;padding:10px;border-radius:10px;background:#15264a;border:1px solid #3a5179}
+.cs-head-v438{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cs-head-v438>b{font-size:14px}
+.cs-dots-v438{display:flex;gap:3px}
+.cs-dots-v438 i{font-style:normal;font-size:10px;font-weight:900;width:18px;height:18px;line-height:18px;text-align:center;border-radius:50%}
+.cs-dots-v438 i.w{background:#2f9e5a;color:#fff}.cs-dots-v438 i.l{background:#3a4660;color:#b8c8e3}
+.cs-bits-v438{margin-top:6px;font-size:12px;color:#b8c8e3;line-height:1.6}
+.cs-bits-v438 b{color:#eee9df}.cs-bits-v438 b.up{color:#5fd08a}.cs-bits-v438 b.down{color:#ff8a7a}
+.cs-lanes-v438{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px;margin-top:8px}
+.cs-lanes-v438 span{background:rgba(255,255,255,.05);border-radius:8px;padding:5px 2px;text-align:center}
+.cs-lanes-v438 small{display:block;font-size:10px;color:#b8c8e3}
+.cs-lanes-v438 b{display:block;font-size:15px;color:#f8d56b;font-variant-numeric:tabular-nums}
+.cs-lanes-v438 em{display:block;font-style:normal;font-size:10px;color:#8ea2c4}
+.cs-note-v438{margin-top:8px;font-size:11px;color:#8ea2c4;text-align:center}
+@media (max-width:340px){.cs-dots-v438 i{width:15px;height:15px;line-height:15px;font-size:9px}.cs-table-v438{font-size:13px}}
