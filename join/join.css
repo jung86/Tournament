@@ -176,7 +176,7 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .music-time b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
 /* v436: 오늘 경기 shows every running tournament */
 .steps-v436{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.step-v436{font-size:12px;font-weight:800;padding:4px 9px;border-radius:99px;background:#09132a;border:1px solid #3a5179;color:#b8c8e3}
+.step-v436{font:inherit;cursor:pointer;font-size:12px;font-weight:800;padding:4px 9px;border-radius:99px;background:#09132a;border:1px solid #3a5179;color:#b8c8e3}
 .step-v436.done{color:#86efac;border-color:rgba(134,239,172,.35)}
 .step-v436.now{background:#164fee;border-color:#164fee;color:#fff}
 .subs-v436{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px;font-size:12px;color:#b8c8e3}
@@ -194,6 +194,17 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .next-v436{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;margin-top:8px;padding:9px 12px;border-radius:12px;background:#09132a;border:1px solid #3a5179;font-size:14px}
 .next-v436>span:first-child{font-size:12px;font-weight:800;color:#9ab9f3}.next-v436 .nm{color:#e1eafe;font-size:13px;overflow-wrap:anywhere}
 .ord-res{display:block;font-style:normal;color:#86efac;font-size:12px;margin-top:2px}
-.res-stage-v436{font-size:12px;font-weight:800;color:#9ab9f3;margin:10px 0 2px}
-.res-row-v436{display:flex;gap:8px;align-items:baseline;padding:5px 8px;font-size:13px}
-.res-row-v436 b{flex:none;min-width:34px}.res-row-v436 span{color:#86efac;overflow-wrap:anywhere}
+.step-v436.picked{outline:2px solid #f8d56b;outline-offset:1px}
+/* v437: 라운드 기록 */
+.rec-v437{margin-top:14px;padding-top:12px;border-top:1px solid #3a5179}
+.rec-head{font-size:15px;font-weight:900}
+.rec-tabs{display:flex;gap:6px;margin:8px 0 4px;overflow-x:auto}
+.rec-tabs button{flex:none;font:inherit;font-size:13px;font-weight:800;padding:7px 12px;border-radius:99px;border:1px solid #3a5179;background:#09132a;color:#b8c8e3;cursor:pointer}
+.rec-tabs button.on{background:#f8d56b;border-color:#f8d56b;color:#1a1405}
+.rs-v437{font-size:13px;font-weight:900;color:#9ab9f3;margin:12px 0 4px}
+.rg-v437{display:flex;gap:10px;align-items:baseline;padding:8px 10px;border-radius:10px;background:#09132a;margin-top:4px}
+.rg-v437>b{flex:none;min-width:34px;font-size:14px}
+.rg-people{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:14px;color:#b8c8e3}
+.rp-v437.win{color:#86efac;font-weight:900}.rp-v437 i{font-style:normal;color:#f8d56b;font-weight:800}
+.rg-v437.wait{opacity:.6}.rg-wait{font-size:12px;color:#9ab9f3}
+.rec-empty{font-size:13px;padding:8px 2px}
