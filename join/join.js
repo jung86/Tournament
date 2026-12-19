@@ -58,6 +58,7 @@
     resultsOpen: {},
     lives: null,          // running publicLive tournaments (polled on the family view)
     orderOpen: true,
+    liveRound: {},        // v437: picked round for 라운드 기록, per tournament
     zzalNo: 0,            // v405: whose broadcast 짤 the "zzal" view shows
     zzal: null,           // { live: [src], request: { images, status, at } }
     zzalPick: []          // pictures chosen on this phone, not sent yet (data URLs)
@@ -1099,7 +1100,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     }
     return winners.length ? `진출 ${winners.join(" · ")}` : "끝";
   }
-  function liveSteps(state) {
+  function liveSteps(state, liveId = "", picked = -1) {
     const b = state?.broadcast || {};
     const fr = state?.finalRace;
     const inFinal = Boolean((b.mode === "final" && fr) || (fr && !arr(state?.qualifierRounds).length));
@@ -1109,7 +1110,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       const stages = arr(round.stages);
       const done = stages.length > 0 && stages.every(stage => stageDone(stage.groups, stage.type));
       const cls = i === curRound ? "now" : done || inFinal || i < curRound ? "done" : "";
-      return `<span class="step-v436 ${cls}">${cls === "done" ? "✓ " : ""}${esc(round.title || `${i + 1}라운드`)}</span>`;
+      return `<button type="button" class="step-v436 ${cls} ${i === picked ? "picked" : ""}" data-lround="${i}" data-lid="${esc(liveId)}">${cls === "done" ? "✓ " : ""}${esc(round.title || `${i + 1}라운드`)}</button>`;
     });
     if (fr) roundChips.push(`<span class="step-v436 ${inFinal ? "now" : ""}">🏆 ${esc(fr.name || "최종 결승")}</span>`);
     let stageChips = "";
@@ -1120,16 +1121,54 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     }
     return `<div class="steps-v436">${roundChips.join("")}</div>${stageChips ? `<div class="subs-v436">${stageChips}</div>` : ""}`;
   }
-  function pastResults(state) {
+  // v437: 라운드 기록. Tap a round chip to see every heat of that round (players, who advanced, points, medals).
+  function defaultRecordRound(state) {
     const b = state?.broadcast || {};
-    const out = [];
-    arr(state?.qualifierRounds).forEach((round, ri) => arr(round.stages).forEach((stage, si) => {
-      const isNow = b.mode !== "final" && ri === (Number(b.roundIndex) || 0) && si === (Number(b.stageIndex) || 0);
-      if (isNow) return;
-      const rows = arr(stage.groups).slice().sort((x, y) => (parseInt(String(x.name || "").replace(/\D+/g, ""), 10) || 0) - (parseInt(String(y.name || "").replace(/\D+/g, ""), 10) || 0)).filter(group => groupDone(group, stage.type) && realSlots(group).length).map(group => `<div class="res-row-v436"><b>${esc(group.name || "")}</b><span>${esc(groupResult(group, stage.type))}</span></div>`).join("");
-      if (rows) out.push(`<div class="res-stage-v436">${esc(`${round.title || ""} · ${stage.name || ""}`)}</div>${rows}`);
-    }));
-    return out.reverse().join("");
+    const rounds = arr(state?.qualifierRounds);
+    if (!rounds.length) return -1;
+    if (b.mode === "final" && state?.finalRace) return rounds.length - 1;
+    const cur = Math.min(Number(b.roundIndex) || 0, rounds.length - 1);
+    const curStage = Number(b.stageIndex) || 0;
+    const earlierDone = arr(rounds[cur].stages).some((stage, si) => si !== curStage && arr(stage.groups).some(group => groupDone(group, stage.type) && realSlots(group).length));
+    return earlierDone || cur === 0 ? cur : cur - 1;
+  }
+  function groupNo(group) { return parseInt(String(group?.name || "").replace(/\D+/g, ""), 10) || 0; }
+  function recordGroup(group, type) {
+    const done = groupDone(group, type);
+    const pts = group.points || {};
+    const places = group.placeIds || {};
+    const adv = arr(group.advanceIds).map(String);
+    const medal = id => String(places["2"]) === String(id) ? "🥈 " : String(places["3"]) === String(id) ? "🥉 " : (places["2"] != null || places["3"] != null) && adv[0] === String(id) ? "🥇 " : "";
+    let slots = realSlots(group).slice();
+    if (done && type === "points") slots.sort((x, y) => Number(pts[y.id] ?? 0) - Number(pts[x.id] ?? 0));
+    else slots.sort((x, y) => Number(x.lane || 0) - Number(y.lane || 0));
+    const people = slots.map(slot => {
+      const win = done && type !== "points" && adv.includes(String(slot.id));
+      const extra = done && type === "points" ? ` <i>${Number(pts[slot.id] ?? 0)}점</i>` : "";
+      return `<span class="rp-v437 ${win ? "win" : ""}">${win ? (medal(slot.id) || "✓ ") : medal(slot.id)}${esc(slotName(slot))}${extra}</span>`;
+    }).join("");
+    return `<div class="rg-v437 ${done ? "" : "wait"}"><b>${esc(group.name || "")}</b><div class="rg-people">${people || "-"}${done ? "" : `<span class="rg-wait">경기 전</span>`}</div></div>`;
+  }
+  function roundRecords(live, state) {
+    const rounds = arr(state?.qualifierRounds);
+    if (!rounds.length) return "";
+    const id = String(live.id || live.tournamentName || "");
+    const saved = ui.liveRound?.[id];
+    const ri = saved != null && rounds[saved] ? saved : defaultRecordRound(state);
+    const round = rounds[ri];
+    if (!round) return "";
+    const b = state?.broadcast || {};
+    const isCurRound = b.mode !== "final" && ri === (Number(b.roundIndex) || 0);
+    const blocks = arr(round.stages).map((stage, si) => {
+      if (isCurRound && si === (Number(b.stageIndex) || 0)) return "";
+      const groups = arr(stage.groups).filter(group => realSlots(group).length);
+      if (!groups.length) return "";
+      const rows = groups.slice().sort((x, y) => groupNo(x) - groupNo(y)).map(group => recordGroup(group, stage.type)).join("");
+      return `<div class="rs-v437">${esc(stage.name || `${si + 1}단계`)}</div>${rows}`;
+    }).filter(Boolean).reverse().join("");
+    const tabs = rounds.map((r, i) => `<button type="button" class="${i === ri ? "on" : ""}" data-lround="${i}" data-lid="${esc(id)}">${esc(r.title || `${i + 1}라운드`)}</button>`).join("");
+    return `<div class="rec-v437"><div class="rec-head">📋 라운드 기록</div><div class="rec-tabs">${tabs}</div>
+      ${blocks || `<div class="muted rec-empty">${isCurRound ? "이 라운드는 지금 단계가 첫 경기예요. 위 진행 순서를 보세요." : "아직 끝난 경기가 없어요."}</div>`}</div>`;
   }
   function agoText(ms) {
     const sec = Math.max(0, Math.round((Date.now() - Number(ms || 0)) / 1000));
@@ -1176,14 +1215,13 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
         return `<div class="ord ${done ? "done" : i === current ? "now" : ""} ${mine.has(i) ? "mine" : ""}"><span class="ord-mark">${mark}</span><b>${esc(group.name || `${i + 1}조`)}</b><span class="ord-names">${names || "-"}${result ? `<em class="ord-res">${esc(result)}</em>` : ""}</span></div>`;
       }).join("");
       const doneCount = groups.filter(group => groupDone(group, type)).length;
-      const past = pastResults(state);
       return `<div class="card live-card"><div class="live-head"><span class="live-dot">LIVE</span><b>${esc(live.tournamentName || "대회")}</b><span>${esc([live.venueName, live.raceClass].filter(Boolean).join(" · "))}</span></div>
-        ${liveSteps(state)}
+        ${liveSteps(state, String(live.id || live.tournamentName || ""), ui.liveRound?.[String(live.id || live.tournamentName || "")] ?? defaultRecordRound(state))}
         ${target ? `<div class="live-stage">지금 단계: <b>${esc(target.title)}</b> · ${doneCount}/${groups.length}조 끝</div>` : ""}
         ${lines}
         ${nowBox}
         ${groups.length ? `<details class="ord-box"${ui.orderOpen ? " open" : ""}><summary>이 단계 진행 순서·결과 (${groups.length}개 조)</summary>${order}</details>` : ""}
-        ${past ? `<details class="ord-box past-v436"><summary>지난 단계 결과</summary>${past}</details>` : ""}
+        ${roundRecords(live, state)}
         <div class="live-foot"><span>${esc(agoText(live.updatedAt))} · 20초마다 새로고침</span><a class="link" href="../#view=mobile-live&t=${encodeURIComponent(live.id || "")}">LIVE 화면 →</a></div></div>`;
     }).join("");
   }
@@ -1939,7 +1977,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     }
     const garage = event.target.closest("[data-garage]");
     if (garage) return openGarage(Number(garage.dataset.garage), garage);
-    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation],[data-zzal],[data-zzal-drop],[data-month]");
+    const target = event.target.closest("[data-go],[data-act],[data-cancel],[data-team],[data-qr],[data-close-qr],[data-nick],[data-stats],[data-menu],[data-class],[data-seasonclass],[data-relation],[data-zzal],[data-zzal-drop],[data-month],[data-lround]");
     if (!target || ui.busy) return;
     if (target.dataset.go) {
       const view = target.dataset.go;
@@ -1951,6 +1989,13 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     if (target.dataset.act === "shareqr") return showShareQr();
     if (target.dataset.act === "closeshare") { ui.shareQr = false; return render(); }
     if (target.dataset.stats) return openStats(Number(target.dataset.stats));
+    if (target.dataset.lround != null) {
+      ui.liveRound[target.dataset.lid || ""] = Number(target.dataset.lround);
+      render();
+      const rec = root.querySelector(`.rec-v437 [data-lid="${CSS.escape(target.dataset.lid || "")}"]`)?.closest(".rec-v437");
+      if (rec && target.classList.contains("step-v436")) rec.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     if (target.dataset.menu) {
       if (!auth.currentUser) return go("login");
       if (target.dataset.menu === "stats") return openStats(0);
