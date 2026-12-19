@@ -10132,7 +10132,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, introCar: true, winzzal: true, introSize: "1", carSize: "1", winSize: "1", bgm: "player", bgmVol: "0.6", bgmUrl: "", barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, rate: true, introCar: true, winzzal: true, introSize: "1", carSize: "1", winSize: "1", bgm: "player", bgmVol: "0.6", bgmUrl: "", barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -10158,6 +10158,7 @@ function parseBooleanCell(value, defaultValue = false) {
         team: o.team !== false,
         intro: o.intro !== false,
         career: o.career !== false,
+        rate: o.rate !== false,
         introCar: o.introCar !== false,
         winzzal: o.winzzal !== false,
         // v424: 등장 짤 · 옆 차량 칸 · 승자 이름 배너 크기를 관리자가 고른다.
@@ -10215,6 +10216,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!o.team) params.push("team=0");
       if (!o.intro) params.push("intro=0");
       if (o.intro && !o.career) params.push("career=0");
+      if (!o.rate) params.push("rate=0");
       if (o.intro && !o.introCar) params.push("introcar=0");
       if (o.intro && o.introSize !== "1") params.push(`introsize=${o.introSize}`);
       if (o.intro && o.introCar && o.carSize !== "1") params.push(`carsize=${o.carSize}`);
@@ -10356,6 +10358,7 @@ function parseBooleanCell(value, defaultValue = false) {
         ${o.winner > 0 ? row("승자 움짤", "winzzal", [["true", "켜기"], ["false", "끄기"]]) : ""}
         ${row("결과 표시", "result", [[0, "끄기"], [5, "5초"], [10, "10초"], [20, "20초"]])}
         ${row("팀 이름", "team", [["true", "보이기"], ["false", "숨기기"]])}
+        ${row("선수 승률", "rate", [["true", "보이기"], ["false", "숨기기"]])}
         ${row("선수 등장 짤", "intro", [["true", "켜기"], ["false", "끄기"]])}
         ${o.intro ? row("짤과 입상 경력", "career", [["true", "보이기"], ["false", "숨기기"]]) : ""}
         ${o.intro ? row("등장 짤 크기", "introSize", [["0.6", "작게"], ["0.8", "조금 작게"], ["1", "보통"]]) : ""}
@@ -10988,22 +10991,50 @@ function parseBooleanCell(value, defaultValue = false) {
         Object.values(byNo).forEach(list => list.sort((a, b) => String(b.day).localeCompare(String(a.day)) || a.place - b.place));
         entranceCareerV402.byNo = byNo;
         entranceCareerV402.merges = settings.merges;
+        // v438: 종목별 승률 (조 경기 승/패) — 방송 출발 화면과 등장 짤 옆에 쓴다.
+        if (window.RaceStatsV438) {
+          entranceCareerV402.stats = window.RaceStatsV438.build(records, {
+            keyOf: (row, record) => { const key = seasonPlayerKeyV306(row, record, settings.links, settings.merges); return key.startsWith("member#") ? key : ""; },
+            classOf: record => normalizeRaceClassName(record?.raceClass),
+            timeOf: record => Date.parse(record?.endedAtISO || record?.createdAt || "") || 0
+          });
+          if ((getHashParams().get("view") || "") === "overlay" && overlayLastPayloadV307) setTimeout(() => renderBroadcastOverlayV301(overlayLastPayloadV307), 0);
+        }
         return byNo;
       }).catch(() => { entranceCareerV402.promise = null; return null; });
       return entranceCareerV402.promise;
+    }
+    // v438: 이 회원의 지금 대회 종목 승률 (없으면 null). 종목 기록이 없으면 전체 기록을 쓴다.
+    function overlayRateV438(no, raceClass) {
+      const stats = entranceCareerV402.stats;
+      const RS = window.RaceStatsV438;
+      if (!stats || !RS || !Number(no)) return null;
+      const entry = stats.get(`member#${memberMergeTargetV387(Number(no), entranceCareerV402.merges)}`);
+      if (!entry) return null;
+      const cls = normalizeRaceClassName(raceClass || overlayLastPayloadV307?.tournament?.raceClass);
+      const own = entry.classes[cls];
+      const sum = RS.summary(own && own.g ? own : entry.all);
+      return sum ? { ...sum, raceClass: own && own.g ? cls : "전체" } : null;
+    }
+    function entranceRateHtmlV438(no) {
+      if (!getBroadcastOverlayOptionsV301().rate) return "";
+      const r = overlayRateV438(no);
+      if (!r) return "";
+      return `<div class="ent-rate-v438"><div class="ent-rate-top-v438"><small>${escapeHtml(r.raceClass)} 승률</small><b>${escapeHtml(r.pct)}</b><span>${r.w}승 ${r.l}패${r.streak.text ? ` · ${escapeHtml(r.streak.text)}` : ""}</span></div><div class="ent-rate-dots-v438">${r.last10.seq.map(v => `<i class="${v ? "w" : "l"}"></i>`).join("")}<em>최근 ${r.last10.g}경기 ${r.last10.w}승</em></div></div>`;
     }
     function entranceCareerHtmlV402(no) {
       const byNo = entranceCareerV402.byNo;
       if (!byNo) return "";
       const list = byNo[memberMergeTargetV387(Number(no), entranceCareerV402.merges)] || [];
-      if (!list.length) return "";
+      const rate = entranceRateHtmlV438(no);
+      if (!list.length) return rate ? `<aside class="ent-career-v402"><h3>📊 선수 기록</h3>${rate}</aside>` : "";
       const count = place => list.filter(item => item.place === place).length;
       const medal = ["", "🏆", "🥈", "🥉"];
       const label = ["", "우승", "준우승", "3위"];
       const shown = list.slice(0, 4);
       const day = value => String(value || "").replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$1.$2.$3");
       return `<aside class="ent-career-v402">
-        <h3>🏁 입상 경력</h3>
+        <h3>${rate ? "📊 선수 기록" : "🏁 입상 경력"}</h3>${rate}
         <div class="ent-career-sum-v402"><div class="p1"><b>${count(1)}</b><small>우승</small></div><div class="p2"><b>${count(2)}</b><small>준우승</small></div><div class="p3"><b>${count(3)}</b><small>3위</small></div></div>
         <ul class="ent-career-list-v402">${shown.map(item => `<li><span class="medal">${medal[item.place]}</span><strong>${escapeHtml(item.name || "대회")} · ${label[item.place]}</strong><span>${escapeHtml([day(item.day), item.venue, item.raceClass].filter(Boolean).join(" · "))}</span></li>`).join("")}</ul>
         ${list.length > shown.length ? `<div class="ent-career-more-v402">외 ${list.length - shown.length}번 더 입상</div>` : ""}
@@ -11034,6 +11065,15 @@ function parseBooleanCell(value, defaultValue = false) {
         `#entranceV399 .ent-career-list-v402 .medal{grid-row:1/3;font-size:3vh;line-height:1}`,
         `#entranceV399 .ent-career-list-v402 strong{font-size:1.9vh;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
         `#entranceV399 .ent-career-list-v402 span{font-size:1.5vh;color:#c9d3de;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
+        `#entranceV399 .ent-rate-v438{padding:1.4vh 1.6vh .4vh}`,
+        `#entranceV399 .ent-rate-top-v438{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 1.2vh}`,
+        `#entranceV399 .ent-rate-top-v438 small{grid-column:1/3;font-size:1.5vh;color:#c9d3de;font-weight:800}`,
+        `#entranceV399 .ent-rate-top-v438 b{font-size:5.4vh;line-height:1;font-weight:900;color:#f5b82e;font-variant-numeric:tabular-nums}`,
+        `#entranceV399 .ent-rate-top-v438 span{font-size:1.9vh;font-weight:800}`,
+        `#entranceV399 .ent-rate-dots-v438{display:flex;align-items:center;gap:.5vh;margin-top:1vh}`,
+        `#entranceV399 .ent-rate-dots-v438 i{width:1.5vh;height:1.5vh;border-radius:50%;background:#4a5568}`,
+        `#entranceV399 .ent-rate-dots-v438 i.w{background:#3ccf73}`,
+        `#entranceV399 .ent-rate-dots-v438 em{margin-left:.8vh;font-style:normal;font-size:1.4vh;color:#9fb0c2;font-weight:700}`,
         `#entranceV399 .ent-career-more-v402{padding:0 2vh 1.4vh;font-size:1.5vh;color:#9fb0c2}`,
         `#entranceV399 .ent-car-v423{zoom:var(--car-zoom-v424,1);align-self:center;width:34vh;background:linear-gradient(180deg,rgba(17,17,17,.94),rgba(29,29,29,.94));border:.3vh solid #f5b82e;border-radius:1.4vh;box-shadow:0 2vh 6vh rgba(0,0,0,.6);color:#fff;overflow:hidden;font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;text-align:center;animation:entCareerV402 .6s .15s cubic-bezier(.2,1.2,.4,1) both}`,
         `#entranceV399 .ent-car-v423 h3{margin:0;padding:1.2vh 2vh;background:#f5b82e;color:#111;font-size:2.1vh;font-weight:900;letter-spacing:.06em;text-align:left}`,
@@ -16052,6 +16092,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         intro: params.get("intro") !== "0",
         // v402: &career=0 hides the podium history next to the entrance images.
         career: params.get("career") !== "0",
+        // v438: &rate=0 hides each member's 종목 승률 on the starting grid and the entrance card.
+        rate: params.get("rate") !== "0",
         // v423: &introcar=0 hides the member's chosen garage car next to the entrance images.
         introCar: params.get("introcar") !== "0",
         // v424: &introsize / &carsize / &winsize scale the entrance card, its car panel and the WINNER banner.
@@ -16329,6 +16371,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-ev-main small { margin-top: 2px; font-size: 16px; font-weight: 800; letter-spacing: .08em; color: #c9c9d3; text-transform: uppercase; white-space: nowrap; }
       .ovl-ev-flag { width: 46px; margin-left: -14px; background: repeating-conic-gradient(#f4f4f4 0 25%, #111 0 50%) 0 0 / 14px 14px; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
       @keyframes evInV373 { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+      .ovl-rc-rate { display: inline-flex; align-items: baseline; gap: 5px; padding: 1px 8px; border-radius: 3px; background: rgba(255,255,255,.1); white-space: nowrap; font-variant-numeric: tabular-nums; }
+      .ovl-rc-rate b { color: #f5b82e; font-size: 17px; font-weight: 900; }
+      .ovl-rc-rate em { font-style: normal; font-size: 12px; font-weight: 800; color: #c9d3de; }
       .ovl-rc-total { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 3px; background: #f5b82e; color: #1b1b1b; font-size: 14px; font-weight: 900; white-space: nowrap; }
       .ovl-rc-live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff2d2d; animation: rcBlinkV318 1s steps(2) infinite; vertical-align: 1px; }
       @keyframes rcBlinkV318 { 50% { opacity: .2; } }
@@ -16477,6 +16522,13 @@ function normalizePlayerForFinal(player, extra = {}) {
         if (Number.isFinite(total) && !(row.score != null && total === row.score) && !(row.score == null && total === 0)) val += ` <span class="ovl-rc-total">오늘 ${escapeHtml(total)}P</span>`;
         if (row.best && fastest && row.best === fastest) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
         if (row.won) val += ` <span class="ovl-rc-adv">${isFinalBoard ? "WIN" : "진출"}</span>`;
+        // v438: 출발 전에는 회원의 이 종목 승률을 보여 준다 (&rate=0이면 끔).
+        if (!settled && mode === "live" && options.rate && !player.isEmptyLane) {
+          // The studio's example heat (&demo=pre) has no real members, so it shows sample numbers.
+          const demo = !player.memberNo && getHashParams().get("demo") === "pre" ? [{ pct: ".667", w: 12, l: 6 }, { pct: ".545", w: 6, l: 5 }, { pct: ".400", w: 4, l: 6 }][(Number(player.lane) - 1) % 3] : null;
+          const r = overlayRateV438(player.memberNo) || demo;
+          if (r) val += `<span class="ovl-rc-rate"><b>${escapeHtml(r.pct)}</b><em>${r.w}-${r.l}</em></span>`;
+        }
         const pos = settled ? `P${index + 1}` : `${player.lane}`;
         return `<div class="ovl-rc-row${settled && index === 0 ? " p1" : ""}${t && t.co ? " is-dnf" : ""}" data-lane="${escapeAttr(player.lane)}"><span class="ovl-rc-pos">${escapeHtml(pos)}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name">${garageSlotV422(player.memberNo)}<strong>${escapeHtml(player.name || "")}</strong>${team ? `<span>${escapeHtml(team)}</span>` : ""}</span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
@@ -16939,7 +16991,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       }
       const options = getBroadcastOverlayOptionsV301();
       if (options.intro || (options.winZzal && options.winnerSeconds > 0)) watchEntranceV399(db);
-      if (options.intro && options.career) setTimeout(loadEntranceCareerV402, 1500);
+      if ((options.intro && options.career) || options.rate) setTimeout(loadEntranceCareerV402, 1500);
       const normalize = raw => {
         if (!raw) return null;
         if (raw.state && raw.state.qualifierRounds) return raw.state;

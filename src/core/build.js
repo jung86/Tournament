@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 435,
-    label: "BUILD v435 MEMBER MUSIC",
-    title: "MINI4WD TOURNAMENT MAKER - v435 MEMBER MUSIC",
+    version: 438,
+    label: "BUILD v438 CLASS WIN RATE",
+    title: "MINI4WD TOURNAMENT MAKER - v438 CLASS WIN RATE",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 435,
-      app: 435,
+      build: 438,
+      app: 438,
       css: 365,
       operatorMobileCss: 358,
       og: 51
