@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 440,
-    label: "BUILD v440 ENTRANCE FIT CAR",
-    title: "MINI4WD TOURNAMENT MAKER - v440 ENTRANCE FIT CAR",
+    version: 441,
+    label: "BUILD v441 TREE RPS",
+    title: "MINI4WD TOURNAMENT MAKER - v441 TREE RPS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 440,
-      app: 440,
+      build: 441,
+      app: 441,
       css: 365,
       operatorMobileCss: 358,
       og: 51
