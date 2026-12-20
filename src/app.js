@@ -1818,13 +1818,14 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       if (total <= 3) return [total];
       // 조는 무조건 3명(첫 조 3명, 이후 승자 + 2명). 인원상 2명 조가 하나 생길 수밖에 없으면
       // 동점자 대결이 가장 적어지는 자리(같으면 가장 아래)에 둔다.
+      // v441 (성하 요청): 첫 조도 꼭 3명. 새로 들어올 선수가 1명뿐인 조(1)는 직전 경기에서 2명이 올라와 3명이 된다.
+      // 같은 조건이면 그 자리를 가장 뒤(최종전 쪽)에 둔다.
       const candidates = [];
       const pairs = count => Array.from({ length: count }, () => 2);
       if ((total - 3) % 2 === 0) candidates.push([3, ...pairs((total - 3) / 2)]);
       else {
-        candidates.push([2, ...pairs((total - 2) / 2)]);
         const later = (total - 4) / 2;
-        for (let j = 0; j <= later; j += 1) candidates.push([3, ...pairs(j), 1, ...pairs(later - j)]);
+        for (let j = later; j >= 0; j -= 1) candidates.push([3, ...pairs(j), 1, ...pairs(later - j)]);
       }
       const splitCost = chunks => {
         let index = 0;
@@ -1989,6 +1990,114 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       renderOperator();
     }
 
+    // v441 (성하 요청): 동점자 순서를 경기 대신 가위바위보로 정한다. 같은 점수 선수는 한 조로 모으고
+    // 이긴 순서(rpsWinIds, 위가 먼저)대로 누른다. advanceIds는 기존 뜻(낮은 쪽부터)으로 맞춰 둔다.
+    function canToggleTieRpsV441(stage, roundIndex, stageIndex, isPast) {
+      if (isPast || stage?.type !== "pointTieBreak" || stage.name !== "동점자 순위 결정전") return false;
+      if (state.qualifierRounds[roundIndex]?.stages?.length - 1 !== stageIndex) return false;
+      return !(stage.groups || []).some(group => (group.advanceIds || []).length);
+    }
+
+    function renderTieRpsToggleV441(stage, roundIndex, stageIndex, isPast) {
+      if (!canToggleTieRpsV441(stage, roundIndex, stageIndex, isPast) || !canOperate()) return "";
+      const on = Boolean(stage.rpsV441);
+      return `<div class="rps-toggle-v441" role="group" aria-label="동점자 정하는 방법" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px">
+        <button type="button" class="${on ? "ghost" : "primary"}" aria-pressed="${!on}" onclick="setTieRpsModeV441(${roundIndex}, ${stageIndex}, false)">경기로 정하기</button>
+        <button type="button" class="${on ? "primary" : "ghost"}" aria-pressed="${on}" onclick="setTieRpsModeV441(${roundIndex}, ${stageIndex}, true)">✊✌️✋ 가위바위보</button>
+      </div>`;
+    }
+
+    function setTieRpsModeV441(roundIndex, stageIndex, on) {
+      if (!canModifyTournamentAction("동점자 가위바위보")) return;
+      const stage = state.qualifierRounds[roundIndex]?.stages?.[stageIndex];
+      if (!canToggleTieRpsV441(stage, roundIndex, stageIndex, false)) return showError("결과를 넣기 전에만 바꿀 수 있어요.");
+      if (Boolean(stage.rpsV441) === Boolean(on)) return;
+      captureOperatorUndoSnapshotV266("동점자 가위바위보");
+      if (on) {
+        stage.racedGroupsV441 = stage.groups;
+        const byScore = new Map();
+        stage.groups.forEach(group => {
+          const key = String(group.tiedScore);
+          if (!byScore.has(key)) byScore.set(key, []);
+          byScore.get(key).push(...(group.slots || []).filter(player => player && !player.isEmptyLane));
+        });
+        stage.groups = [...byScore.entries()].map(([score, players]) => ({
+          id: `point-rps-${roundIndex}-${Math.random().toString(36).slice(2, 10)}`,
+          name: `${score}P 가위바위보`,
+          slots: players.map((player, index) => ({ id: player.id, name: player.name, team: player.team, lane: index + 1 })),
+          advanceIds: [],
+          rpsWinIds: [],
+          tiedScore: Number(score)
+        }));
+        stage.rpsV441 = true;
+      } else {
+        stage.groups = Array.isArray(stage.racedGroupsV441) && stage.racedGroupsV441.length
+          ? stage.racedGroupsV441
+          : makePointTreeTieBreakStage(stage.pointTreeRanking || [], state.qualifierRounds[roundIndex]).groups;
+        delete stage.racedGroupsV441;
+        delete stage.rpsV441;
+      }
+      state.broadcast = { mode: "stage", roundIndex, stageIndex };
+      activeRoundIndex = roundIndex;
+      logTournamentAction("동점자 정하는 방법", on ? "가위바위보" : "경기");
+      saveLiveState();
+      renderOperator();
+    }
+
+    function setTieRpsWinV441(roundIndex, stageIndex, groupId, playerId) {
+      if (!canModifyTournamentAction("가위바위보 결과")) return;
+      const stage = state.qualifierRounds[roundIndex]?.stages?.[stageIndex];
+      if (stage?.type !== "pointTieBreak" || !stage.rpsV441 || state.qualifierRounds[roundIndex].stages.length - 1 !== stageIndex) return;
+      const group = stage.groups.find(item => String(item.id) === String(groupId));
+      const player = group?.slots.find(item => samePlayerIdV280(item.id, playerId));
+      if (!player || player.isEmptyLane) return;
+      captureOperatorUndoSnapshotV266("가위바위보 결과");
+      const players = group.slots.filter(item => item && !item.isEmptyLane);
+      let wins = (group.rpsWinIds || []).filter(id => !samePlayerIdV280(id, player.id));
+      const was = wins.length !== (group.rpsWinIds || []).length;
+      if (was) {
+        // 해제하면 그 뒤 순서도 다시 고르게 한다(마지막 자동 채움 포함).
+        const index = (group.rpsWinIds || []).findIndex(id => samePlayerIdV280(id, player.id));
+        wins = group.rpsWinIds.slice(0, index);
+      } else {
+        wins.push(player.id);
+        if (wins.length === players.length - 1) {
+          const last = players.find(item => !wins.some(id => samePlayerIdV280(id, item.id)));
+          if (last) wins.push(last.id);
+        }
+      }
+      group.rpsWinIds = wins;
+      group.advanceIds = wins.slice().reverse();
+      recordStageEntry(stage, player.id, !was);
+      state.broadcast = { mode: "stage", roundIndex, stageIndex };
+      activeRoundIndex = roundIndex;
+      logTournamentAction("가위바위보 결과", `${group.name || "조"} / ${player.name || player.id}: ${was ? "해제" : "선택"}`);
+      saveLiveState();
+      renderOperator();
+    }
+    window.setTieRpsModeV441 = setTieRpsModeV441;
+    window.setTieRpsWinV441 = setTieRpsWinV441;
+
+    // 가위바위보 순서대로 같은 점수 칸 안의 순서를 정하고, 서로 다른 출발선(lineTotal)을 줘서 더 이상 동점 대결이 없게 한다.
+    function resolvePointTreeRpsV441(stage) {
+      const ranking = (stage.pointTreeRanking || []).map(player => ({ ...player }));
+      for (const group of stage.groups || []) {
+        const players = (group.slots || []).filter(player => player && !player.isEmptyLane);
+        const wins = group.rpsWinIds || [];
+        if (wins.length !== players.length) {
+          showError(`${group.name} 가위바위보 순서를 모두 눌러 주세요.`);
+          return null;
+        }
+        const lowFirst = wins.slice().reverse().map(id => ranking.find(item => samePlayerIdV280(item.id, id))).filter(Boolean);
+        const positions = lowFirst.map(player => ranking.indexOf(player)).sort((a, b) => a - b);
+        const score = Number(group.tiedScore);
+        positions.forEach((rankingIndex, index) => {
+          ranking[rankingIndex] = { ...lowFirst[index], lineTotal: score - (lowFirst.length - 1 - index) * 0.01 };
+        });
+      }
+      return ranking;
+    }
+
     function tieHeatPlaceV417(group, playerId) {
       const players = (group.slots || []).filter(player => player && !player.isEmptyLane);
       if ((group.advanceIds || []).length !== players.length) return "";
@@ -1996,12 +2105,23 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       return rankFromTop <= tieHeatUpCountV417(group) ? "위칸" : "아래칸";
     }
 
+    // v441: 다음 조에 새로 들어올 선수가 1명뿐이면 이번 경기에서 2명이 올라간다(다음 조도 3명).
+    function pointTreeAdvanceCountV441(stage, laneCount = null) {
+      if (!Array.isArray(stage?.pointTreeRanking)) return 1;
+      const lanes = Number(laneCount || state?.settings?.laneCount) || 3;
+      if (lanes < 3) return 1;
+      const chunks = planPointTreeHeatsV320(stage.pointTreeRanking, laneCount);
+      const step = Math.max(1, Number(stage.pointTreeStep) || 1);
+      return chunks[step] === 1 ? 2 : 1;
+    }
+
     function makePointTreeLadderStage(round, ranking, stepIndex, survivor = null) {
       const chunks = planPointTreeHeatsV320(ranking);
       const step = Math.min(Math.max(1, stepIndex), chunks.length);
       const start = chunks.slice(0, step - 1).reduce((sum, size) => sum + size, 0);
       const entrants = ranking.slice(start, start + chunks[step - 1]);
-      const players = step === 1 || !survivor ? entrants : [survivor, ...entrants];
+      const survivors = (Array.isArray(survivor) ? survivor : survivor ? [survivor] : []).filter(Boolean);
+      const players = step === 1 || !survivors.length ? entrants : [...survivors, ...entrants];
       const isFinal = step >= chunks.length;
       const stage = generateStage(
         players.map(player => ({ id: player.id, name: player.name, team: player.team })),
@@ -2142,6 +2262,13 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
           captureOperatorUndoSnapshotV266("다음 경기 진행");
           round.stages.push(finalStage);
         }
+      } else if (lastStage.type === "pointTieBreak" && lastStage.rpsV441) {
+        const ranking = resolvePointTreeRpsV441(lastStage);
+        if (!ranking) return;
+        const nextStage = makePointTreeLadderStage(round, ranking, 1);
+        generatedStageName = nextStage.name;
+        captureOperatorUndoSnapshotV266("다음 경기 진행");
+        round.stages.push(nextStage);
       } else if (lastStage.type === "pointTieBreak") {
         const resolved = resolvePointTreeTieBreak(lastStage);
         if (!resolved) return;
@@ -2153,10 +2280,11 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         round.stages.push(nextStage);
       } else if (lastStage.type === "pointLadder") {
         const selected = getSelectedFromStage(lastStage);
-        if (selected.length !== 1) return showError("현재 트리타기 경기의 승자 1명을 선택하세요.");
+        const need = pointTreeAdvanceCountV441(lastStage);
+        if (selected.length !== need) return showError(need === 2 ? "다음 조 대기자가 1명이라 이번 경기에서 2명이 올라갑니다. 올라갈 2명을 선택하세요." : "현재 트리타기 경기의 승자 1명을 선택하세요.");
         const ranking = lastStage.pointTreeRanking || [];
         const nextStep = Number(lastStage.pointTreeStep || 1) + 1;
-        const ladderStage = makePointTreeLadderStage(round, ranking, nextStep, selected[0]);
+        const ladderStage = makePointTreeLadderStage(round, ranking, nextStep, selected);
         generatedStageName = ladderStage.name;
         captureOperatorUndoSnapshotV266("다음 경기 진행");
         round.stages.push(ladderStage);
@@ -5155,10 +5283,12 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const sameTeamMeta = Number(stage.meta?.sameTeam || 0);
       const stageGuide = stage.type === "pointCutoffTie"
         ? `<div class="point-tree-guide-v150">동점자끼리 먼저 겨룹니다. 이긴 ${escapeHtml(stage.pointCutoffSpots || 1)}명이 ${escapeHtml((stage.pointCutoffSeeds || []).map(p => p.name).join(", "))} 선수와 함께 결정전에 올라갑니다.</div>`
+        : stage.type === "pointTieBreak" && stage.rpsV441
+        ? `<div class="point-tree-guide-v150">가위바위보로 정합니다. 이긴 순서대로 누르세요. 많이 이길수록 위 조(나중 조)로 갑니다.</div>${renderTieRpsToggleV441(stage, roundIndex, stageIndex, isPast)}`
         : stage.type === "pointTieBreak"
-        ? `<div class="point-tree-guide-v150">${tieBreakNeedsWinnersRaceV416(stage) ? "동점 선수가 많아 조를 나눴습니다. 완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 각 조 위칸끼리 승자전을 한 번 더 합니다." : "완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 모두 완주면 1등만, 1~2명 완주면 완주한 사람이 위칸, 모두 이탈이면 마지막 이탈자만 위칸입니다."}</div>`
+        ? `<div class="point-tree-guide-v150">${tieBreakNeedsWinnersRaceV416(stage) ? "동점 선수가 많아 조를 나눴습니다. 완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 각 조 위칸끼리 승자전을 한 번 더 합니다." : "완주는 들어온 순서대로, 이탈은 이탈한 순서대로 누르세요. 모두 완주면 1등만, 1~2명 완주면 완주한 사람이 위칸, 모두 이탈이면 마지막 이탈자만 위칸입니다."}</div>${renderTieRpsToggleV441(stage, roundIndex, stageIndex, isPast)}`
         : stage.type === "pointLadder"
-          ? `<div class="point-tree-guide-v150">승자 1명을 선택하세요. 다음 순위와 이어집니다.</div>${renderPointTreeNextUpV425(stage, isPast)}`
+          ? `<div class="point-tree-guide-v150">${pointTreeAdvanceCountV441(stage) === 2 ? "다음 조 대기자가 1명이라 <b>2명</b>이 올라갑니다. 올라갈 2명을 선택하세요." : "승자 1명을 선택하세요. 다음 순위와 이어집니다."}</div>${renderPointTreeNextUpV425(stage, isPast)}`
           : stage.type === "pointFinal" && !isConfirmableRoundFinalStageV228(stage)
             ? `<div class="point-tree-guide-v150">각 조의 진출자를 선택한 뒤 다음 결정전을 진행하세요.</div>`
           : stage.type === "pointFinal" && stage.pointFinalRule === "low-score-tree"
@@ -5287,6 +5417,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       if (group.points) group.points = {};
       delete group.tieFinishIds;
       delete group.tieOutIds;
+      if (Array.isArray(group.rpsWinIds)) group.rpsWinIds = [];
       if (Object.prototype.hasOwnProperty.call(group, "ggpResultConfirmed")) group.ggpResultConfirmed = false;
       delete group.timing;
       delete group.placeIds;
@@ -5606,6 +5737,18 @@ function setBroadcastStage(roundIndex, stageIndex) {
       }
 
       const selected = (group.advanceIds || []).some(id => samePlayerIdV280(id, player.id));
+      if (stage?.type === "pointTieBreak" && stage.rpsV441) {
+        const winIndex = (group.rpsWinIds || []).findIndex(id => samePlayerIdV280(id, player.id));
+        const args = `${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}', '${escapeAttr(player.id)}'`;
+        return `
+          <div class="slot operator-slot-v227 tie-slot-v417 rps-slot-v441" style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px">
+            <div class="slot-inner slot-inner-name-first">
+              ${renderPlayerCardMain(player, group)}
+            </div>
+            <button type="button" class="${winIndex >= 0 ? "primary" : "ghost"}" aria-pressed="${winIndex >= 0}" onclick="setTieRpsWinV441(${args})">${winIndex >= 0 ? `가위바위보 ${winIndex + 1}등` : "이김 (순서대로)"}</button>
+          </div>
+        `;
+      }
       if (stage?.type === "pointTieBreak") {
         const finishIndex = (group.tieFinishIds || []).findIndex(id => samePlayerIdV280(id, player.id));
         const outIndex = (group.tieOutIds || []).findIndex(id => samePlayerIdV280(id, player.id));

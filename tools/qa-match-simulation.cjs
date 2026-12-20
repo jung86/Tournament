@@ -913,11 +913,12 @@ async function runViewport(browser, viewport) {
       };
       [
         [[1, 1, 3, 5, 5], "1/1/3 | 5/5 # "],
-        [[1, 3, 3, 3], "1/3 | 3/3 # 3"],
+        [[1, 3, 3, 3], "1/3/3 | 3 # 3"],
         [[1, 3, 3, 3, 5], "1/3/3 | 3/5 # 3"],
         [[3, 3, 3, 5, 7, 7], "3/3/3 | 5 | 7/7 # "],
         [[1, 1, 1, 3, 5, 5, 7], "1/1/1 | 3/5 | 5/7 # 5"],
-        [[1, 3, 5, 5], "1/3 | 5/5 # "]
+        [[1, 3, 5, 5], "1/3/5 | 5 # 5"],
+        [[1, 2, 3, 4, 5, 6], "1/2/3 | 4/5 | 6 # "]
       ].forEach(([totals, expected]) => assert(treePlan(totals) === expected, `tree plan ${totals}: ${treePlan(totals)} !== ${expected}`));
       {
         // v416/v417: 4+ tied racers split into heats (4 → 2·2); each heat's 위칸 race again.
@@ -958,6 +959,22 @@ async function runViewport(browser, viewport) {
         assert(r3.ranking.filter(p => p.lineTotal === 1).length === 2 && r3.ranking.find(p => p.id === t[2]).lineTotal == null, "1 finisher should stay up, 2 go down");
         assert(heatsText(r3.ranking) === `tie0/tie1/tie2 | ${r3.ranking[3].id}/${r3.ranking[4].id} | ${t[2]}/tie6`, `3-tie heats wrong ${heatsText(r3.ranking)}`);
         assert(makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 3, 5, 5]), fakeRound).groups.map(g => g.slots.length).join(",") === "3,2", "5 tied should race 3+2");
+        // v441: 다음 조 대기자 1명이면 직전 경기에서 2명이 올라간다.
+        const six = make([1, 2, 3, 4, 5, 6]);
+        const ladder1 = makePointTreeLadderStage(fakeRound, six, 1);
+        assert(pointTreeAdvanceCountV441(ladder1) === 1, "6 racers: heat 1 sends 1");
+        const ladder2 = makePointTreeLadderStage(fakeRound, six, 2, [six[0]]);
+        assert(pointTreeAdvanceCountV441(ladder2) === 2, "6 racers: heat 2 sends 2 (final has 1 waiting)");
+        const final6 = makePointTreeLadderStage(fakeRound, six, 3, [six[3], six[4]]);
+        assert(final6.type === "pointFinal" && final6.groups[0].slots.filter(p => !p.isEmptyLane).length === 3, "6 racers: final has 2 survivors + 1");
+        // v441: 동점자 가위바위보 — 이긴 순서대로 위(나중 조)로 가고 동점 대결 없이 바로 트리타기.
+        const rpsStage = makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 5, 5]), fakeRound);
+        rpsStage.rpsV441 = true;
+        rpsStage.groups = [{ id: "rps", name: "3P 가위바위보", tiedScore: 3, slots: ["tie1", "tie2", "tie3", "tie4"].map(id => ({ id, name: id })), rpsWinIds: ["tie3", "tie1", "tie4", "tie2"] }];
+        const rpsRanking = resolvePointTreeRpsV441(rpsStage);
+        assert(rpsRanking.map(p => p.id).join(",") === "tie0,tie2,tie4,tie1,tie3,tie5,tie6", `rps order wrong ${rpsRanking.map(p => p.id)}`);
+        assert(!getPointTreeSplitTieGroupsV320(rpsRanking.map(p => ({ ...p, total: p.lineTotal ?? p.total }))).length, "rps should leave no split ties");
+        assert(heatsText(rpsRanking) === "tie0/tie2/tie4 | tie1/tie3 | tie5/tie6", `rps heats wrong ${heatsText(rpsRanking)}`);
       }
       let treeGuard = 0;
       while (!isPointFinalDecisionStage(lastStage(0)) && treeGuard++ < 12) {
