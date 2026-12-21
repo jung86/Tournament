@@ -10775,8 +10775,9 @@ function parseBooleanCell(value, defaultValue = false) {
     function entranceIsVideoV399(src) {
       return /\.(mp4|webm)(\?|#|$)/i.test(src);
     }
+    // v443: 올린 짤(db:)은 미리 다 받지 않는다. 방송은 그 선수가 나올 때(playNextEntranceV399, startWinZzalV407),
+    // 짤 페이지는 그 선수 화면을 열 때만 받는다. 한 번에 모두 받으면 화면을 열 때마다 15MB씩 Firebase 무료 한도를 썼다.
     function preloadEntranceV399() {
-      loadEntranceMediaV401(entranceMediaKeysOfV401());
       Object.values(entranceListV399()).forEach(item => {
         if (item.off) return;
         item.images.forEach(src => {
@@ -10823,6 +10824,8 @@ function parseBooleanCell(value, defaultValue = false) {
         .filter(slot => slot && !slot.isEmptyLane && list[Number(slot.memberNo)] && !list[Number(slot.memberNo)].off)
         .sort((a, b) => Number(a.lane) - Number(b.lane))
         .forEach(slot => entranceQueueV399.push({ ...list[Number(slot.memberNo)], name: String(slot.name || slot.nickname || ""), team: String(slot.team || ""), lane: slot.lane, stage }));
+      // v443: start fetching this heat's 짤 now (only these players), so the cards after the first don't wait.
+      loadEntranceMediaV401(entranceQueueV399.flatMap(item => item.images.map(entranceMediaKeyV401)));
       playNextEntranceV399();
     }
     function playNextEntranceV399() {
@@ -11550,7 +11553,6 @@ function parseBooleanCell(value, defaultValue = false) {
         <div id="entrancePageV401">${no ? renderEntrancePlayerV401(no) : renderEntranceListPageV401()}</div>
       </div>`;
       fitObsPreviewV392();
-      loadEntranceMediaV401(entranceMediaKeysOfV401()).then(refreshEntrancePageV401);
     }
     /* v415: 짤 승인 페이지(#view=zzal-approve). 회원이 보낸 짤만 모아 크게 보고 승인·거절한다. 관리 첫 화면 "📮 짤 승인"에서 연다. */
     function openZzalApprovalV415() {
@@ -11641,11 +11643,22 @@ function parseBooleanCell(value, defaultValue = false) {
       fitObsPreviewV392();
     }
 
+    const entranceMediaTriedV443 = new Set();
+    // v443: only this player's uploaded 짤 are fetched, once, when their page opens.
+    function loadPlayerEntranceMediaV443(no) {
+      const item = entranceListV399()[no];
+      const keys = (item && !item.off ? item.images : []).map(entranceMediaKeyV401)
+        .filter(key => key && !entranceMediaCacheV401[key] && !entranceMediaTriedV443.has(key));
+      if (!keys.length) return;
+      keys.forEach(key => entranceMediaTriedV443.add(key));
+      setTimeout(() => loadEntranceMediaV401(keys).then(refreshEntrancePageV401), 0);
+    }
     function entranceThumbV401(src, index = -1, no = 0) {
       const key = entranceMediaKeyV401(src);
       const url = key ? entranceMediaCacheV401[key] || "" : entranceSrcV399(src);
+      const waiting = key && (entranceMediaLoadingV401[key] || entranceMediaTriedV443.has(key)) ? "불러오는 중" : "짤";
       const body = entranceIsVideoV399(src) ? `<span class="ent-thumb-v399 is-video">영상</span>`
-        : url ? `<img class="ent-thumb-v399" src="${escapeAttr(url)}" alt="" />` : `<span class="ent-thumb-v399 is-video">불러오는 중</span>`;
+        : url ? `<img class="ent-thumb-v399" src="${escapeAttr(url)}" alt="" />` : `<span class="ent-thumb-v399 is-video">${waiting}</span>`;
       if (index < 0) return body;
       return `<div class="ent-tile-v401">${body}<span class="ent-tile-no-v401">${index + 1}</span><div class="ent-tile-acts-v401"><button type="button" class="ghost" onclick="moveEntranceImageV401(${no}, ${index}, -1)" aria-label="앞으로">◀</button><button type="button" class="ghost obs-del-v392" onclick="removeEntranceImageV401(${no}, ${index})" aria-label="빼기">✕</button><button type="button" class="ghost" onclick="moveEntranceImageV401(${no}, ${index}, 1)" aria-label="뒤로">▶</button></div></div>`;
     }
@@ -11666,7 +11679,78 @@ function parseBooleanCell(value, defaultValue = false) {
           ${renderEntranceFoundV401("")}
           <p class="obs-hint-v392">선수가 든 조가 방송의 다음 경기가 되면, 그 선수의 짤이 화면 가운데에 나와요.</p>
         </section>
-        <section class="obs-card-v392"><b class="obs-label-v392">짤이 있는 선수</b><div class="ent-list-v399">${rows}</div></section>`;
+        <section class="obs-card-v392"><b class="obs-label-v392">짤이 있는 선수</b><div class="ent-list-v399">${rows}</div></section>
+        ${isAdminUser() ? renderEntranceReshrinkV443() : ""}`;
+    }
+
+    /* v443: 이미 올린 GIF를 다시 줄인다(관리자 버튼). 짤 하나가 방송에 나올 때마다 보는 화면 수만큼 받으므로,
+       ENTRANCE_GIF_SLIM_V443보다 큰 GIF를 gif-shrink(v412)로 그 크기 안에 다시 만들어 같은 자리에 덮어쓴다.
+       더 작아질 때만 바꾸고, 줄이지 못한 GIF는 그대로 둔다. 크롬·안드로이드(ImageDecoder)에서만 된다. */
+    const ENTRANCE_GIF_SLIM_V443 = 800 * 1024;
+    let entranceReshrinkNoteV443 = "";
+    function renderEntranceReshrinkV443() {
+      return `<section class="obs-card-v392" id="entReshrinkV443">
+          <b class="obs-label-v392">🗜 짤 용량 줄이기</b>
+          <p class="obs-hint-v392">이미 올린 GIF 중 ${Math.round(ENTRANCE_GIF_SLIM_V443 / 1024)}KB보다 큰 것을 다시 줄여요. 방송·인터넷 사용량이 줄어요. 한 번만 누르면 되고, 크롬에서 눌러 주세요.</p>
+          ${entranceBusyV401 || entranceReshrinkNoteV443 ? `<p class="ent-busy-v401">${escapeHtml(entranceBusyV401 || entranceReshrinkNoteV443)}</p>` : ""}
+          <button type="button" class="ghost" onclick="reshrinkEntranceGifsV443()" ${entranceBusyV401 ? "disabled" : ""}>올린 GIF 다시 줄이기</button>
+        </section>`;
+    }
+    function dataUrlToBlobV443(data) {
+      const m = String(data || "").match(/^data:([^;]+);base64,(.*)$/);
+      if (!m) return null;
+      const bin = atob(m[2]);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+      return new Blob([bytes], { type: m[1] });
+    }
+    function blobToDataUrlV443(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
+        reader.readAsDataURL(blob);
+      });
+    }
+    async function reshrinkEntranceGifsV443() {
+      const db = initFirebase();
+      if (!db || !isAdminUser()) return alert("관리자 계정에서만 할 수 있어요.");
+      if (entranceBusyV401) return;
+      const keys = [...new Set(entranceMediaKeysOfV401())];
+      if (!keys.length) return alert("올린 짤이 없어요.");
+      if (!confirm(`올린 짤 ${keys.length}개를 확인해서 큰 GIF를 다시 줄일까요? 몇 분 걸릴 수 있어요. 끝날 때까지 이 화면을 열어 두세요.`)) return;
+      let before = 0, after = 0, done = 0;
+      const failed = [];
+      entranceReshrinkNoteV443 = "";
+      await runEntranceV401("짤 확인하는 중…", async () => {
+        const shrink = await loadGifShrinkV412();
+        for (let i = 0; i < keys.length; i += 1) {
+          const key = keys[i];
+          const label = `짤 줄이는 중 ${i + 1}/${keys.length} · #${key.split("-")[0]}`;
+          entranceBusyV401 = label;
+          refreshEntrancePageV401();
+          await loadEntranceMediaV401([key]);
+          const blob = dataUrlToBlobV443(entranceMediaCacheV401[key]);
+          if (!blob || blob.type !== "image/gif" || blob.size <= ENTRANCE_GIF_SLIM_V443) continue;
+          try {
+            const small = await shrink(blob, ENTRANCE_GIF_SLIM_V443, text => { entranceBusyV401 = `${label} · ${text}`; refreshEntrancePageV401(); });
+            if (!small || small.size >= blob.size * 0.9) continue;
+            const data = await blobToDataUrlV443(small);
+            await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).update({ data, type: "image/gif", at: Date.now(), slimV443: true });
+            entranceMediaCacheV401[key] = data;
+            before += blob.size;
+            after += small.size;
+            done += 1;
+          } catch (error) {
+            failed.push(`#${key.split("-")[0]}`);
+          }
+        }
+      });
+      const mb = n => (n / 1048576).toFixed(1);
+      entranceReshrinkNoteV443 = done
+        ? `GIF ${done}개를 줄였어요: ${mb(before)}MB → ${mb(after)}MB${failed.length ? ` · 못 줄인 짤 ${failed.join(", ")}` : ""}`
+        : failed.length ? `줄이지 못했어요: ${failed.join(", ")}. 크롬에서 다시 해 보세요.` : "줄일 GIF가 없어요. 모두 이미 작아요.";
+      refreshEntrancePageV401();
     }
     function renderEntranceFoundV401(query) {
       const q = String(query || "").trim().toLowerCase().replace(/^#/, "");
@@ -11693,6 +11777,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const busy = entranceBusyV401 ? `<p class="ent-busy-v401">${escapeHtml(entranceBusyV401)}</p>` : "";
       const previewSrc = images.length ? `${getBroadcastOverlayUrlV301(currentVenueName() || "")}&demo=intro&introNo=${no}&introName=${encodeURIComponent(nick)}&t0=${Date.now()}` : "";
       const pendingReq = admin ? renderEntranceRequestsV405(no) : "";
+      loadPlayerEntranceMediaV443(no);
       return `${pendingReq}<section class="obs-card-v392">
           <div class="ent-player-head-v401"><b>#${escapeHtml(no)}</b><span>${escapeHtml(nick || "회원")}</span>${item?.off ? `<small>꺼짐</small>` : images.length ? `<small>${seconds}초 · ${images.length}장</small>` : `<small>짤 없음</small>`}</div>
           ${previewSrc ? `<div class="obs-preview-v392" id="obsPreviewV392"><div class="obs-cam-v392">카메라 화면</div><iframe id="obsFrameV392" title="등장 짤 미리보기" allow="autoplay" src="${escapeAttr(previewSrc)}"></iframe></div><p class="obs-hint-v392">방송에 나오는 모습이에요. 계속 다시 보여 줘요.</p>` : ""}
@@ -12226,7 +12311,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     Object.assign(window, { approveEntranceRequestV405, rejectEntranceRequestV405, openZzalApprovalV415, renderZzalApprovalPageV415 });
-    Object.assign(window, { openEntrancePageV401, renderEntrancePageV401, searchEntranceV401, uploadEntranceFilesV401, removeEntranceImageV401, moveEntranceImageV401, setEntranceSecondsV401, addEntranceUrlV401 });
+    Object.assign(window, { openEntrancePageV401, renderEntrancePageV401, searchEntranceV401, uploadEntranceFilesV401, reshrinkEntranceGifsV443, removeEntranceImageV401, moveEntranceImageV401, setEntranceSecondsV401, addEntranceUrlV401 });
 
     Object.assign(window, { previewEntranceV399, toggleEntranceV399 });
 
