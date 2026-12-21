@@ -10865,7 +10865,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const career = careerOn ? entranceCareerHtmlV402(item.no) : "";
       layer.innerHTML = `<div class="ent-card-v399">
         <div class="ent-body-v402"><div class="ent-media-v399" id="entranceMediaV399"></div>${carOn ? entranceCarHtmlV423(item.car) : ""}${career}</div>
-        <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong><em>#${escapeHtml(item.no)}</em> ${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
+        <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong>${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
       </div>`;
       fitEntranceCardV440();
       layer.querySelectorAll(".ent-car-v423 img").forEach(img => img.addEventListener("load", fitEntranceCardV440));
