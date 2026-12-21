@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 442,
-    label: "BUILD v442 CLASS CAR",
-    title: "MINI4WD TOURNAMENT MAKER - v442 CLASS CAR",
+    version: 443,
+    label: "BUILD v443 SLIM ZZAL",
+    title: "MINI4WD TOURNAMENT MAKER - v443 SLIM ZZAL",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 442,
-      app: 442,
+      build: 443,
+      app: 443,
       css: 365,
       operatorMobileCss: 358,
       og: 51
