@@ -370,13 +370,18 @@
         const nickname = todayNick || member?.nickname || "";
         try {
           const garageButtonEl = form.querySelector(`[data-garage="${no}"]`);
-          const garageId = garageButtonEl?.dataset.car;
-          const garageNo = garageId ? garageButtonEl.dataset.carNo : "";
-          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname, k: ui.checkin.key, at: TS, ...(garageId ? { garageId } : {}), ...(garageNo ? { garageNo } : {}) });
+          const carsV442 = classPicksV442(garageButtonEl);
+          // v442: 종목마다 고른 차는 carsV442에 두고, 검차 때 운영 화면이 그 대회 종목의 차를 garageId로 정한다.
+          // 고른 차가 한 대뿐이면 지금 바로 garageId에도 넣어 둔다(검차 전에도 방송에 나오게).
+          const distinct = Array.from(new Set(Object.values(carsV442).map(pick => `${pick.no || ""}|${pick.id}`)));
+          const only = distinct.length === 1 ? Object.values(carsV442)[0] : null;
+          const garageId = only?.id || "";
+          const garageNo = only?.no ? String(only.no) : "";
+          await db.ref(`checkins/${ui.checkin.venueId}/${date}/${no}`).set({ ownerUid: uid, nickname, k: ui.checkin.key, at: TS, ...(garageId ? { garageId } : {}), ...(garageNo ? { garageNo } : {}), ...(distinct.length ? { carsV442 } : {}) });
           ui.checkedIn[no] = { nickname };
           done.push(no);
         } catch (error) {
-          if (form.querySelector(`[data-garage="${no}"]`)?.dataset.car) return fail("참석하지 못했어요. 차량 승인 상태와 경기장 QR을 확인한 뒤 다시 선택하세요.");
+          if (form.querySelector(`[data-garage="${no}"]`)?.dataset.picks) return fail("참석하지 못했어요. 차량 승인 상태와 경기장 QR을 확인한 뒤 다시 선택하세요.");
           return fail("참석이 안 됐어요. QR이 바뀌었을 수 있어요. 경기장에 붙은 QR을 다시 찍어 주세요.");
         }
       }
@@ -436,7 +441,7 @@
       if (!current) return;
       if (String(current.nickname || "") === nickname) return;
       const next = { ownerUid: uid, nickname, k: ui.checkin.key, at: TS };
-      ["garageId", "garageNo", "inspected"].forEach(key => { if (current[key] != null) next[key] = current[key]; });
+      ["garageId", "garageNo", "inspected", "carsV442"].forEach(key => { if (current[key] != null) next[key] = current[key]; });
       await db.ref(path).set(next);
       ui.checkedIn[no] = { nickname };
       ui.message = `오늘 경기에 "${nickname}"(으)로 바꿔 보냈어요.`;
@@ -1534,8 +1539,29 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   }
 
   // The dialog lives outside the check-in form so opening it preserves picks and nicknames.
+  /* v442: 종목별 출전 차량. 참석할 때 회원이 종목(오픈·스톡·어드&비맥스·기타)마다 나갈 차를 고른다.
+     그날 어떤 종목 대회에 나가는지는 검차 때 정해지므로, 운영 화면에서 "검차 OK"를 누르면 그 대회 종목의 차가 방송 출전 차량이 된다.
+     고른 내용은 버튼의 data-picks(JSON)에 { open: { id, no?, chassis } } 모양으로 둔다. */
+  const RACE_CLASSES_V442 = [["open", "오픈"], ["stock", "스톡"], ["admax", "어드&비맥스"], ["etc", "기타 클래스"]];
+  function classPicksV442(button) {
+    try {
+      const raw = JSON.parse(button?.dataset.picks || "{}");
+      const out = {};
+      RACE_CLASSES_V442.forEach(([key]) => {
+        const pick = raw[key];
+        if (!pick || !/^[-_A-Za-z0-9]{20}$/.test(String(pick.id || ""))) return;
+        out[key] = { id: String(pick.id), chassis: String(pick.chassis || "").slice(0, 16), ...(pick.no ? { no: Number(pick.no) } : {}) };
+      });
+      return out;
+    } catch (error) { return {}; }
+  }
+  function classPicksTextV442(picks) {
+    const parts = RACE_CLASSES_V442.filter(([key]) => picks[key]).map(([key, label]) => `${label} ${picks[key].chassis}`);
+    return parts.length ? `출전 차량 · ${parts.join(", ")} (변경)` : "종목별 출전 차량 고르기 (선택 사항)";
+  }
+
   function garageButton(no, checkin) {
-    return `<button type="button" class="small-btn garage-btn" data-garage="${no}" ${dis()}>${checkin ? "출전 차량 선택 (선택 사항)" : "🏎 내 차고"}</button>`;
+    return `<button type="button" class="small-btn garage-btn" data-garage="${no}" ${dis()}>${checkin ? "종목별 출전 차량 고르기 (선택 사항)" : "🏎 내 차고"}</button>`;
   }
 
   async function openGarage(no, button) {
@@ -1556,24 +1582,41 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     let locked = false;
     const status = { pending: "승인 대기", approved: "승인 완료", rejected: "반려 · 사진 수정 가능" };
     const close = '<button type="button" class="small-btn" data-close>닫기</button>';
-    function choose(id, from) {
+    // v442: 종목마다 한 대. 같은 종목 버튼을 다시 누르면 빼고, 다른 차에서 누르면 그 차로 옮긴다.
+    let picks = classPicksV442(button);
+    function samePick(pick, id, from) { return pick && pick.id === id && Number(pick.no || 0) === Number(from || 0); }
+    function toggleClass(cls, id, from) {
       const car = from ? shared.find(item => item.no === from && item.id === id)?.car : records[id];
-      if (id && !car) return;
-      if (id) button.dataset.car = id; else delete button.dataset.car;
-      if (id && from) button.dataset.carNo = String(from); else delete button.dataset.carNo;
-      const owner = from ? ui.family.find(item => item.no === from)?.nickname : "";
-      button.textContent = id ? "출전 차량 · " + car.chassis + (owner ? ` (${owner} 차)` : "") + " (변경)" : "출전 차량 선택 (선택 사항)";
+      if (!car || car.status !== "approved") return;
+      if (samePick(picks[cls], id, from)) delete picks[cls];
+      else picks[cls] = { id, chassis: car.chassis, ...(from ? { no: from } : {}) };
+      paint();
+    }
+    function finish(clear) {
+      if (clear) picks = {};
+      if (Object.keys(picks).length) button.dataset.picks = JSON.stringify(picks); else delete button.dataset.picks;
+      button.textContent = classPicksTextV442(picks);
       dialog.close();
+    }
+    function classChips(id, from) {
+      return `<div class="class-pick-v442" role="group" aria-label="이 차로 나갈 종목">${RACE_CLASSES_V442.map(([key, label]) => {
+        const on = samePick(picks[key], id, from);
+        return `<button type="button" class="${on ? "on" : ""}" aria-pressed="${on}" data-class="${key}">${on ? "✓ " : ""}${esc(label)}</button>`;
+      }).join("")}</div>`;
+    }
+    function pickSummary() {
+      return `<div class="class-sum-v442"><b>종목별 출전 차량</b>${RACE_CLASSES_V442.map(([key, label]) => `<div><span>${esc(label)}</span><em>${picks[key] ? esc(picks[key].chassis) + " 섀시" : "—"}</em></div>`).join("")}
+        <p class="hint">검차 때 그날 대회 종목에 맞는 차가 방송에 나가요. 아래 차 사진에서 나갈 종목을 눌러 주세요.</p></div>`;
     }
     function paint(message = "") {
       dialog.innerHTML = `<div class="top"><b>${esc(member.nickname)} · 내 차고</b>${close}</div>
-        <div class="hint">승인된 사진과 섀시는 공개되며 출전 차량으로 선택하면 방송에 표시됩니다. 가족이 등록한 승인 차량도 고를 수 있어요. 차량 없이도 참석할 수 있어요. 참석 후 차량 변경은 참석 취소 후 다시 선택하세요.</div>
+        <div class="hint">승인된 사진과 섀시는 공개되며 출전 차량으로 고르면 방송에 표시됩니다. 종목마다 다른 차를 고를 수 있고, 가족이 등록한 승인 차량도 고를 수 있어요. 차량 없이도 참석할 수 있어요. 참석 후 차량 변경은 참석 취소 후 다시 선택하세요.</div>
         ${message ? `<p role="status">${esc(message)}</p>` : ""}
-        ${atCheckin ? '<button type="button" class="btn g" data-skip>차량 없이 참석</button>' : ""}
+        ${atCheckin ? pickSummary() + '<button type="button" class="btn g" data-skip>차량 없이 참석</button>' : ""}
         ${Object.entries(records).map(([id, car]) => `<div class="card" data-id="${esc(id)}">
           <img class="garage-img" alt="차량" src="${esc(car.photo)}">
           <b>${esc(car.chassis)} 섀시</b> · ${status[car.status] || "확인 중"}
-          ${atCheckin && car.status === "approved" ? '<button class="btn gold" data-pick>이 차량으로 출전</button>' : ""}
+          ${atCheckin && car.status === "approved" ? classChips(id, 0) : ""}
           <div class="garage-actions"><button class="small-btn" data-edit>수정</button><button class="small-btn" data-delete>삭제</button></div>
         </div>`).join("")}
         <button class="btn" data-add>+ 차량 등록</button>
@@ -1581,8 +1624,9 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
         ${shared.map(item => `<div class="card" data-id="${esc(item.id)}" data-from="${item.no}">
           <img class="garage-img" alt="가족 차량" src="${esc(item.car.photo)}">
           <b>${esc(item.car.chassis)} 섀시</b> · ${esc(item.nickname)}의 차
-          ${atCheckin ? '<button class="btn gold" data-pick>이 차량으로 출전</button>' : ""}
-        </div>`).join("")}`;
+          ${atCheckin ? classChips(item.id, item.no) : ""}
+        </div>`).join("")}
+        ${atCheckin ? '<button type="button" class="btn gold done-v442" data-done>선택 완료</button>' : ""}`;
     }
     function edit(id) {
       const car = records[id];
@@ -1616,9 +1660,10 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       await db.ref().update(changes);
       if (id) delete records[id];
       if (car) records[key] = car;
-      if (id && button.dataset.car === id && !button.dataset.carNo) {
-        delete button.dataset.car;
-        button.textContent = "출전 차량 선택 (선택 사항)";
+      if (id && Object.values(picks).some(pick => samePick(pick, id, 0))) {
+        Object.keys(picks).forEach(key => { if (samePick(picks[key], id, 0)) delete picks[key]; });
+        if (Object.keys(picks).length) button.dataset.picks = JSON.stringify(picks); else delete button.dataset.picks;
+        button.textContent = classPicksTextV442(picks);
       }
       paint(car ? "사진 승인 요청을 보냈어요." : "삭제했어요.");
     }
@@ -1628,8 +1673,9 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       const id = target.closest("[data-id]")?.dataset.id;
       if (target.hasAttribute("data-close")) dialog.close();
       if (target.hasAttribute("data-back")) paint();
-      if (target.hasAttribute("data-skip")) choose("");
-      if (target.hasAttribute("data-pick")) choose(id, Number(target.closest("[data-from]")?.dataset.from) || 0);
+      if (target.hasAttribute("data-skip")) finish(true);
+      if (target.hasAttribute("data-done")) finish(false);
+      if (target.dataset.class) toggleClass(target.dataset.class, id, Number(target.closest("[data-from]")?.dataset.from) || 0);
       if (target.hasAttribute("data-add")) edit("");
       if (target.hasAttribute("data-edit")) edit(id);
       if (target.hasAttribute("data-delete") && confirm("차량 사진과 섀시를 삭제할까요?")) run(() => save(id, null));

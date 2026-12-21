@@ -9724,7 +9724,7 @@ function parseBooleanCell(value, defaultValue = false) {
       // v382: a checked-in member joins the list only when the operator presses it after the car inspection.
       const chips = today.map(item => inList.has(item.no)
         ? `<span class="chip-v315 member-chip-v331 is-in">#${item.no} ${escapeHtml(item.nickname)} ✓</span>`
-        : `<button type="button" class="chip-v315 member-chip-v331 member-wait-v382" onclick="joinMemberV382(${item.no})">🔍 #${item.no} ${escapeHtml(item.nickname)} · 검차 OK 누르기</button>`).join("");
+        : `<button type="button" class="chip-v315 member-chip-v331 member-wait-v382" onclick="joinMemberV382(${item.no})">🔍 #${item.no} ${escapeHtml(item.nickname)}${checkinCarLabelV442(item.no)} · 검차 OK 누르기</button>`).join("");
       return `<div class="member-checkin-v331" id="memberCheckinV331">
         <div class="member-checkin-head-v331"><b>오늘 참석 ${today.length}명 · 경기 참가 ${today.length - waiting.length}명</b>${waiting.length > 1 ? `<button type="button" class="ghost" onclick="joinAllWaitingV382()">대기 ${waiting.length}명 모두 참가</button>` : ""}<button type="button" class="ghost" onclick="openMembersPageV382()">회원관리</button><button type="button" class="ghost" onclick="openMemberScanV338()">QR 찍어 참석</button><button type="button" class="ghost" onclick="openCheckinQrV331()">참석 QR</button></div>
         ${chips ? `<div class="chips-v315">${chips}</div>` : `<div class="hint">회원이 참석하면 여기 나와요. 검차를 마치고 이름을 누르면 경기 참가 명단에 들어가요.</div>`}
@@ -10183,6 +10183,36 @@ function parseBooleanCell(value, defaultValue = false) {
       if (record) return "waiting";
       return "none";
     }
+    /* v442: 회원은 참석할 때 종목마다 출전 차를 고른다(checkins/.../{no}/carsV442 = { open|stock|admax|etc: { id, no?, chassis } }).
+       검차 OK를 누르는 순간 이 대회의 종목이 정해지므로, 그 종목의 차를 garageId(가족 차면 garageNo도)로 적어 방송 출전 차량으로 쓴다.
+       carsV442가 있는데 이 종목 차가 없으면 다른 종목 차가 나가지 않도록 garageId를 비운다. carsV442가 없으면(예전 참석) 그대로 둔다. */
+    const RACE_CLASS_KEYS_V442 = { "오픈": "open", "스톡": "stock", "어드&비맥스": "admax", "기타 클래스": "etc" };
+    function checkinClassCarV442(record, no) {
+      const picks = record?.carsV442;
+      if (!picks || typeof picks !== "object") return null;
+      const pick = picks[RACE_CLASS_KEYS_V442[normalizeRaceClassName(state.tournament?.raceClass || "오픈")] || "etc"];
+      if (!pick || !/^[-_A-Za-z0-9]{20}$/.test(String(pick.id || ""))) return { id: null, owner: null, chassis: "" };
+      const owner = /^[1-9]\d{3,6}$/.test(String(pick.no || "")) && String(pick.no) !== String(no) ? String(pick.no) : null;
+      return { id: String(pick.id), owner, chassis: String(pick.chassis || "").slice(0, 16) };
+    }
+    function checkinCarLabelV442(no) {
+      const car = checkinClassCarV442(memberCheckinsV331[no], no);
+      if (!car) return "";
+      return car.id ? ` · 🏎 ${escapeHtml(car.chassis || "차량")}` : ` · 🏎 ${escapeHtml(normalizeRaceClassName(state.tournament?.raceClass || "오픈"))} 차 없음`;
+    }
+    async function applyClassCarV442(db, venueId, no) {
+      const car = checkinClassCarV442(memberCheckinsV331[no], no);
+      if (!car || !db || !venueId) return;
+      const path = `checkins/${venueId}/${memberTodayKeyV331()}/${no}`;
+      try {
+        await db.ref().update({ [`${path}/garageId`]: car.id, [`${path}/garageNo`]: car.owner });
+        memberCheckinsV331[no] = { ...memberCheckinsV331[no], garageId: car.id || undefined, garageNo: car.owner || undefined };
+      } catch (error) {
+        // 승인이 풀린 차 등: 참가는 그대로 두고 방송 차량만 비운다.
+        console.warn("class car apply failed", error);
+        try { await db.ref().update({ [`${path}/garageId`]: null, [`${path}/garageNo`]: null }); } catch (ignored) { /* keep join */ }
+      }
+    }
     async function joinMemberV382(no) {
       no = Number(no);
       const member = memberCacheV331[no];
@@ -10196,6 +10226,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const venueId = currentVenueId();
         if (db && venueId) await db.ref(`checkins/${venueId}/${memberTodayKeyV331()}/${no}/inspected`).set(true);
         memberCheckinsV331[no] = { ...(memberCheckinsV331[no] || { nickname: member.nickname || "", at: Date.now() }), inspected: true };
+        await applyClassCarV442(db, venueId, no);
       } catch (error) {
         console.warn("member join failed", error);
         return showError("참가 저장에 실패했어요. 인터넷을 확인하고 다시 눌러 주세요.");
@@ -10255,7 +10286,7 @@ function parseBooleanCell(value, defaultValue = false) {
         const draft = String(state.tournament?.status || "draft") === "draft";
         const status = memberStatusV382(item.no);
         const nick = String(memberCheckinsV331[item.no]?.nickname || item.nickname || "");
-        const badge = status === "joined" ? `<span class="mp-badge-v382 is-joined">✅ 경기 참가</span>` : status === "waiting" ? `<span class="mp-badge-v382 is-waiting">🔍 검차 대기</span>` : "";
+        const badge = status === "joined" ? `<span class="mp-badge-v382 is-joined">✅ 경기 참가</span>` : status === "waiting" ? `<span class="mp-badge-v382 is-waiting">🔍 검차 대기${checkinCarLabelV442(item.no)}</span>` : "";
         const main = status === "joined"
           ? `<button type="button" class="ghost mp-leave-v382" onclick="leaveMemberV382(${item.no})" ${draft ? "" : "disabled"}>참가 취소</button>`
           : `<button type="button" class="mp-join-v382" onclick="joinMemberV382(${item.no})" ${draft ? "" : "disabled"}>검차 OK · 경기 참가</button>`;
