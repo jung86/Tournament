@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 445,
-    label: "BUILD v445 ENTRANCE NO NUMBER",
-    title: "MINI4WD TOURNAMENT MAKER - v445 ENTRANCE NO NUMBER",
+    version: 446,
+    label: "BUILD v446 ENTRANCE BIG NAME",
+    title: "MINI4WD TOURNAMENT MAKER - v446 ENTRANCE BIG NAME",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 445,
-      app: 445,
+      build: 446,
+      app: 446,
       css: 365,
       operatorMobileCss: 358,
       og: 51
