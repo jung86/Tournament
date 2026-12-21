@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 441,
-    label: "BUILD v441 TREE RPS",
-    title: "MINI4WD TOURNAMENT MAKER - v441 TREE RPS",
+    version: 442,
+    label: "BUILD v442 CLASS CAR",
+    title: "MINI4WD TOURNAMENT MAKER - v442 CLASS CAR",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 441,
-      app: 441,
+      build: 442,
+      app: 442,
       css: 365,
       operatorMobileCss: 358,
       og: 51

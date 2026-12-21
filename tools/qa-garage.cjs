@@ -103,18 +103,28 @@ const root = path.resolve(__dirname, "..");
     await page.evaluate(() => location.hash = "v=test&k=VenueKeyA1234");
     await page.check('input[value="1001"]');
     await page.check('input[value="1002"]');
+    // v442: one car per race class; tapping the same class again takes it off.
     await page.click('[data-garage="1001"]');
-    await page.click("[data-pick]");
+    await page.click('dialog [data-id] [data-class="open"]');
+    await page.click('dialog [data-id] [data-class="stock"]');
+    await page.click('dialog [data-id] [data-class="etc"]');
+    await page.click('dialog [data-id] [data-class="etc"]');
+    assert.match(await page.innerText("dialog .class-sum-v442"), /스톡\s+MS 섀시/);
+    await page.click("dialog [data-done]");
+    assert.match(await page.innerText('[data-garage="1001"]'), /오픈 MS, 스톡 MS/);
     // v423: the second family member races with the first member's approved car.
     await page.click('[data-garage="1002"]');
-    await page.click('dialog [data-from="1001"] [data-pick]');
-    assert.match(await page.innerText('[data-garage="1002"]'), /썬더 차/);
+    await page.click('dialog [data-from="1001"] [data-class="open"]');
+    await page.click("dialog [data-done]");
+    assert.match(await page.innerText('[data-garage="1002"]'), /오픈 MS/);
     await page.click('form[data-form=checkin] [type=submit]');
     const entries = await page.evaluate(() => Object.values(mockData.checkins.test)[0]);
     assert.equal(entries[1001].garageId,id);
     assert.equal(entries[1001].garageNo,undefined);
+    assert.deepEqual(Object.keys(entries[1001].carsV442).sort(),["open","stock"]);
     assert.equal(entries[1002].garageId,id);
     assert.equal(entries[1002].garageNo,"1001");
+    assert.equal(entries[1002].carsV442.open.no,1001);
     await page.evaluate(() => {
       const box = document.getElementById("app");
       const payload = obsDemoPayloadV392("win");
@@ -144,6 +154,25 @@ const root = path.resolve(__dirname, "..");
     });
     await page.waitForSelector("#entranceV399 .ent-car-v423 img");
     assert.match(await page.innerText("#entranceV399 .ent-car-v423"), /MS 섀시/);
+    // v442: 검차 OK picks the car of this tournament's class; no car for the class clears the broadcast car.
+    const inspected = await page.evaluate(async () => {
+      const day = Object.keys(mockData.checkins.test)[0];
+      memberTodayKeyV331 = () => day;
+      memberCheckinsV331 = structuredClone(mockData.checkins.test[day]);
+      state.tournament.raceClass = "스톡";
+      const label = checkinCarLabelV442(1002);
+      await applyClassCarV442(mockDb, "test", 1001);
+      await applyClassCarV442(mockDb, "test", 1002);
+      state.tournament.raceClass = "오픈";
+      const back = checkinClassCarV442(memberCheckinsV331[1002], 1002);
+      return { label, label1001: checkinCarLabelV442(1001), rows: structuredClone(mockData.checkins.test[day]), back };
+    });
+    assert.match(inspected.label, /스톡 차 없음/);
+    assert.match(inspected.label1001, /MS/);
+    assert.equal(inspected.rows[1001].garageId, id);
+    assert.equal(inspected.rows[1002].garageId, undefined);
+    assert.equal(inspected.rows[1002].garageNo, undefined);
+    assert.equal(inspected.back.owner, "1001");
     assert.deepEqual(errors,[]);
     console.log("Garage CRUD, approval, family car sharing, optional check-in, OBS and entrance car photo passed");
   } finally { await browser.close(); }

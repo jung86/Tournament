@@ -153,6 +153,14 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .garage-img{width:100%;max-height:200px;object-fit:contain;background:#050c19;border-radius:10px;margin-bottom:10px}
 .garage-actions{display:flex;gap:10px;margin-top:12px}
 .garage-actions button{min-height:42px}
+.class-sum-v442{background:#0f2147;border:1px solid #2c4778;border-radius:12px;padding:10px 12px;margin:10px 0}
+.class-sum-v442 > b{display:block;margin-bottom:6px}
+.class-sum-v442 > div{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px solid #1d3360}
+.class-sum-v442 em{font-style:normal;font-weight:800;color:#ffd76e}
+.class-sum-v442 .hint{margin:6px 0 0}
+.class-pick-v442{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.class-pick-v442 button{min-height:40px;border-radius:10px;border:1px solid #4a6496;background:#13284f;color:#dce6ff;font-weight:800;font-size:14px}
+.class-pick-v442 button.on{background:#ffcf4a;border-color:#ffcf4a;color:#1b1300}
 /* v427: 대회 결과 월별 묶음 */
 .res-months-v427{display:flex;flex-direction:column;gap:8px;margin-bottom:4px}
 .res-months-v427 .card{margin:0}
@@ -231,3 +239,4 @@ label.mem{margin:0;font-size:inherit;color:inherit;font-weight:inherit}
 .cs-lanes-v438 em{display:block;font-style:normal;font-size:10px;color:#8ea2c4}
 .cs-note-v438{margin-top:8px;font-size:11px;color:#8ea2c4;text-align:center}
 @media (max-width:340px){.cs-dots-v438 i{width:15px;height:15px;line-height:15px;font-size:9px}.cs-table-v438{font-size:13px}}
+.done-v442{position:sticky;bottom:0;margin-top:12px;box-shadow:0 -8px 16px #0b1730}
