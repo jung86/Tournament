@@ -10866,7 +10866,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const career = careerOn ? entranceCareerHtmlV402(item.no) : "";
       layer.innerHTML = `<div class="ent-card-v399">
         <div class="ent-body-v402"><div class="ent-media-v399" id="entranceMediaV399"></div>${carOn ? entranceCarHtmlV423(item.car) : ""}${career}</div>
-        <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong><em>#${escapeHtml(item.no)}</em> ${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
+        <div class="ent-cap-v399">${lane}<div class="ent-who-v399"><small>${escapeHtml(item.stage || "ENTRANCE")}</small><strong>${escapeHtml(item.name)}</strong>${item.team ? `<span>${escapeHtml(item.team)}</span>` : ""}</div><b class="ent-tag-v399">ENTRANCE</b></div>
       </div>`;
       fitEntranceCardV440();
       layer.querySelectorAll(".ent-car-v423 img").forEach(img => img.addEventListener("load", fitEntranceCardV440));
@@ -11337,13 +11337,13 @@ function parseBooleanCell(value, defaultValue = false) {
         `#entranceV399 .ent-media-v399 img,#entranceV399 .ent-media-v399 video{display:block;max-height:68vh;max-width:70vw;border-radius:1.4vh;border:.45vh solid #f5b82e;box-shadow:0 0 0 .3vh rgba(0,0,0,.6),0 2vh 6vh rgba(0,0,0,.65),0 0 5vh rgba(245,184,46,.45);animation:entSwapV399 .4s ease-out both;background:#000}`,
         `#entranceV399 .ent-cap-v399{display:flex;align-items:stretch;background:linear-gradient(90deg,#111 0%,#1d1d1d 100%);border-radius:1vh;overflow:hidden;box-shadow:0 1vh 3vh rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#fff;transform:skewX(-8deg)}`,
         `#entranceV399 .ent-cap-v399>*{transform:skewX(8deg)}`,
-        `#entranceV399 .ent-lane-v399{display:flex;align-items:center;padding:0 2vh;background:#e10600;font-weight:900;font-size:2.6vh;letter-spacing:.05em}`,
-        `#entranceV399 .ent-who-v399{display:flex;flex-direction:column;justify-content:center;padding:1vh 2.6vh;min-width:24vh}`,
-        `#entranceV399 .ent-who-v399 small{font-size:1.6vh;color:#f5b82e;font-weight:800;letter-spacing:.08em}`,
-        `#entranceV399 .ent-who-v399 strong{font-size:4.2vh;line-height:1.1;font-weight:900;white-space:nowrap}`,
+        `#entranceV399 .ent-lane-v399{display:flex;align-items:center;padding:0 2.6vh;background:#e10600;font-weight:900;font-size:3.4vh;letter-spacing:.05em}`,
+        `#entranceV399 .ent-who-v399{display:flex;flex-direction:column;justify-content:center;padding:1.2vh 3.4vh;min-width:30vh}`,
+        `#entranceV399 .ent-who-v399 small{font-size:2vh;color:#f5b82e;font-weight:800;letter-spacing:.08em}`,
+        `#entranceV399 .ent-who-v399 strong{font-size:7.6vh;line-height:1.05;font-weight:900;white-space:nowrap}`,
         `#entranceV399 .ent-who-v399 strong em{font-style:normal;color:#f5b82e}`,
-        `#entranceV399 .ent-who-v399 span{font-size:1.8vh;color:#c9d3de;font-weight:700}`,
-        `#entranceV399 .ent-tag-v399{display:flex;align-items:center;padding:0 2.2vh;background:#f5b82e;color:#111;font-weight:900;font-size:2.2vh;letter-spacing:.12em}`,
+        `#entranceV399 .ent-who-v399 span{font-size:2.2vh;color:#c9d3de;font-weight:700}`,
+        `#entranceV399 .ent-tag-v399{display:flex;align-items:center;padding:0 2.6vh;background:#f5b82e;color:#111;font-weight:900;font-size:2.6vh;letter-spacing:.12em}`,
         `@keyframes entFadeV399{from{opacity:0}to{opacity:1}}`,
         `@keyframes entOutV399{from{opacity:1}to{opacity:0}}`,
         `@keyframes entPopV399{0%{opacity:0;transform:scale(.6) translateY(6vh)}100%{opacity:1;transform:none}}`,
