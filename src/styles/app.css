@@ -18973,9 +18973,9 @@ html body.surface-admin-matches:not(.tv-mode) .admin-table-v186 tbody tr:last-ch
   border-bottom: 0 !important;
 }
 
-html body.surface-admin-accounts:not(.tv-mode) .admin-table-v186 th:nth-child(1) { width: 42% !important; }
-html body.surface-admin-accounts:not(.tv-mode) .admin-table-v186 th:nth-child(2) { width: 14% !important; }
-html body.surface-admin-accounts:not(.tv-mode) .admin-table-v186 th:nth-child(3) { width: 44% !important; }
+html body.surface-admin-accounts:not(.tv-mode) .admin-table-v186 th:nth-child(1) { width: 34% !important; }
+html body.surface-admin-accounts:not(.tv-mode) .admin-table-v186 th:nth-child(2) { width: 12% !important; }
+html body.surface-admin-accounts:not(.tv-mode) .admin-table-v186 th:nth-child(3) { width: 54% !important; }
 
 /* v199: match records keep source labels out of rows and stay single-line. */
 html body.surface-admin-matches:not(.tv-mode) .admin-table-v186 th:nth-child(1) { width: 34% !important; }
@@ -23837,3 +23837,82 @@ html body.surface-operator:not(.tv-mode) .operator-controller-grid-v226 .entry-s
 }
 html body.surface-operator:not(.tv-mode) .operator-controller-grid-v226 .entry-show-time-v364 span { flex: none; white-space: nowrap; }
 html body.surface-operator:not(.tv-mode) .operator-controller-grid-v226 .entry-show-time-v364 select { flex: 1; min-width: 0; max-width: 220px; }
+
+/* v444: admin polish. Permission chips show ON as a filled chip, mobile chips/labels never clip, header stats stay off the car art. */
+html body.surface-admin-accounts:not(.tv-mode) .permission-toggle-v204.on:not(.permission-delete-v327) {
+  border-color: #059669 !important;
+  background: #059669 !important;
+  color: #ffffff !important;
+}
+
+html body.surface-admin-accounts:not(.tv-mode) .permission-toggle-v204.admin.on {
+  border-color: #1d4ed8 !important;
+  background: #1d4ed8 !important;
+  color: #ffffff !important;
+}
+
+html body.surface-admin-accounts:not(.tv-mode) .permission-toggle-v204.danger.on {
+  border-color: #e11d48 !important;
+  background: #e11d48 !important;
+  color: #ffffff !important;
+}
+
+html body.surface-admin-accounts:not(.tv-mode) .permission-toggle-v204.off:not(.permission-delete-v327) {
+  border-color: #e2e8f0 !important;
+  background: #ffffff !important;
+  color: #94a3b8 !important;
+}
+
+html body.surface-admin-accounts:not(.tv-mode) .permission-toggle-v204 .perm-state-v444 {
+  margin-left: .3em !important;
+}
+
+@media (max-width: 760px) {
+  html body.surface-admin-accounts.ui-mode-mobile.ui-page-admin:not(.tv-mode) .permission-toggle-v204 .perm-state-v444 {
+    display: none !important;
+  }
+
+  html body.surface-admin-accounts.ui-mode-mobile.ui-page-admin:not(.tv-mode) .admin-light-page table.admin-table.admin-table-v177 th:nth-child(1) { width: 44% !important; }
+  html body.surface-admin-accounts.ui-mode-mobile.ui-page-admin:not(.tv-mode) .admin-light-page table.admin-table.admin-table-v177 th:nth-child(2) { width: 17% !important; }
+  html body.surface-admin-accounts.ui-mode-mobile.ui-page-admin:not(.tv-mode) .admin-light-page table.admin-table.admin-table-v177 th:nth-child(3) { width: 39% !important; }
+
+  html body.surface-admin-accounts.ui-mode-mobile.ui-page-admin:not(.tv-mode) .admin-status-v186 {
+    height: auto !important;
+    min-height: 22px !important;
+    padding: 3px 4px !important;
+    font-size: 9.5px !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+    text-align: center !important;
+    word-break: keep-all !important;
+  }
+}
+
+/* v444: header stats keep to the dark side of the title bar so the car art stays clear. */
+html body.surface-player-management:not(.tv-mode) .db-titlebar-v131 .unified-header-meta-v173,
+html body.surface-dashboard:not(.tv-mode) .dashboard-titlebar-v132 .unified-header-meta-v173 {
+  max-width: min(100%, 680px) !important;
+}
+
+html body.surface-player-management:not(.tv-mode) .db-titlebar-v131 .unified-header-stat-v173 {
+  border-color: rgba(255, 255, 255, .18) !important;
+  background: rgba(15, 23, 42, .72) !important;
+}
+
+html body.surface-player-management:not(.tv-mode) .db-titlebar-v131 .unified-header-stat-v173 span {
+  color: rgba(255, 255, 255, .72) !important;
+}
+
+html body.surface-player-management:not(.tv-mode) .db-titlebar-v131 .unified-header-stat-v173 strong {
+  color: #ffffff !important;
+}
+
+html body.surface-player-management.ui-page-db:not(.tv-mode) .db-page.player-db-light-v96 > .header.db-titlebar-v131 .desc {
+  color: rgba(255, 255, 255, .78) !important;
+}
+
+@media (max-width: 760px) {
+  html body.surface-player-management.ui-page-db:not(.tv-mode) .db-page.player-db-light-v96 > .header.db-titlebar-v131 .desc {
+    max-width: 62% !important;
+  }
+}

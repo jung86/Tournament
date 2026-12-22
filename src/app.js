@@ -9134,7 +9134,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function renderPermissionToggleV204({ uid, label, enabled, action, tone = "", disabled = false }) {
       const stateClass = enabled ? "on" : "off";
       const title = `${label} ${enabled ? "해제" : "부여"}`;
-      return `<button type="button" class="permission-flag permission-toggle-v204 ${stateClass} ${escapeAttr(tone)}" ${disabled ? "disabled" : ""} title="${escapeAttr(title)}" onclick="${action}">${escapeHtml(label)} ${enabled ? "ON" : "OFF"}</button>`;
+      return `<button type="button" class="permission-flag permission-toggle-v204 ${stateClass} ${escapeAttr(tone)}" ${disabled ? "disabled" : ""} title="${escapeAttr(title)}" onclick="${action}">${escapeHtml(label)}<span class="perm-state-v444">${enabled ? "ON" : "OFF"}</span></button>`;
     }
 
     function renderPermissionCell(profile = {}, uid = "", adminCount = 0) {
@@ -10656,6 +10656,7 @@ function parseBooleanCell(value, defaultValue = false) {
         `${S} .obs-main-v392{display:grid;gap:12px}`,
         `@media (min-width:900px){${S} .obs-main-v392{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}${S} .obs-main-v392 .obs-view-v392{position:sticky;top:12px}}`,
         `${S} .obs-card-v392{padding:14px;border-radius:14px;background:#fff;border:1px solid #e2e8f0;display:flex;flex-direction:column;gap:10px}`,
+        `${S} #entrancePageV401{display:grid;gap:12px;margin-top:12px}`,
         `${S} .obs-chips-v392{display:flex;flex-wrap:wrap;gap:6px}`,
         `${S} .obs-chips-v392 button{width:auto!important;min-height:40px!important;padding:0 14px!important;border-radius:999px!important;border:2px solid #e2e8f0!important;background:#f8fafc!important;color:#334155!important;font-weight:800!important}`,
         `${S} .obs-chips-v392 button.is-on{border-color:#1d4ed8!important;background:#eff6ff!important;color:#1d4ed8!important}`,
