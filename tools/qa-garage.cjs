@@ -40,6 +40,7 @@ const root = path.resolve(__dirname, "..");
         update: async obj => Object.entries(obj).forEach(([k,v]) => write(k,v)),
         set: async v => write(p,v), remove: async () => write(p,null),
         on: (_,cb) => cb(snapshot(p)), off: () => {},
+        orderByChild() { return this; }, equalTo() { return this; },
         transaction: async fn => {
           const v = fn(read(p));
           if (v) write(p,v);
