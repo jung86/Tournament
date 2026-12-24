@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ko">
+<meta charset=utf-8>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#000;color:white;font: bold 32px Arial,"Noto Sans CJK KR",sans-serif}main{height:1080px;width:1920px;background:url(track.png) center/cover;position:relative;zoom:calc(100vw / 1920px)}
+aside{position:absolute;left:68px;top:66px;width:454px;filter:drop-shadow(0 6px 12px #00113755)}
+header,section,footer,nav,article{display:flex;align-items:center}header{background:linear-gradient(112deg,#0549ed 65%,white 65% 67%,#ff1638 67% 74%,#092055 74%);padding:0 22px;height:80px;clip-path:polygon(0 0,94% 0,100% 36%,100% 100%,0 100%);font:italic 1000 44px Arial;letter-spacing:-2px}
+em{color:#ffe027}header:after,article:after{content:'';width:80px;height:32px;margin-left:auto;transform:skew(-15deg);background:repeating-conic-gradient(white 0 25%,transparent 0 50%) 0 0/32px 32px}
+section{background:#fafcff;color:#06183b;font-size:29px;padding:12px 19px;justify-content:space-between}small{font:italic 900 21px Arial;color:#164ed1}
+.row{display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:14px;padding:12px 18px;background:#06122bef;border-bottom:2px solid #ffffff30;height:84px}
+.row b{background:var(--c);color:#fff;text-align:center;font:italic 900 33px/52px Arial;transform:skew(-9deg);border-radius:4px}
+.row span{font-size:34px}.row i{font:700 28px monospace;color:#d5e3ff}.row:first-child i{color:#ffdc26}
+footer{background:#114de0;font-size:24px;padding:10px 20px;gap:18px}footer strong{font:bold italic 21px Arial;color:#fff22f}
+nav{position:absolute;right:68px;top:66px;background:#031536ed;font:italic 900 26px Arial;letter-spacing:1px;padding-right:20px;gap:18px}nav b{background:#ee1232;padding:12px 22px;clip-path:polygon(0 0,100% 0,88% 100%,0 100%)}
+article{position:absolute;bottom:64px;left:400px;width:1120px;height:174px;background:linear-gradient(110deg,#ff163b 18%,white 18% 19%,#081936 19% 60%,#1349d8 60%);clip-path:polygon(3% 0,100% 0,97% 100%,0 100%);border-bottom:8px solid #ffce09}
+article:after{position:absolute;top:22px;left:560px}article img{height:210px;width:390px;object-fit:cover;margin-left:auto;transform:skew(-12deg)}article b{width:210px;text-align:center;font:italic 1000 86px Arial}article div{margin-left:35px;font-size:56px}article small{display:block;color:#ffdd21;letter-spacing:3px;font-size:25px}article span{font:700 32px monospace;margin-left:22px}
+body{background:#0c111b;font: bold 32px Arial,"Noto Sans CJK KR",sans-serif}
+#shell{max-width:1100px;margin:auto}
+#screen{overflow:hidden;aspect-ratio:16/9}
+main{zoom:1;transform-origin:top left}
+h1{font-size:21px;margin:18px 14px}
+#controls,#choices{display:grid;gap:8px;margin:12px;grid-template-columns:repeat(2,1fr)}
+button{color:#e2e7f1;background:#1b2537;border:2px solid transparent;border-radius:9px;padding:12px 6px;font:bold 15px system-ui;cursor:pointer}
+button[aria-pressed=true]{border-color:#fff;background:#293951;color:white}
+#choices button{text-align:left;padding:13px 9px}
+#choices button:before{content:'';display:inline-block;vertical-align:middle;width:28px;height:18px;margin:0 10px 0 3px;background:linear-gradient(90deg,var(--a) 55%,var(--b) 55%);transform:skew(-15deg)}
+@media(min-width:740px){#choices{grid-template-columns:repeat(4,1fr)}}
+header{font-size:39px}
+main:not(.mini) header,main:not(.mini) footer,main:not(.mini) article{background:var(--paint,var(--a));color:var(--ink,white)}
+main:not(.mini) article{border-color:var(--b);background:linear-gradient(110deg,var(--a) 19%,var(--b) 19% 20%,var(--panel) 20% 64%,var(--a) 64%);color:white}
+main:not(.mini) article b{color:var(--ink,white)}
+main:not(.mini) article small,main:not(.mini) footer strong{color:var(--b)}
+main:not(.mini) footer{color:white;background:var(--panel);border-bottom:7px solid var(--a)}
+main:not(.mini) .row{background:var(--panel)}
+.f1{--panel:#101016f5;--paint:linear-gradient(118deg,#d00013 72%,#ff2030 72%)}
+.f1 header{border-radius:22px 0 0;letter-spacing:1px}
+.f1 .row b{border-radius:50%;transform:none}
+.cyber{--panel:#040829f7;--ink:#051a30;--paint:repeating-linear-gradient(120deg,#14f3ff 0 14px,#00dadd 14px 16px)}
+.cyber aside{filter:drop-shadow(0 0 14px #1ae0fe);border:3px solid cyan;clip-path:polygon(0 0,93% 0,100% 6%,100% 100%,6% 100%,0 94%)}
+.cyber section,.cyber section small{background:#180849;color:cyan}
+.cyber .row{border-bottom:2px solid #9800ff;text-shadow:0 0 9px #448aff}
+.cyber article{box-shadow:0 0 20px cyan}
+.fire{--panel:#230d08f5;--paint:linear-gradient(135deg,#bd1200 59%,#ff6b00 59% 63%,#ffd020 63% 65%,#ea3400 65%)}
+.fire aside{transform:skew(-6deg);border-left:8px solid #ff7500}
+.fire header{text-shadow:3px 4px #810000}
+.fire .row{border-bottom:2px solid #b93f09}
+.retro{--panel:#221346;--ink:#fff;--paint:linear-gradient(#ba087f,#850679)}
+.retro aside,.retro article{outline:7px solid #51ffe9;filter:drop-shadow(10px 10px #160327)}
+.retro header,.retro article,.retro .row b{clip-path:none;font-family:monospace;border-radius:0;transform:none;text-shadow:3px 3px #28053e}
+.retro header{letter-spacing:2px}
+.retro section,.retro section small{background:#fff08d;color:#431049}
+.gold{--panel:#111113f7;--ink:#211605;--paint:linear-gradient(115deg,#bd8c34,#fff2b0,#d8aa4f)}
+.gold header{font: bold 32px Georgia,serif;letter-spacing:1px;clip-path:none}
+.gold header:after{content:"♛";background:none;font-size:44px;text-align:center;line-height:32px}
+.gold section,.gold section small{background:#201c15;color:#ffe19b}
+.gold .row{border-bottom:1px solid #af924e}
+.gold aside{border:2px solid #e2c77d}
+.cup{--panel:#101d38f5;--ink:#141d35;--paint:radial-gradient(circle at 87% 50%,#e51639 0 27px,white 28px)}
+.cup header:after{display:none}
+.cup section,.cup section small{background:#cb0a2b;color:#fff}
+.cup aside{border-top:10px solid #da092c}
+.cup .row b{border-radius:50%;transform:none}
+.manga{--panel:#121b49;--ink:#101330;--paint:radial-gradient(#ffad24 18%,transparent 20%) 0 0/9px 9px,#ffe322}
+.manga header{font-size:40px;text-shadow:3px 3px white;transform:skew(-9deg);border:5px solid #080e27}
+.manga aside{filter:drop-shadow(9px 10px #e52431);transform:rotate(-2deg)}
+.manga section,.manga section small{background:#fff;color:#cd1336}
+.manga .row b{border:3px solid white;transform:skew(-15deg) rotate(-5deg)}
+.manga article{transform:rotate(-2deg)}
+.cup footer strong,.manga footer strong,.cup article small,.manga article small{color:#ffda45 !important}</style>
+<div id="shell">
+<title>MINI 4WD | 내 차고</title>
+<style>
+body{background:#090f1e}#pit,#air{max-width:520px;margin:auto;padding:18px;font:15px system-ui;color:#fafcff}#air{max-width:1050px}
+#pit h2,#air h2{font-size:25px;margin:8px 0 15px}#pit strong,#air strong{font:italic 900 14px Arial;color:#ffdd46;letter-spacing:2px}
+#photo{width:100%;aspect-ratio:2/1;object-fit:contain;background:#141d30;border-radius:14px;display:block}
+#pit label{display:block;font-weight:bold;margin:13px 0 6px}#pit input:not([type=file]){width:100%;min-width:0;border:1px solid #364564;background:#141e33;color:white;padding:11px;border-radius:9px;font:16px system-ui}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px}.pair div{min-width:0}
+#pit p,#air p{font-size:13px;color:#b3c3de;line-height:1.55}
+button.go{width:100%;background:linear-gradient(110deg,#164eee 83%,white 83% 85%,#ee2145 85% 90%,#164eee 90%);color:white;margin-top:16px;min-height:50px}
+#list button{width:100%;display:flex;gap:14px;align-items:center;text-align:left;margin:7px 0;padding:7px}#list img{width:76px;height:46px;object-fit:contain}#list span{overflow-wrap:anywhere}
+#air button{padding:10px}#screen{border-radius:10px}
+article{width:1340px;left:290px;height:220px}article img{width:460px;height:210px;object-fit:contain;transform:none;margin-right:42px;background:#0a1327}article div{font-size:46px;width:510px;margin-left:72px;white-space:nowrap;overflow:hidden}article div span{font-size:27px;margin-left:12px}article:after{display:none}article b{font-size:72px}aside{width:540px}.row span{white-space:nowrap;overflow:hidden}.row span img{float:right}footer{font-size:22px;white-space:nowrap;overflow:hidden}button.go{background-origin:border-box}article:after{left:660px}article u{display:block;font:700 29px system-ui;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row span img{width:66px;height:46px;object-fit:contain;vertical-align:middle;margin-left:9px}
+#controls{grid-template-columns:repeat(3,1fr)}#controls,#choices{margin:10px 0}
+#review{background:#17243c;padding:12px;border-radius:12px}#review button{background:#1751df;color:white}
+@media(max-width:450px){#air{padding:10px}#air button{font-size:13px;padding:12px 4px}}
+</style>
+<div id="pit">
+<strong>MINI 4WD　 /　PIT GARAGE</strong>
+<h2>내 머신 등록</h2>
+<img id="photo" src="sample.webp" alt="선택한 미니카">
+<div class="pair">
+<button onclick="camera.click()">카메라 촬영</button>
+<button onclick="album.click()">앨범에서 선택</button>
+</div>
+<input hidden type=file accept="image/*" capture="environment" id=camera>
+<input hidden type=file accept="image/*" id=album>
+<p id="note" role=status>예시 사진으로 바로 체험하거나 내 차 사진을 선택하세요.</p>
+<form id=garage>
+<label for=nick>선수 닉네임</label>
+<input id=nick maxlength=10 required value="이서연">
+<label for=chassis>섀시</label>
+<input id=chassis maxlength=10 value="MA">
+<button class=go id=save>등록하고 방송 미리보기 →</button>
+</form>
+<p>체험용 차고입니다. 사진은 서버로 전송되지 않으며 새로고침하면 등록 내용이 사라집니다.</p>
+<div id=box hidden>
+<h3>오늘의 출전 머신 선택</h3>
+<div id=list>
+</div>
+</div>
+</div>
+<div id=air hidden>
+<strong>MINI 4WD　 /　OBS PREVIEW</strong>
+<h2>방송 미리보기</h2>
+<div id="screen">
+<main>
+<aside>
+<header>MINI<em>4WD</em>
+</header>
+<section>준결승 · 1조<small>
+</small>
+</section>
+<div id=rows>
+</div>
+<footer>
+</footer>
+</aside>
+<nav>
+<b>● LIVE</b> MINI 4WD CUP</nav>
+<article>
+<b>P1</b>
+<div>
+<small>WINNER</small><label id="driver">이서연</label><span>20.510 s</span><u>
+</u>
+</div>
+<img src="../media/racer.webp">
+</article>
+</main>
+</div>
+<div id="controls">
+<button onclick="renderScene(0)">선수 소개</button>
+<button onclick="renderScene(1)">경기 중</button>
+<button onclick="renderScene(2)">우승자 발표</button>
+</div>
+<div id=review>
+<span id=flag>
+</span> <button id=approval onclick="car.ok=!car.ok;renderScene(scene)">
+</button>
+</div>
+<div id="choices">
+</div>
+<button class=go onclick="back()">내 차고 · 다른 머신 등록</button>
+<p>예시 기록과 가상 승인으로 진행됩니다. 실제 송출은 없습니다.</p>
+</div>
+</div>
+<script src="preview.js">
+</script>
