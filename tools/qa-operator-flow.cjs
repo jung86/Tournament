@@ -5827,7 +5827,9 @@ async function runViewport(browser, meta, viewport) {
 
   const liveConnectV267 = await page.evaluate(async () => {
     const id = getCurrentTournamentId();
-    if (window.__qaFirebaseStore?.publicLive) delete window.__qaFirebaseStore.publicLive[id];
+    // Remove through the database API so listeners hear about it, as with the real Firebase (v448 keeps a listener).
+    await firebase.database().ref(`publicLive/${id}`).remove();
+    await new Promise(resolve => setTimeout(resolve, 20));
     const published = typeof forcePublishPublicLiveV50 === "function"
       ? await forcePublishPublicLiveV50("qa-live-connect-v267")
       : false;
@@ -5871,6 +5873,54 @@ async function runViewport(browser, meta, viewport) {
     failures.push(`live connect v267 failed ${JSON.stringify(liveConnectV267)}`);
   }
   await showOperatorPage(page);
+
+  // v448: a running LIVE is updated by its changed leaves only, and the stored record still equals the full payload.
+  const liveDeltaV448 = await page.evaluate(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const id = `qa-live-delta-v448-${Date.now()}`;
+    const path = `publicLive/${id}`;
+    const db = firebase.database();
+    const canon = value => {
+      if (value === null || value === undefined) return undefined;
+      if (typeof value !== "object") return value;
+      const out = {};
+      Object.keys(value).sort().forEach(key => { const child = canon(value[key]); if (child !== undefined) out[key] = child; });
+      return Object.keys(out).length ? out : undefined;
+    };
+    const same = payload => JSON.stringify(canon(window.__qaFirebaseStore.publicLive[id])) === JSON.stringify(canon(payload));
+    const make = (updatedAt, status, advanceIds) => ({
+      id, venueId: "qa-venue", registryGeneration: "generation-v448", status, live: status === "running", updatedAt,
+      state: {
+        updatedAt,
+        tournament: { status, venueId: "qa-venue", activeRegistryGeneration: "generation-v448", ...(status === "running" ? {} : { endedAtISO: "2026-12-24T00:00:00.000Z" }) },
+        qualifierRounds: [{ title: "1라운드", stages: [{ name: "예선", groups: Array.from({ length: 12 }, (_, index) => ({ name: `${index + 1}조`, slots: [{ id: `a${index}`, name: `선수 ${index}` }], advanceIds: index === 0 ? advanceIds : [] })) }] }]
+      }
+    });
+    const count = () => Number(window.__qaFirebaseTransactionCounts[path] || 0);
+    const base = Date.now();
+    const first = make(base, "running", []);
+    await writeFreshLiveValueV272(db, path, first, "qa-v448");
+    await wait(20);
+    const firstOk = same(first) && count() === 1;
+    const second = make(base + 1, "running", ["a0"]);
+    await writeFreshLiveValueV272(db, path, second, "qa-v448");
+    await wait(20);
+    const partialOk = same(second) && count() === 1;
+    const cleared = make(base + 2, "running", []);
+    await writeFreshLiveValueV272(db, path, cleared, "qa-v448");
+    await wait(20);
+    const clearedOk = same(cleared) && count() === 1;
+    const staleRejected = await writeFreshLiveValueV272(db, path, make(base - 5, "running", ["a0"]), "qa-v448").then(() => false, error => error?.code === "FRESH_LIVE_REJECTED_V278");
+    const finished = make(base + 3, "finished", ["a0"]);
+    await writeFreshLiveValueV272(db, path, finished, "qa-v448");
+    const finishOk = same(finished) && count() === 3;
+    await db.ref(path).remove();
+    return { firstOk, partialOk, clearedOk, staleRejected, finishOk, transactions: count() };
+  });
+  logs.push({ step: "live-delta-v448", info: { liveDeltaV448 } });
+  if (!liveDeltaV448.firstOk || !liveDeltaV448.partialOk || !liveDeltaV448.clearedOk || !liveDeltaV448.staleRejected || !liveDeltaV448.finishOk) {
+    failures.push(`v448 live delta write failed ${JSON.stringify(liveDeltaV448)}`);
+  }
 
   const liveRoundFallbackV269 = await page.evaluate(async () => {
     const backupState = exportState();

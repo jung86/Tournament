@@ -688,7 +688,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
   const SEASON_POINTS = { champion: 10, runnerUp: 7, third: 5, finalist: 3, participant: 1 };
   const TIER_RANK = { participant: 1, finalist: 2, third: 3, runnerUp: 4, champion: 5 };
   const TIER_LABEL = { champion: "🥇 우승", runnerUp: "🥈 준우승", third: "🥉 3위", finalist: "결승", participant: "참가" };
-  const LIVE_POLL_MS = 20000;
+  const LIVE_RETRY_MS = 20000;
   const LIVE_MAX_AGE_MS = 14 * 3600 * 1000;
 
   function arr(value) {
@@ -1057,12 +1057,9 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     return found;
   }
 
-  async function loadLives() {
+  function applyLives(snap) {
     const before = ui.view === "family" ? liveBanner() + navBar() : "";
     try {
-      // Only running tournaments (status is indexed), so a phone left open does not pull finished ones every 20 seconds.
-      // No limit: ties on status come back in key order, not time order, so a limit could drop today's tournament.
-      const snap = await db.ref("publicLive").orderByChild("status").equalTo("running").get();
       const now = Date.now();
       ui.lives = arr(snap.val()).filter(item => item && (item.status === "running" || item.state?.tournament?.status === "running") && (!Number(item.updatedAt) || now - Number(item.updatedAt) < LIVE_MAX_AGE_MS));
       // A v357+ operator sends memberNo for members. Then a slot without one is a guest: never match it by nickname.
@@ -1082,18 +1079,42 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     // On 내 가족 the 가족 추가 form may be half typed: redraw only when the banner changed and nobody is typing.
     if (ui.view === "family" && liveBanner() + navBar() !== before && !(document.activeElement && root.contains(document.activeElement) && document.activeElement.matches("input")) && !Array.from(root.querySelectorAll('form[data-form="child"] input[name="realName"], form[data-form="child"] input[name="nickname"]')).some(input => input.value)) render();
   }
-  let liveTimer = 0;
+  // v448: one realtime listener instead of re-downloading every running tournament each 20 seconds; Firebase then
+  // sends only what changed. Only running tournaments (status is indexed). No limit: ties on status come back in key
+  // order, not time order, so a limit could drop today's tournament.
+  let liveQuery = null;
+  let liveSnap = null;
+  let liveRetryAt = 0;
+  function stopLives() {
+    if (liveQuery) liveQuery.off("value");
+    liveQuery = null;
+    liveSnap = null;
+  }
+  function watchLives() {
+    const query = db.ref("publicLive").orderByChild("status").equalTo("running");
+    liveQuery = query;
+    query.on("value", snap => {
+      if (liveQuery !== query) return;
+      liveSnap = snap;
+      applyLives(snap);
+    }, error => {
+      console.warn("live watch failed", error);
+      if (liveQuery !== query) return;
+      liveQuery = null;
+      liveRetryAt = Date.now() + LIVE_RETRY_MS;
+      ui.lives = ui.lives || [];
+      setTimeout(syncLivePolling, LIVE_RETRY_MS);
+      if (ui.view === "live") render();
+    });
+  }
   function syncLivePolling() {
     const want = (ui.view === "family" || ui.view === "live") && Boolean(auth.currentUser);
-    if (want && !liveTimer) {
-      loadLives();
-      liveTimer = setInterval(() => { if (!document.hidden) loadLives(); }, LIVE_POLL_MS);
-    } else if (!want && liveTimer) {
-      clearInterval(liveTimer);
-      liveTimer = 0;
-    }
+    if (want && !liveQuery && Date.now() >= liveRetryAt) watchLives();
+    // Keep listening on the other tabs: closing and reopening would download everything again.
+    else if (!auth.currentUser && liveQuery) stopLives();
   }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && liveTimer) loadLives(); });
+  // A phone that comes back after hours: drop tournaments that went stale meanwhile.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && liveQuery && liveSnap) applyLives(liveSnap); });
 
   function myLiveEntries() {
     const out = [];

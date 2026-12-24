@@ -3100,7 +3100,100 @@ function setBroadcastStage(roundIndex, stageIndex) {
       return true;
     }
 
+    // v448: a full publicLive write makes Firebase resend the whole tournament (30-70KB) to every viewer, and a
+    // transaction on a path nobody listens to downloads the whole record to the operator again. While operating, keep
+    // one listener per root on the record being written, and send only the changed leaves of a running LIVE.
+    const livePathMirrorsV448 = new Map();
+
+    function dropLivePathMirrorV448(path) {
+      const root = String(path || "").split("/")[0];
+      const mirror = livePathMirrorsV448.get(root);
+      if (!mirror || mirror.path !== path) return;
+      livePathMirrorsV448.delete(root);
+      try { mirror.ref.off("value", mirror.cb); } catch (error) {}
+    }
+
+    function mirrorLivePathV448(db, path) {
+      const root = String(path || "").split("/")[0];
+      const known = livePathMirrorsV448.get(root);
+      if (known && known.path === path && known.db === db) return known;
+      if (known) dropLivePathMirrorV448(known.path);
+      const ref = db?.ref ? db.ref(path) : null;
+      if (!ref || typeof ref.on !== "function" || typeof ref.off !== "function") return null;
+      const mirror = { db, path, ref, cb: null, ready: false, value: null, transactions: 0 };
+      mirror.cb = snapshot => { mirror.value = snapshot?.val ? snapshot.val() : null; mirror.ready = true; };
+      livePathMirrorsV448.set(root, mirror);
+      ref.on("value", mirror.cb, () => {
+        mirror.ready = false;
+        if (livePathMirrorsV448.get(root) === mirror) livePathMirrorsV448.delete(root);
+      });
+      return mirror;
+    }
+
+    // Firebase does not store null, {} or [], so they all count as "not there" when comparing.
+    function isEmptyLiveNodeV448(value) {
+      if (value === null || value === undefined) return true;
+      return typeof value === "object" && Object.values(value).every(isEmptyLiveNodeV448);
+    }
+
+    function collectLiveDeltaV448(currentValue, nextValue, path = "", delta = {}) {
+      const nextEmpty = isEmptyLiveNodeV448(nextValue);
+      if (isEmptyLiveNodeV448(currentValue)) {
+        if (!nextEmpty) delta[path] = nextValue;
+        return delta;
+      }
+      if (nextEmpty) {
+        delta[path] = null;
+        return delta;
+      }
+      if (typeof currentValue !== "object" || typeof nextValue !== "object") {
+        if (currentValue !== nextValue) delta[path] = nextValue;
+        return delta;
+      }
+      new Set([...Object.keys(currentValue), ...Object.keys(nextValue)]).forEach(key => {
+        collectLiveDeltaV448(currentValue[key], nextValue[key], path ? `${path}/${key}` : key, delta);
+      });
+      return delta;
+    }
+
+    // Returns null when the normal full transaction must decide: first write, finish, another write in flight,
+    // a rejected (stale) candidate, or a change so large that a delta saves nothing.
+    function publicLiveDeltaV448(mirror, candidateValue, reason) {
+      if (!mirror?.ready || mirror.transactions > 0 || !mirror.value || !candidateValue) return null;
+      if (typeof mirror.ref.update !== "function") return null;
+      if (liveFreshStatusV272(mirror.value) !== "running" || liveFreshStatusV272(candidateValue) !== "running") return null;
+      if (!shouldAcceptFreshLiveValueV272(mirror.value, candidateValue, reason)) return null;
+      const delta = collectLiveDeltaV448(mirror.value, candidateValue);
+      if (!Object.keys(delta).length) return null;
+      if (JSON.stringify(delta).length * 2 > JSON.stringify(candidateValue).length) return null;
+      return delta;
+    }
+
     function writeFreshLiveValueV272(db, path, nextValue, reason = "manual") {
+      const isPublicLive = Boolean(nextValue) && String(path || "").startsWith(`${PUBLIC_LIVE_PATH}/`);
+      if (!isPublicLive) return writeFullFreshLiveValueV448(db, path, nextValue, reason);
+      const running = liveFreshStatusV272(nextValue) === "running";
+      const mirror = running ? mirrorLivePathV448(db, path) : null;
+      const candidateValue = stampPublicLiveProtocolV279(nextValue);
+      const writeFull = () => {
+        const active = livePathMirrorsV448.get(PUBLIC_LIVE_PATH);
+        const tracked = active && active.path === path ? active : null;
+        if (tracked) tracked.transactions += 1;
+        return writeFullFreshLiveValueV448(db, path, candidateValue, reason).finally(() => {
+          if (tracked) tracked.transactions -= 1;
+          if (!running) dropLivePathMirrorV448(path);
+        });
+      };
+      const delta = publicLiveDeltaV448(mirror, candidateValue, reason);
+      if (!delta) return writeFull();
+      // The rules check lease, fence and updatedAt on a partial update too; a refusal is retried as the full transaction.
+      return mirror.ref.update(delta).then(() => true, error => {
+        console.warn("v448 partial live write failed; retrying in full", path, error);
+        return writeFull();
+      });
+    }
+
+    function writeFullFreshLiveValueV448(db, path, nextValue, reason = "manual") {
       const ref = db?.ref ? db.ref(path) : null;
       if (!ref) return Promise.reject(new Error(`Firebase reference is unavailable: ${path}`));
       const candidateValue = nextValue && String(path || "").startsWith(`${PUBLIC_LIVE_PATH}/`)
@@ -3167,6 +3260,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       if (!ref || typeof ref.transaction !== "function") {
         return Promise.reject(new Error(`Firebase transaction is unavailable: ${path}`));
       }
+      // v448: with this listener open the transaction starts from the cached record instead of downloading it.
+      if (liveFreshStatusV272(nextState) === "running") mirrorLivePathV448(db, path);
       return ref.transaction(currentRecord => {
         const currentState = currentRecord?.state || currentRecord;
         const currentFence = liveWriteFenceV278(currentState);
@@ -7735,7 +7830,7 @@ function parseBooleanCell(value, defaultValue = false) {
     const ACTION_LOG_PRUNE_DEBOUNCE_MS = 45000;
     const PUBLIC_HISTORY_RECENT_LIMIT = 160;
     const DASHBOARD_PUBLIC_HISTORY_LIMIT = 300;
-    const PUBLIC_LIVE_RECENT_LIMIT = 60;
+    // v448: viewers read running tournaments only (status is indexed); finished ones made every page load ~430KB.
     const LOCAL_SNAPSHOT_KEY = "mini4wdSnapshotsV44";
     const LOCAL_SNAPSHOT_MAX_ENTRIES_V278 = 12;
     const LOCAL_SNAPSHOT_MAX_CHARS_V278 = 2000000;
@@ -8367,7 +8462,7 @@ function parseBooleanCell(value, defaultValue = false) {
       try {
         const db = initFirebase();
         if (!db) throw new Error("no db");
-        const snap = await db.ref("publicLive").orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT).get();
+        const snap = await db.ref("publicLive").orderByChild("status").equalTo("running").get();
         const entries = Object.entries(snap.val() || {})
           .map(([id, item]) => ({ id, item, updatedAt: toTimeValue(item?.updatedAt || item?.state?.updatedAt) }))
           .filter(({ item }) => effectiveLiveStatus({ status: item?.status || item?.state?.tournament?.status, updatedAt: item?.updatedAt || item?.state?.updatedAt }) === "running")
@@ -16308,7 +16403,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const cards = Array.from(venueMap.entries()).map(([key, venue]) => {
         const liveItem = liveByVenue.get(key);
         const recentRecord = latestRecordByVenue.get(key);
-        const status = liveItem ? effectiveLiveStatus(liveItem) : "waiting";
+        const status = liveItem ? effectiveLiveStatus(liveItem) : recentRecord ? "recent" : "waiting";
         const recentAt = recentRecord ? normalizeRecentTime(recentRecord) : 0;
         const updatedAt = liveItem ? toTimeValue(liveItem.updatedAt) : 0;
         const activityAt = Math.max(updatedAt || 0, recentAt || 0);
@@ -16316,7 +16411,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           id: liveItem?.id || "",
           venueId: venue.venueId,
           venueName: venue.venueName,
-          tournamentName: liveItem?.tournamentName || "대기중",
+          tournamentName: liveItem?.tournamentName || recentRecord?.tournamentName || "대기중",
           raceClass: normalizeRaceClassName(liveItem?.raceClass || recentRecord?.raceClass || ""),
           status,
           updatedAt,
@@ -17380,7 +17475,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           checkEntranceV399(payload, getBroadcastOverlayOptionsV301());
         };
       } else {
-        broadcastOverlayRefV301 = db.ref(PUBLIC_LIVE_PATH).orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT);
+        broadcastOverlayRefV301 = db.ref(PUBLIC_LIVE_PATH).orderByChild("status").equalTo("running");
         broadcastOverlayHandlerV301 = snapshot => {
           const all = snapshot.val() || {};
           // v331: a venue account's venueId can differ from its display name, while the operator's
@@ -17733,7 +17828,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       setTimeout(async () => {
         const params = getHashParams();
         if ((params.get("t") || params.get("tournamentId")) || (params.get("view") || "") !== safeView) return;
-        const raw = await readPublicOverRestV370(PUBLIC_LIVE_PATH, `?orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=${PUBLIC_LIVE_RECENT_LIMIT}`);
+        const raw = await readPublicOverRestV370(PUBLIC_LIVE_PATH, `?orderBy=${encodeURIComponent('"status"')}&equalTo=${encodeURIComponent('"running"')}`);
         const again = getHashParams();
         if ((again.get("t") || again.get("tournamentId")) || (again.get("view") || "") !== safeView) return;
         const latest = raw ? findLatestPublicLiveEntryV267(raw) : null;
@@ -17742,7 +17837,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           location.hash = `view=${safeView}&t=${encodeURIComponent(latest.id)}`;
         }
       }, 4000);
-      db.ref(PUBLIC_LIVE_PATH).orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT).get()
+      db.ref(PUBLIC_LIVE_PATH).orderByChild("status").equalTo("running").get()
         .then(snapshot => {
           const params = getHashParams();
           const currentView = params.get("view") || "";
@@ -17936,7 +18031,7 @@ function stopLiveLobbyRealtimeV50() {
         ref.on("value", cb, error => { console.warn(`live lobby watch failed: ${path}`, error); cache[key] = {}; draw(); });
         if (typeof __liveLobbyRefsV49 !== "undefined") __liveLobbyRefsV49.push({ ref, cb });
       };
-      bind("live", PUBLIC_LIVE_PATH, ref => ref.orderByChild("updatedAt").limitToLast(PUBLIC_LIVE_RECENT_LIMIT));
+      bind("live", PUBLIC_LIVE_PATH, ref => ref.orderByChild("status").equalTo("running"));
       bind("history", PUBLIC_HISTORY_PATH, ref => ref.orderByChild("createdAt").limitToLast(PUBLIC_HISTORY_RECENT_LIMIT));
       bind("venues", PUBLIC_VENUES_PATH);
       if (typeof PUBLIC_VENUE_DIRECTORY_PATH !== "undefined") bind("directory", PUBLIC_VENUE_DIRECTORY_PATH);
@@ -17971,7 +18066,7 @@ function stopLiveLobbyRealtimeV50() {
         if (value && typeof value === "object" && !(cache[key] && Object.keys(cache[key]).length)) cache[key] = value;
       };
       await Promise.all([
-        read("live", PUBLIC_LIVE_PATH, `?orderBy=${encodeURIComponent('"updatedAt"')}&limitToLast=${PUBLIC_LIVE_RECENT_LIMIT}`),
+        read("live", PUBLIC_LIVE_PATH, `?orderBy=${encodeURIComponent('"status"')}&equalTo=${encodeURIComponent('"running"')}`),
         read("history", PUBLIC_HISTORY_PATH, `?orderBy=${encodeURIComponent('"createdAt"')}&limitToLast=${PUBLIC_HISTORY_RECENT_LIMIT}`),
         read("venues", PUBLIC_VENUES_PATH),
         read("directory", PUBLIC_VENUE_DIRECTORY_PATH)
@@ -18048,10 +18143,6 @@ function stopLiveLobbyRealtimeV50() {
         }
       };
 
-      const refs = [
-        db.ref(`${PUBLIC_LIVE_PATH}/${tournamentId}/state`),
-        db.ref(`${PUBLIC_LIVE_PATH}/${tournamentId}`)
-      ];
       const watchStartedAtV370 = Date.now();
       const pollLivePayloadV268 = () => {
         if (!currentPublicLiveWatchMatchesRoute()) return;
@@ -18060,8 +18151,14 @@ function stopLiveLobbyRealtimeV50() {
           if (!received) { try { localStorage.setItem(VIEWER_LONG_POLL_KEY_V370, "1"); } catch (error) {} }
           if (!received || restFeedingV370) {
             restFeedingV370 = true;
-            readPublicOverRestV370(`${PUBLIC_LIVE_PATH}/${tournamentId}`).then(raw => {
-              if (raw && currentPublicLiveWatchMatchesRoute()) { lastRestApplyV370 = Date.now(); applyLivePayload(raw); }
+            lastRestApplyV370 = Date.now();
+            // v448: ask for the small updatedAt first; the whole tournament only when it moved.
+            readPublicOverRestV370(`${PUBLIC_LIVE_PATH}/${tournamentId}/updatedAt`).then(remoteUpdatedAt => {
+              if (!remoteUpdatedAt || !currentPublicLiveWatchMatchesRoute()) return null;
+              if (lastAppliedUpdatedAt && Number(remoteUpdatedAt) <= lastAppliedUpdatedAt) return null;
+              return readPublicOverRestV370(`${PUBLIC_LIVE_PATH}/${tournamentId}`);
+            }).then(raw => {
+              if (raw && currentPublicLiveWatchMatchesRoute()) applyLivePayload(raw);
             });
           }
         }
@@ -18081,13 +18178,15 @@ function stopLiveLobbyRealtimeV50() {
             console.warn("live watch poll failed", error);
           });
       };
-      refs.forEach(ref => {
-        const cb = snapshot => applyLivePayload(snapshot.val());
-        ref.on("value", cb, error => {
-          console.warn("live watch failed", error);
-        });
-        if (typeof __watchRefsV49 !== "undefined") __watchRefsV49.push({ ref, cb });
+      const watchRef = db.ref(`${PUBLIC_LIVE_PATH}/${tournamentId}`);
+      const watchCb = snapshot => {
+        restFeedingV370 = false;
+        applyLivePayload(snapshot.val());
+      };
+      watchRef.on("value", watchCb, error => {
+        console.warn("live watch failed", error);
       });
+      if (typeof __watchRefsV49 !== "undefined") __watchRefsV49.push({ ref: watchRef, cb: watchCb });
       __publicLiveWatchPollTimerV268 = setInterval(pollLivePayloadV268, PUBLIC_LIVE_WATCH_POLL_MS_V268);
       setTimeout(pollLivePayloadV268, 700);
     }

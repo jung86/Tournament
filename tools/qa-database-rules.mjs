@@ -442,6 +442,37 @@ try {
     assert.equal(stored.state.qualifierRounds[0].stages[0].groups[0].points["racer-a"], 7);
   });
 
+  // v448: the operator sends only the changed leaves of a running LIVE, so the whole-record rules must also judge
+  // a partial update by the merged result.
+  await qaCase("public-live-partial-update-v448", async () => {
+    const partial = (updatedAt, score, extra = {}) => ({
+      updatedAt,
+      "state/updatedAt": updatedAt,
+      "state/qualifierRounds/0/stages/0/groups/0/points/racer-a": score,
+      ...extra
+    });
+    const nextAt = startAt + 1_050;
+    // The private record has not moved yet, so the public one may not run ahead of it.
+    await assertFails(update(ref(dbA, publicPath), partial(nextAt, 9)));
+    scoreState = makeState({
+      id: tournamentId,
+      venueId: VENUE_A,
+      generation,
+      fenceToken: fence1,
+      fenceSequence: 1,
+      updatedAt: nextAt,
+      score: 9
+    });
+    await assertSucceeds(set(ref(dbA, privatePath), privateEnvelope(scoreState)));
+    await assertFails(update(ref(dbB, publicPath), partial(nextAt, 9)));
+    await assertFails(update(ref(unauthDb, publicPath), partial(nextAt, 9)));
+    await assertFails(update(ref(dbA, publicPath), partial(nextAt - 10, 9)));
+    await assertFails(update(ref(dbA, publicPath), partial(nextAt, 9, { "state/tournament/liveWriteFenceV278": "fence-other" })));
+    await assertSucceeds(update(ref(dbA, publicPath), partial(nextAt, 9)));
+    const stored = (await get(ref(unauthDb, publicPath))).val();
+    assert.deepEqual(stored, JSON.parse(JSON.stringify(publicEnvelope(scoreState), (key, value) => value === null ? undefined : value)));
+  });
+
   await qaCase("cross-venue-deny", async () => {
     await assertFails(get(ref(dbB, privatePath)));
     const crossStoreState = makeState({
@@ -488,7 +519,7 @@ try {
       generation,
       fenceToken: fence2,
       fenceSequence: 2,
-      updatedAt: startAt + 1_001,
+      updatedAt: startAt + 1_051,
       score: 7
     });
     const timestampMismatchedEnvelope = privateEnvelope(takeoverState);
@@ -522,6 +553,10 @@ try {
     });
     await assertFails(set(ref(dbA, privatePath), privateEnvelope(stalePrivateState)));
     await assertFails(set(ref(dbA, publicPath), publicEnvelope(stalePrivateState)));
+    await assertFails(update(ref(dbA, publicPath), {
+      updatedAt: stalePrivateState.updatedAt,
+      "state/updatedAt": stalePrivateState.updatedAt
+    }));
     await assertFails(set(ref(dbA, leasePath), { ...lease1, updatedAt: Date.now() }));
 
     const authoritative = (await get(ref(dbTakeover, privatePath))).val();
