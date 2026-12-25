@@ -1802,43 +1802,24 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
       return groups.filter(group => group.length > 1);
     }
 
-    // v320/v321 트리타기 조 편성: 한 조 3명(레인이 2개뿐이면 2명). 첫 조는 가장 낮은 점수부터 3명,
-    // 이후 조는 직전 승자 + 다음 2명. 같은 점수 선수가 두 조로 갈릴 때만 동점자 대결로 누가 아래 조로 갈지 정한다.
+    // v450 (앨 규칙) 트리타기 줄 세우기: 맨 아래 조는 낮은 점수부터 3명, 맨 위는 1명, 중간은 점수별로 한 줄씩.
+    // 한 조는 3명이라 새로 들어오는 줄은 최대 2명이고, 1명 줄이면 직전 경기에서 2명, 2명 줄이면 1명이 올라온다.
+    // 같은 점수가 여러 조로 갈리면(최고점 동점 포함) 동점자 대결을 먼저 한다. 레인이 2개뿐이면 2명씩.
     function planPointTreeHeatsV320(ranking, laneCount = null) {
       const lanes = Number(laneCount || state?.settings?.laneCount) || 3;
-      const sizes = [];
-      // v417: 동점자 대결에서 아래칸으로 내려간 선수는 lineTotal(아래 출발선)로 묶는다.
-      const lineKey = player => Number(player.lineTotal ?? player.total);
-      (ranking || []).forEach((player, index) => {
-        if (index && lineKey(player) === lineKey(ranking[index - 1])) sizes[sizes.length - 1] += 1;
-        else sizes.push(1);
-      });
-      if (lanes < 3) return [2, ...Array.from({ length: Math.max(0, (ranking || []).length - 2) }, () => 1)];
-      const total = (ranking || []).length;
+      const players = ranking || [];
+      const total = players.length;
+      if (lanes < 3) return [2, ...Array.from({ length: Math.max(0, total - 2) }, () => 1)];
       if (total <= 3) return [total];
-      // 조는 무조건 3명(첫 조 3명, 이후 승자 + 2명). 인원상 2명 조가 하나 생길 수밖에 없으면
-      // 동점자 대결이 가장 적어지는 자리(같으면 가장 아래)에 둔다.
-      // v441 (성하 요청): 첫 조도 꼭 3명. 새로 들어올 선수가 1명뿐인 조(1)는 직전 경기에서 2명이 올라와 3명이 된다.
-      // 같은 조건이면 그 자리를 가장 뒤(최종전 쪽)에 둔다.
-      const candidates = [];
-      const pairs = count => Array.from({ length: count }, () => 2);
-      if ((total - 3) % 2 === 0) candidates.push([3, ...pairs((total - 3) / 2)]);
-      else {
-        const later = (total - 4) / 2;
-        for (let j = later; j >= 0; j -= 1) candidates.push([3, ...pairs(j), 1, ...pairs(later - j)]);
-      }
-      const splitCost = chunks => {
-        let index = 0;
-        let cost = 0;
-        const chunkOf = [];
-        chunks.forEach((size, chunkIndex) => { for (let i = 0; i < size; i += 1) chunkOf.push(chunkIndex); });
-        sizes.forEach(size => {
-          if (new Set(chunkOf.slice(index, index + size)).size > 1) cost += size;
-          index += size;
-        });
-        return cost;
-      };
-      return candidates.reduce((best, chunks) => splitCost(chunks) < splitCost(best) ? chunks : best);
+      // 동점자 대결에서 아래칸으로 내려간 선수는 자기 점수 바로 아래 줄(lineTotal)에 따로 선다.
+      const lineKey = player => Number(player.lineTotal ?? player.total);
+      const lines = [];
+      players.slice(3, -1).forEach((player, index, middle) => {
+        if (index && lineKey(player) === lineKey(middle[index - 1])) lines[lines.length - 1] += 1;
+        else lines.push(1);
+      });
+      const middleHeats = lines.flatMap(size => [...Array.from({ length: Math.floor(size / 2) }, () => 2), ...(size % 2 ? [1] : [])]);
+      return [3, ...middleHeats, 1];
     }
 
     function getPointTreeSplitTieGroupsV320(ranking) {
@@ -1921,7 +1902,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
     }
 
     // Returns { ranking, winners }. Each raced score is split into 위칸(up) and 아래칸(down) by tieHeatUpCountV417.
-    // 아래칸 선수는 바로 아래 출발선(lineTotal)에 합류한다. 한 점수를 여러 조로 나눴으면 각 조 위칸끼리
+    // 아래칸 선수는 자기 점수 바로 아래 줄(lineTotal)에 따로 선다. 한 점수를 여러 조로 나눴으면 각 조 위칸끼리
     // "동점자 승자전"을 한 번 더 하고(winners), 그 경기의 위칸만 최종 위칸이 된다.
     function resolvePointTreeTieBreak(stage) {
       const ranking = (stage.pointTreeRanking || []).map(player => ({ ...player }));
@@ -1955,9 +1936,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         const ups = heats.flatMap(heat => heat.lowFirst.slice(heat.lowFirst.length - heat.up));
         const ordered = [...downs.map(item => item.player), ...ups];
         positions.forEach((rankingIndex, index) => { if (ordered[index]) ranking[rankingIndex] = { ...ordered[index] }; });
-        const blockStart = ranking.findIndex(item => String(item.total) === key);
-        const below = blockStart > 0 ? ranking[blockStart - 1] : null;
-        const downKey = below ? Number(below.lineTotal ?? below.total) : Number(key) - 0.5;
+        const downKey = Number(key) - 0.5;
         const downIds = new Set(downs.map(item => String(item.player.id)));
         ranking.forEach(item => { if (downIds.has(String(item.id))) item.lineTotal = downKey; });
         if (heats.length > 1 && ups.length > 1) winners.push(ups.map(player => ranking.find(item => String(item.id) === String(player.id)) || player));
@@ -2078,7 +2057,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
     window.setTieRpsModeV441 = setTieRpsModeV441;
     window.setTieRpsWinV441 = setTieRpsWinV441;
 
-    // 가위바위보 순서대로 같은 점수 칸 안의 순서를 정하고, 서로 다른 출발선(lineTotal)을 줘서 더 이상 동점 대결이 없게 한다.
+    // 가위바위보 순서대로 같은 점수 칸 안의 순서를 정한다. 다음은 바로 트리타기라 동점 대결이 더 없다.
     function resolvePointTreeRpsV441(stage) {
       const ranking = (stage.pointTreeRanking || []).map(player => ({ ...player }));
       for (const group of stage.groups || []) {
@@ -2090,10 +2069,7 @@ function normalizeMatchMode(mode = state?.settings?.matchMode) {
         }
         const lowFirst = wins.slice().reverse().map(id => ranking.find(item => samePlayerIdV280(item.id, id))).filter(Boolean);
         const positions = lowFirst.map(player => ranking.indexOf(player)).sort((a, b) => a - b);
-        const score = Number(group.tiedScore);
-        positions.forEach((rankingIndex, index) => {
-          ranking[rankingIndex] = { ...lowFirst[index], lineTotal: score - (lowFirst.length - 1 - index) * 0.01 };
-        });
+        positions.forEach((rankingIndex, index) => { ranking[rankingIndex] = lowFirst[index]; });
       }
       return ranking;
     }

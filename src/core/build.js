@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 449,
-    label: "BUILD v449 LANE CHANGE ALL",
-    title: "MINI4WD TOURNAMENT MAKER - v449 LANE CHANGE ALL",
+    version: 450,
+    label: "BUILD v450 TREE SCORE LINES",
+    title: "MINI4WD TOURNAMENT MAKER - v450 TREE SCORE LINES",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 449,
-      app: 449,
+      build: 450,
+      app: 450,
       css: 366,
       operatorMobileCss: 358,
       og: 51

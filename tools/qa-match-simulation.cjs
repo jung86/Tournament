@@ -932,7 +932,7 @@ async function runViewport(browser, viewport) {
         createNextStage(0);
         await wait(180);
       }
-      // v321: 트리타기 한 조 무조건 3명(인원상 남는 2명 조는 동점자 대결이 가장 적은 자리), 같은 점수가 갈릴 때만 동점자 대결.
+      // v450: 맨 아래 3명, 맨 위 1명, 중간은 점수별 한 줄. 같은 점수가 갈릴 때만(최고점 동점 포함) 동점자 대결.
       const treePlan = totals => {
         const ranking = totals.map((total, index) => ({ id: `t${index}`, name: `t${index}`, total }));
         let cursor = 0;
@@ -941,17 +941,20 @@ async function runViewport(browser, viewport) {
         return `${heats} # ${ties}`;
       };
       [
-        [[1, 1, 3, 5, 5], "1/1/3 | 5/5 # "],
+        [[7, 8, 8, 9, 10, 13, 13], "7/8/8 | 9 | 10 | 13 | 13 # 13"],
+        [[1, 1, 3, 5, 5], "1/1/3 | 5 | 5 # 5"],
         [[1, 3, 3, 3], "1/3/3 | 3 # 3"],
-        [[1, 3, 3, 3, 5], "1/3/3 | 3/5 # 3"],
-        [[3, 3, 3, 5, 7, 7], "3/3/3 | 5 | 7/7 # "],
-        [[1, 1, 1, 3, 5, 5, 7], "1/1/1 | 3/5 | 5/7 # 5"],
+        [[1, 3, 3, 3, 5], "1/3/3 | 3 | 5 # 3"],
+        [[3, 3, 3, 5, 7, 7], "3/3/3 | 5 | 7 | 7 # 7"],
+        [[1, 1, 1, 3, 5, 5, 7], "1/1/1 | 3 | 5/5 | 7 # "],
+        [[1, 1, 1, 3, 3, 3, 5], "1/1/1 | 3/3 | 3 | 5 # 3"],
         [[1, 3, 5, 5], "1/3/5 | 5 # 5"],
-        [[1, 2, 3, 4, 5, 6], "1/2/3 | 4/5 | 6 # "]
+        [[1, 3, 5], "1/3/5 # "],
+        [[1, 2, 3, 4, 5, 6], "1/2/3 | 4 | 5 | 6 # "]
       ].forEach(([totals, expected]) => assert(treePlan(totals) === expected, `tree plan ${totals}: ${treePlan(totals)} !== ${expected}`));
       {
         // v416/v417: 4+ tied racers split into heats (4 → 2·2); each heat's 위칸 race again.
-        // 앨 rule: all finish → only 1st up; 1–2 finish → finishers up; all out → last out up. Downs join the line below.
+        // 앨 rule: all finish → only 1st up; 1–2 finish → finishers up; all out → last out up. Downs get their own line just below their score.
         const mark = (group, finish, out) => {
           group.tieFinishIds = finish; group.tieOutIds = out;
           group.advanceIds = [...out, ...finish.slice().reverse()];
@@ -965,7 +968,7 @@ async function runViewport(browser, viewport) {
         const fakeRound = { index: 9, stages: [] };
         const make = totals => totals.map((total, index) => ({ id: `tie${index}`, name: `tie${index}`, team: "", total }));
         const heatsText = ranking => { let i = 0; return planPointTreeHeatsV320(ranking).map(n => ranking.slice(i, i += n).map(p => p.id).join("/")).join(" | "); };
-        const tie = makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 5, 5]), fakeRound);
+        const tie = makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 5]), fakeRound);
         assert(tie.groups.map(g => g.slots.length).join(",") === "2,2", "4 tied should race 2+2");
         assert(tieBreakNeedsWinnersRaceV416(tie), "split tie should need a winners race");
         const ids = g => g.slots.map(p => p.id);
@@ -979,17 +982,23 @@ async function runViewport(browser, viewport) {
         const final = resolvePointTreeTieBreak(winnersStage);
         assert(!final.winners.length, "winners race should finish the tie");
         const order = final.ranking.map(p => `${p.id}:${p.lineTotal ?? p.total}`).join(",");
-        assert(order === "tie0:1,tie1:1,tie4:1,tie3:1,tie2:3,tie5:5,tie6:5", `tie ranking wrong ${order}`);
+        assert(order === "tie0:1,tie1:2.5,tie4:2.5,tie3:2.5,tie2:3,tie5:5", `tie ranking wrong ${order}`);
         const three = makePointTreeTieBreakStage(make([1, 1, 1, 3, 3, 3, 5]), fakeRound);
         assert(three.groups.length === 1 && three.groups[0].slots.length === 3, "3 tied in the middle race once");
         const t = ids(three.groups[0]);
         mark(three.groups[0], [t[2]], [t[0], t[1]]); // 1 finish 2 out → finisher up
         const r3 = resolvePointTreeTieBreak(three);
-        assert(r3.ranking.filter(p => p.lineTotal === 1).length === 2 && r3.ranking.find(p => p.id === t[2]).lineTotal == null, "1 finisher should stay up, 2 go down");
-        assert(heatsText(r3.ranking) === `tie0/tie1/tie2 | ${r3.ranking[3].id}/${r3.ranking[4].id} | ${t[2]}/tie6`, `3-tie heats wrong ${heatsText(r3.ranking)}`);
-        assert(makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 3, 5, 5]), fakeRound).groups.map(g => g.slots.length).join(",") === "3,2", "5 tied should race 3+2");
+        assert(r3.ranking.filter(p => p.lineTotal === 2.5).length === 2 && r3.ranking.find(p => p.id === t[2]).lineTotal == null, "1 finisher should stay up, 2 go down");
+        assert(heatsText(r3.ranking) === `tie0/tie1/tie2 | ${r3.ranking[3].id}/${r3.ranking[4].id} | ${t[2]} | tie6`, `3-tie heats wrong ${heatsText(r3.ranking)}`);
+        assert(makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 3, 5]), fakeRound).groups.map(g => g.slots.length).join(",") === "3,2", "5 tied should race 3+2");
+        // v450: 최고점 2명은 대결하고, 진 선수는 바로 아래 줄에 혼자 선다(10점 선수와 합치지 않음).
+        const top = makePointTreeTieBreakStage(make([7, 8, 8, 9, 10, 13, 13]), fakeRound);
+        assert(top.groups.length === 1 && ids(top.groups[0]).join(",") === "tie5,tie6", "top tie should race alone");
+        mark(top.groups[0], ["tie5", "tie6"], []);
+        const topDone = resolvePointTreeTieBreak(top);
+        assert(!topDone.winners.length && heatsText(topDone.ranking) === "tie0/tie1/tie2 | tie3 | tie4 | tie6 | tie5", `top tie heats wrong ${heatsText(topDone.ranking)}`);
         // v441: 다음 조 대기자 1명이면 직전 경기에서 2명이 올라간다.
-        const six = make([1, 2, 3, 4, 5, 6]);
+        const six = make([1, 2, 3, 4, 4, 6]);
         const ladder1 = makePointTreeLadderStage(fakeRound, six, 1);
         assert(pointTreeAdvanceCountV441(ladder1) === 1, "6 racers: heat 1 sends 1");
         const ladder2 = makePointTreeLadderStage(fakeRound, six, 2, [six[0]]);
@@ -997,13 +1006,12 @@ async function runViewport(browser, viewport) {
         const final6 = makePointTreeLadderStage(fakeRound, six, 3, [six[3], six[4]]);
         assert(final6.type === "pointFinal" && final6.groups[0].slots.filter(p => !p.isEmptyLane).length === 3, "6 racers: final has 2 survivors + 1");
         // v441: 동점자 가위바위보 — 이긴 순서대로 위(나중 조)로 가고 동점 대결 없이 바로 트리타기.
-        const rpsStage = makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 5, 5]), fakeRound);
+        const rpsStage = makePointTreeTieBreakStage(make([1, 3, 3, 3, 3, 5]), fakeRound);
         rpsStage.rpsV441 = true;
         rpsStage.groups = [{ id: "rps", name: "3P 가위바위보", tiedScore: 3, slots: ["tie1", "tie2", "tie3", "tie4"].map(id => ({ id, name: id })), rpsWinIds: ["tie3", "tie1", "tie4", "tie2"] }];
         const rpsRanking = resolvePointTreeRpsV441(rpsStage);
-        assert(rpsRanking.map(p => p.id).join(",") === "tie0,tie2,tie4,tie1,tie3,tie5,tie6", `rps order wrong ${rpsRanking.map(p => p.id)}`);
-        assert(!getPointTreeSplitTieGroupsV320(rpsRanking.map(p => ({ ...p, total: p.lineTotal ?? p.total }))).length, "rps should leave no split ties");
-        assert(heatsText(rpsRanking) === "tie0/tie2/tie4 | tie1/tie3 | tie5/tie6", `rps heats wrong ${heatsText(rpsRanking)}`);
+        assert(rpsRanking.map(p => p.id).join(",") === "tie0,tie2,tie4,tie1,tie3,tie5", `rps order wrong ${rpsRanking.map(p => p.id)}`);
+        assert(heatsText(rpsRanking) === "tie0/tie2/tie4 | tie1/tie3 | tie5", `rps heats wrong ${heatsText(rpsRanking)}`);
       }
       let treeGuard = 0;
       while (!isPointFinalDecisionStage(lastStage(0)) && treeGuard++ < 12) {
@@ -1017,13 +1025,13 @@ async function runViewport(browser, viewport) {
         if (treeStage?.type === "pointLadder") {
           // v425: 트리타기 다음 차례 = the next heat's new entrants, in ranking order.
           const upcoming = pointTreeUpcomingHeatsV425(treeStage);
-          assert(upcoming?.length >= 1 && upcoming[0].players.length === 2, `tree next-up missing ${JSON.stringify(upcoming)}`);
+          assert(upcoming?.length >= 1 && upcoming[0].players.length === 1, `tree next-up missing ${JSON.stringify(upcoming)}`);
           const chunks = planPointTreeHeatsV320(treeStage.pointTreeRanking);
           const start = chunks.slice(0, treeStage.pointTreeStep).reduce((sum, size) => sum + size, 0);
-          assert(upcoming[0].players.map(p => p.id).join(",") === treeStage.pointTreeRanking.slice(start, start + 2).map(p => p.id).join(","), "tree next-up should be the next two in ranking");
+          assert(upcoming[0].players.map(p => p.id).join(",") === treeStage.pointTreeRanking.slice(start, start + 1).map(p => p.id).join(","), "tree next-up should be the next one in ranking");
           assert(document.querySelector(".point-tree-next-v425"), "operator should show 트리타기 다음 차례");
         }
-        await selectFirstNInFinalStage(0, 1);
+        await selectFirstNInFinalStage(0, pointTreeAdvanceCountV441(treeStage));
         createNextStage(0);
         await wait(180);
       }
