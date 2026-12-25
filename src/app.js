@@ -5437,7 +5437,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const count = Number(group.rerunCount || 0);
       // v390: "한 칸 미루기" swaps the heat with the next waiting heat; "맨 뒤로" moves it to the end (v372).
       const postpone = canPostponeGroupV372(roundIndex, stage, group) ? `<span class="postpone-pair-v390" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;flex:1 1 auto;min-width:0"><button type="button" class="ghost" style="min-height:40px;padding:0 10px;white-space:nowrap" onclick="postponeGroupOneV390(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">한 칸 미루기</button><button type="button" class="ghost" style="min-height:40px;padding:0 10px;white-space:nowrap" onclick="postponeGroupV372(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">맨 뒤로 미루기</button></span>` : "";
-      return `<div class="group-rerun-v352" style="display:grid;gap:4px;margin-top:8px">${count ? `<span class="hint" style="margin:0;text-align:right;white-space:nowrap">재경기 ${escapeHtml(count)}회</span>` : ""}<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${postpone}<button type="button" class="ghost" style="min-height:40px;padding:0 16px;white-space:nowrap" onclick="rerunGroupV352(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">재경기</button></div></div>`;
+      return `<div class="group-rerun-v352" style="display:grid;gap:4px;margin-top:8px">${count ? `<span class="hint" style="margin:0;text-align:right;white-space:nowrap">재경기 ${escapeHtml(count)}회</span>` : ""}<div style="display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap">${postpone}<span style="display:flex;gap:6px;flex:0 0 auto">${renderLanePanelButtonV449(roundIndex, stageIndex, group, stage)}<button type="button" class="ghost" style="min-height:40px;padding:0 16px;white-space:nowrap" onclick="rerunGroupV352(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">재경기</button></span></div></div>`;
     }
 
     /* v372: "조 미루기" — a heat that cannot run yet (car not ready, racer away) moves to the end of
@@ -5533,7 +5533,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const attributes = `data-operator-group-state="${escapeAttr(stateName)}" data-operator-group-index="${originalIndex}" style="--operator-group-original-order-v285:${originalIndex}"`;
       const title = renderOperatorGroupTitleV285(group, stateName);
       const isCurrentStageV312 = state.qualifierRounds[roundIndex]?.stages?.length - 1 === stageIndex;
-      const slots = group.slots.map(player => renderPointPlayerSlot(player, group, stage, roundIndex, stageIndex)).join("") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "") + renderGroupRerunV352(roundIndex, stageIndex, group, stage);
+      const slots = group.slots.map(player => renderPointPlayerSlot(player, group, stage, roundIndex, stageIndex)).join("") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "") + renderGroupLanePanelV449(roundIndex, stageIndex, group, stage) + renderGroupRerunV352(roundIndex, stageIndex, group, stage);
       if (collapsible) {
         return `<details class="${className}" ${attributes}><summary class="group-title operator-group-summary-v285">${title}</summary><div class="operator-group-body-v285">${slots}</div></details>`;
       }
@@ -5737,18 +5737,20 @@ function setBroadcastStage(roundIndex, stageIndex) {
     }
 
     function forceStageLane(roundIndex, stageIndex, groupId, playerId, lane) {
-      if (!canModifyTournamentAction("라운드 결승 레인 지정")) return;
       const stage = state.qualifierRounds?.[roundIndex]?.stages?.[stageIndex];
-      if (!stage || !isManualLaneStage(stage)) return showError("라운드 결승 또는 상위 결정전에서만 레인을 직접 지정할 수 있습니다.");
-      const group = (stage.groups || []).find(item => item.id === groupId);
+      const isManualStage = isManualLaneStage(stage);
+      if (!canModifyTournamentAction(isManualStage ? "라운드 결승 레인 지정" : "레인 변경")) return;
+      if (!stage) return;
+      if (!isManualStage && !canChangeStageLaneV449(roundIndex, stageIndex, stage)) return showError("진행 중인 현재 경기에서만 레인을 바꿀 수 있습니다.");
+      const group = (stage.groups || []).find(item => String(item.id) === String(groupId));
       if (!group) return;
-      const target = (group.slots || []).find(item => item.id === playerId);
+      const target = (group.slots || []).find(item => samePlayerIdV280(item.id, playerId));
       if (!target || target.isEmptyLane) return;
       const laneNo = Number(lane);
       if (!Number.isInteger(laneNo) || laneNo < 1 || laneNo > getStageLaneCount(stage) || Number(target.lane) === laneNo) return;
       if (isGgpMode() && !canEditGgpStage(roundIndex, stageIndex)) return;
       if (isGgpMode() && group.ggpResultConfirmed) return showError("결과가 확정된 경기입니다. 되돌리기 후 레인을 지정하세요.");
-      captureOperatorUndoSnapshotV266("라운드 결승 레인 변경");
+      captureOperatorUndoSnapshotV266(isManualStage ? "라운드 결승 레인 변경" : "레인 변경");
       const oldLane = target.lane;
       const other = (group.slots || []).find(item => Number(item.lane) === laneNo);
       target.lane = laneNo;
@@ -5756,9 +5758,49 @@ function setBroadcastStage(roundIndex, stageIndex) {
       group.slots.sort((a, b) => Number(a.lane || 0) - Number(b.lane || 0));
       state.broadcast = { mode: "stage", roundIndex, stageIndex };
       activeRoundIndex = roundIndex;
-      logTournamentAction("라운드 결승 레인 지정", `${stage.name} / ${group.name} / ${target.name}: ${laneNo}LANE`);
+      logTournamentAction(isManualStage ? "라운드 결승 레인 지정" : "레인 변경", `${stage.name} / ${group.name} / ${target.name}: ${laneNo}LANE`);
       saveLiveState();
       renderOperator();
+    }
+
+    /* v449: every heat of the current stage can change lanes, not only round finals. Rock-paper-scissors tie
+       groups do not race, so they have no lanes to change. */
+    function canChangeStageLaneV449(roundIndex, stageIndex, stage) {
+      return roundIndex >= 0 && canRerunGroupV352(roundIndex, stageIndex, stage) && !(stage.type === "pointTieBreak" && stage.rpsV441);
+    }
+
+    // The picker opens from a button next to 재경기, so waiting heats stay short on phones. It stays open across renders.
+    let openLanePanelV449 = "";
+
+    function lanePanelKeyV449(roundIndex, stageIndex, group) {
+      return `${getCurrentTournamentId()}|${roundIndex}|${stageIndex}|${group.id}`;
+    }
+
+    function toggleLanePanelV449(roundIndex, stageIndex, groupId) {
+      const group = (state.qualifierRounds?.[roundIndex]?.stages?.[stageIndex]?.groups || []).find(item => String(item.id) === String(groupId));
+      if (!group) return;
+      const key = lanePanelKeyV449(roundIndex, stageIndex, group);
+      openLanePanelV449 = openLanePanelV449 === key ? "" : key;
+      renderOperator();
+    }
+
+    function renderLanePanelButtonV449(roundIndex, stageIndex, group, stage) {
+      if (isManualLaneStage(stage) || !canChangeStageLaneV449(roundIndex, stageIndex, stage)) return "";
+      const open = openLanePanelV449 === lanePanelKeyV449(roundIndex, stageIndex, group);
+      return `<button type="button" class="${open ? "primary" : "ghost"} lane-change-toggle-v449" aria-expanded="${open}" style="min-height:40px;padding:0 10px;white-space:nowrap" onclick="toggleLanePanelV449(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}')">${open ? "레인 닫기" : "레인 변경"}</button>`;
+    }
+
+    function renderGroupLanePanelV449(roundIndex, stageIndex, group, stage) {
+      if (isManualLaneStage(stage) || !canChangeStageLaneV449(roundIndex, stageIndex, stage)) return "";
+      if (openLanePanelV449 !== lanePanelKeyV449(roundIndex, stageIndex, group)) return "";
+      const players = (group?.slots || []).filter(player => player && !player.isEmptyLane);
+      if (!players.length) return "";
+      const lanes = Array.from({ length: getStageLaneCount(stage) }, (_, index) => index + 1);
+      const locked = isGgpMode() && group.ggpResultConfirmed;
+      return `<div class="lane-change-v449" style="display:grid;gap:6px;margin-top:8px"><strong style="font-size:13px">레인 변경</strong>${players.map(player => `<div role="group" aria-label="${escapeAttr(player.name)} 레인 변경" style="display:grid;grid-template-columns:${lanes.length > 3 ? `repeat(${lanes.length},minmax(0,1fr))` : `minmax(0,1fr) repeat(${lanes.length},40px)`};gap:4px;align-items:center"><span style="${lanes.length > 3 ? "grid-column:1/-1;" : ""}min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px">${escapeHtml(player.name)}</span>${lanes.map(lane => {
+        const on = Number(player.lane) === lane;
+        return `<button type="button" class="${on ? "primary" : "ghost"}" style="min-width:0;min-height:40px;padding:0" aria-label="${lane}레인으로 변경" aria-pressed="${on}" ${locked ? "disabled" : ""} onclick="forceStageLane(${roundIndex}, ${stageIndex}, '${escapeAttr(group.id)}', '${escapeAttr(player.id)}', ${lane})">${lane}</button>`;
+      }).join("")}</div>`).join("")}</div>`;
     }
 
     function renderStageLaneTools(stage, group, player, roundIndex, stageIndex) {
@@ -5775,7 +5817,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
       const attributes = `data-operator-group-state="${escapeAttr(stateName)}" data-operator-group-index="${originalIndex}" style="--operator-group-original-order-v285:${originalIndex}"`;
       const title = renderOperatorGroupTitleV285(group, stateName);
       const isCurrentStageV312 = state.qualifierRounds[roundIndex]?.stages?.length - 1 === stageIndex;
-      const slots = group.slots.map(player => renderPlayerSlot(player, group, roundIndex, stageIndex, stage)).join("") + (String(stage?.type || "").startsWith("ggp") ? renderGgpGroupResult(group, roundIndex, stageIndex) : "") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "") + renderGroupRerunV352(roundIndex, stageIndex, group, stage);
+      const slots = group.slots.map(player => renderPlayerSlot(player, group, roundIndex, stageIndex, stage)).join("") + (String(stage?.type || "").startsWith("ggp") ? renderGgpGroupResult(group, roundIndex, stageIndex) : "") + (isCurrentStageV312 && !state.finalRace ? renderTimingPanelV312(roundIndex, stageIndex, group) : "") + renderGroupLanePanelV449(roundIndex, stageIndex, group, stage) + renderGroupRerunV352(roundIndex, stageIndex, group, stage);
       if (collapsible) {
         return `<details class="${className}" ${attributes}><summary class="group-title operator-group-summary-v285">${title}</summary><div class="operator-group-body-v285">${slots}</div></details>`;
       }

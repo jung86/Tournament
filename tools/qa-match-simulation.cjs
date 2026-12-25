@@ -617,6 +617,7 @@ async function runViewport(browser, viewport) {
       for (let stageIndex = 0; stageIndex < 3; stageIndex += 1) {
         const stage = lastStage(0);
         assert(stage?.type === "points", `points3 expected points stage ${stageIndex}`);
+        assert(document.querySelectorAll(".current-stage .lane-change-toggle-v449").length === stage.groups.length, "points3 heats have no lane change");
         const order = [...(stage.resultEntryIds || [])];
         [...stage.groups].reverse().forEach(group => actualSlots(group).forEach(player => {
           if (!order.includes(player.id)) order.push(player.id);
@@ -797,6 +798,34 @@ async function runViewport(browser, viewport) {
         assert(restored.qualifierRounds[0].stages[0].groups.find(g => g.id === g0.id)?.rerunCount === 1, "rerun count lost on restore");
         rerunGroupV352(0, 0, g1.id, { skipConfirm: true });
         algorithmChecks.rerunGroup = true;
+      }
+      {
+        // v449: every heat of the current stage can change lanes; the racer already there takes the old lane.
+        const stage = lastStage(0);
+        const group = stage.groups.find(item => actualSlots(item).length >= 2);
+        const [first, second] = actualSlots(group);
+        const [firstLane, secondLane] = [first.lane, second.lane];
+        const before = JSON.stringify(group.slots);
+        assert(!isManualLaneStage(stage), "lane change check needs an ordinary stage");
+        toggleLanePanelV449(0, 0, group.id);
+        const row = [...document.querySelectorAll(".current-stage .lane-change-v449 [role=group]")].find(item => item.getAttribute("aria-label") === `${first.name} 레인 변경`);
+        assert(row, "ordinary heat has no lane change row");
+        [0, 9, 1.5, "bad"].forEach(lane => forceStageLane(0, 0, group.id, first.id, lane));
+        assert(JSON.stringify(lastStage(0).groups.find(item => item.id === group.id).slots) === before, "invalid lane was accepted");
+        row.querySelector(`[aria-label="${secondLane}레인으로 변경"]`).click();
+        await wait(80);
+        const swapped = lastStage(0).groups.find(item => item.id === group.id);
+        const laneOf = id => swapped.slots.find(player => player.id === id).lane;
+        assert(laneOf(first.id) === secondLane && laneOf(second.id) === firstLane, "ordinary heat lanes did not swap");
+        assert(new Set(swapped.slots.map(player => player.lane)).size === swapped.slots.length, "lane change duplicated a lane");
+        assert(loadOperatorUndoSnapshotV266()?.label === "레인 변경", "lane change undo snapshot missing");
+        forceStageLane(0, 0, group.id, first.id, firstLane);
+        await wait(80);
+        assert(JSON.stringify(lastStage(0).groups.find(item => item.id === group.id).slots) === before, "lane change did not swap back");
+        assert(document.querySelectorAll(".lane-change-v449").length === 1, "lane picker did not stay open after a change");
+        toggleLanePanelV449(0, 0, group.id);
+        assert(!document.querySelector(".lane-change-v449"), "lane picker did not close");
+        algorithmChecks.laneChangeAll = true;
       }
       state.settings.timing = { enabled: true, laps: 3, laneOrder: "1>2>3", coSeconds: 10, deviceId: "qa-sensor" };
       {

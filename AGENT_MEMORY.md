@@ -56,6 +56,7 @@
 
 ## Recent durable changes
 
+- 2026-12-25 v449: 레인 변경을 진행 중인 현재 단계의 모든 조로 확대(renderGroupLanePanelV449, forceStageLane). 라운드 결승·결정전·결승은 선수 카드 안의 기존 버튼을 그대로 쓴다. 지난 단계와 가위바위보 조는 바꿀 수 없고, GGP 최종 준결승은 시드 선점 레인 때문에 계속 막는다.
 - 2026-12-24 v448: 공개 LIVE 데이터 절약. publicLive를 통째로 쓰면 Firebase가 보는 화면마다 대회 전체(30~70KB)를 다시 보낸다. 그래서 진행 중 → 진행 중 쓰기는 바뀐 칸만 update()로 보낸다(writeFreshLiveValueV272 → publicLiveDeltaV448). 기준값은 운영 화면이 그 경로에 열어 둔 구독(mirrorLivePathV448)이고, 첫 쓰기·종료·다른 쓰기 진행 중·오래된 값·큰 변경·규칙 거절이면 예전 전체 트랜잭션을 쓴다. publicLive/{id} 전체에 set()/transaction()을 새로 추가하지 않는다. 보는 화면은 status=running 쿼리만 쓴다(끝난 대회 전체를 읽으면 약 430KB). 로비의 끝난 경기장 칸은 publicHistory로 그린다. 회원 사이트는 폴링 대신 구독.
 - 2026-12-15 v426: 회원 사이트 로그인은 본명 + PIN(숫자만 쓰면 예전처럼 회원번호). 공개 색인 memberNameLogin/{sha256("mtm-name-login:"+공백 뺀 소문자 NFC 본명)}/{no} = { email } (보호자 계정만, email은 memberLogin/{no}와 같아야 함, 목록 읽기 불가). 동명이인은 번호순으로 PIN을 차례로 시도. 가입·회원추가·관리자 본명 수정(editMemberRealNameV426)·삭제·합치기가 색인을 고치고, 예전 회원은 로그인 때(ensureNameLogin)와 관리자 회원 목록이 열릴 때(syncMemberNameLoginsV426) 채워진다. 규칙 변경 있음: 앱보다 규칙을 먼저 게시.
 - 2026-12-11 v367: 3레인 9강 4·5·10·11명은 조당 1명 진출로 3명 결승이 안 되므로 pickCrowGroupCountV365의 마지막 대안으로 부전승 조를 쓴다(4·5명 → 3개 조, 10·11명 → 2명 조로 5명까지 줄인 뒤 2·2·1). crow에서는 1명 조 합치기를 하지 않는다.
