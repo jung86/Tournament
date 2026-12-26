@@ -3,7 +3,9 @@
    2) 그래도 크면 크기를 조금씩(85%, 72%, 60% …) 줄인다.
    3) 그래도 크면 프레임을 건너뛰고(움직임 속도는 그대로) 크기를 더 줄인다.
    프레임마다 256색 팔레트를 따로 만든다. 브라우저의 ImageDecoder(크롬·안드로이드)로 프레임을 풀고 gifenc(src/vendor)로 다시 만든다.
-   window.mtmShrinkGifV412(file, maxBytes, onProgress) → Promise<Blob>. 줄일 수 없으면 Error(message)를 던진다. */
+   window.mtmShrinkGifV412(file, maxBytes, onProgress) → Promise<Blob>. 줄일 수 없으면 Error(message)를 던진다.
+   window.mtmSlimGifV451(file, goalBytes, maxBytes, onProgress) → 새로 올릴 때 쓴다. goalBytes까지 줄여 보고, 거기까지 안 되면
+   가장 작게 줄인 것 또는 (이 브라우저가 못 줄이면) maxBytes 이하인 원본을 그대로 쓴다. */
 (function () {
   "use strict";
   const BASE_SIDE = 720;
@@ -20,6 +22,21 @@
     { scale: 0.6, skip: 2 },
     { scale: 0.5, skip: 2 },
     { scale: 0.42, skip: 3 }
+  ];
+  // v451: 방송에서 뭉개지지 않게 긴 변이 이 크기보다 작아지지 않게 하고, 대신 프레임을 더 건너뛴다.
+  const SLIM_MIN_SIDE = 320;
+  const SLIM_STEPS = [
+    { scale: 1, skip: 1 },
+    { scale: 0.85, skip: 1 },
+    { scale: 0.72, skip: 1 },
+    { scale: 1, skip: 2 },
+    { scale: 0.85, skip: 2 },
+    { scale: 0.72, skip: 2 },
+    { scale: 0.6, skip: 2 },
+    { scale: 0.5, skip: 2 },
+    { scale: 1, skip: 3 },
+    { scale: 0.6, skip: 3 },
+    { scale: 0.45, skip: 3 }
   ];
 
   function vendorUrl() {
@@ -102,7 +119,7 @@
     }
   }
 
-  async function shrinkGif(file, maxBytes, onProgress) {
+  async function shrinkGif(file, maxBytes, onProgress, slim = false) {
     if (!file || file.size <= maxBytes) return file;
     if (typeof ImageDecoder === "undefined" || !(await ImageDecoder.isTypeSupported("image/gif").catch(() => false))) {
       throw new Error(`GIF가 너무 커요(${(file.size / 1048576).toFixed(1)}MB). 이 브라우저는 자동으로 줄일 수 없어요. 크롬에서 다시 올리거나 ${(maxBytes / 1048576).toFixed(0)}MB보다 작은 GIF를 골라 주세요.`);
@@ -119,12 +136,15 @@
     probe.close();
     const base = Math.min(1, BASE_SIDE / Math.max(origW, origH));
     const target = maxBytes * 0.97;
+    const longSide = Math.max(origW, origH) * base;
+    const steps = slim ? SLIM_STEPS.filter(step => step.scale === 1 || longSide * step.scale >= SLIM_MIN_SIDE) : STEPS;
     let last = null;
-    for (let i = 0; i < STEPS.length; i += 1) {
-      const step = STEPS[i];
+    let best = null;
+    for (let i = 0; i < steps.length; i += 1) {
+      const step = steps[i];
       const scale = base * step.scale;
       // Skip a step that the last try says cannot fit, to save time on the phone.
-      if (last && i < STEPS.length - 1) {
+      if (last && i < steps.length - 1) {
         const guess = last.size * Math.pow(scale / last.scale, 2) * (last.skip / step.skip);
         if (guess > target * 1.08) continue;
       }
@@ -134,9 +154,24 @@
       const out = await encodeOnce(bytes, frameCount, width, height, step.skip, enc, onProgress ? (index, total) => onProgress(`GIF 줄이는 중… ${width}×${height} · ${Math.round((index / total) * 100)}%`) : null);
       if (out.length <= target) return new Blob([out], { type: "image/gif" });
       last = { size: out.length, scale, skip: step.skip };
+      if (!best || out.length < best.length) best = out;
     }
-    throw new Error(`GIF가 너무 길거나 커서 ${(maxBytes / 1048576).toFixed(0)}MB 안으로 못 줄였어요. 더 짧은 GIF를 골라 주세요.`);
+    throw Object.assign(new Error(`GIF가 너무 길거나 커서 ${(maxBytes / 1048576).toFixed(0)}MB 안으로 못 줄였어요. 더 짧은 GIF를 골라 주세요.`), { best: best ? new Blob([best], { type: "image/gif" }) : null });
+  }
+
+  async function slimGif(file, goalBytes, maxBytes, onProgress) {
+    if (!file || file.size <= goalBytes) return file;
+    try {
+      const small = await shrinkGif(file, goalBytes, onProgress, true);
+      return small.size < file.size ? small : file;
+    } catch (error) {
+      const best = error?.best;
+      if (best && best.size <= maxBytes && best.size < file.size) return best;
+      if (file.size <= maxBytes) return file;
+      return shrinkGif(file, maxBytes, onProgress);
+    }
   }
 
   window.mtmShrinkGifV412 = shrinkGif;
+  window.mtmSlimGifV451 = slimGif;
 })();

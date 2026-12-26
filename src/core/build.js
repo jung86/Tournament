@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 450,
-    label: "BUILD v450 TREE SCORE LINES",
-    title: "MINI4WD TOURNAMENT MAKER - v450 TREE SCORE LINES",
+    version: 451,
+    label: "BUILD v451 SLIM ZZAL UPLOADS",
+    title: "MINI4WD TOURNAMENT MAKER - v451 SLIM ZZAL UPLOADS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 450,
-      app: 450,
+      build: 451,
+      app: 451,
       css: 366,
       operatorMobileCss: 358,
       og: 51

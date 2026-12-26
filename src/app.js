@@ -11553,7 +11553,7 @@ function parseBooleanCell(value, defaultValue = false) {
 
     /* v401: 선수별 등장 짤 관리 페이지(#view=entrance, &no=번호). 관리자가 휴대폰에서 사진·GIF를 바로 올린다.
        Firebase Storage가 없어서, 올린 파일은 seasonSettings/entranceMediaV401/{key} = { data(data URL), type, no, at }에 두고
-       entranceV399/{no}.images에는 "db:{key}"로 적는다. 사진은 긴 변 1080px JPEG로 줄이고, GIF는 5MB까지 그대로 둔다.
+       entranceV399/{no}.images에는 "db:{key}"로 적는다. 사진은 긴 변 1080px JPEG로 줄이고, GIF는 800KB(ENTRANCE_GIF_SLIM_V443)를 목표로 줄인다(v451).
        seasonSettings 전체를 한 번에 읽는 곳은 readSeasonSettingsLiteV401로 바꿔, 큰 파일이 시즌 랭킹·회원 사이트에 딸려 오지 않게 했다. */
     const ENTRANCE_GIF_MAX_V401 = 5 * 1024 * 1024;
     const entranceMediaCacheV401 = {};
@@ -11588,7 +11588,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!gifShrinkLoadingV412) {
         gifShrinkLoadingV412 = new Promise((resolve, reject) => {
           const script = document.createElement("script");
-          script.src = "src/core/gif-shrink.js?v=412";
+          script.src = "src/core/gif-shrink.js?v=451";
           script.onload = () => (window.mtmShrinkGifV412 ? resolve(window.mtmShrinkGifV412) : reject(new Error("GIF 줄이는 도구를 못 불러왔어요.")));
           script.onerror = () => { gifShrinkLoadingV412 = null; reject(new Error("GIF 줄이는 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.")); };
           document.head.appendChild(script);
@@ -11596,16 +11596,31 @@ function parseBooleanCell(value, defaultValue = false) {
       }
       return gifShrinkLoadingV412;
     }
+    // v451: 새로 올리거나 승인하는 GIF도 800KB를 목표로 줄인다. 이 브라우저가 못 줄이면 5MB까지는 원본을 쓴다.
+    function slimEntranceGifV451(file) {
+      if (file.size <= ENTRANCE_GIF_SLIM_V443) return Promise.resolve(file);
+      return loadGifShrinkV412().then(
+        () => window.mtmSlimGifV451(file, ENTRANCE_GIF_SLIM_V443, ENTRANCE_GIF_MAX_V401, text => { entranceBusyV401 = text; refreshEntrancePageV401(); }),
+        error => { if (file.size <= ENTRANCE_GIF_MAX_V401) return file; throw error; }
+      );
+    }
+    // 회원이 아이폰처럼 못 줄이는 기기에서 보낸 큰 GIF는 승인할 때 줄인다. 실패해도 승인은 원본으로 이어진다.
+    async function slimEntranceDataV451(data) {
+      const blob = /^data:image\/gif;/.test(data) ? dataUrlToBlobV443(data) : null;
+      if (!blob || blob.size <= ENTRANCE_GIF_SLIM_V443) return data;
+      try {
+        const small = await slimEntranceGifV451(blob);
+        return small === blob ? data : await blobToDataUrlV443(small);
+      } catch (error) {
+        return data;
+      }
+    }
     function fileToEntranceDataV401(file) {
       return new Promise((resolve, reject) => {
         const type = String(file?.type || "");
         if (!/^image\//.test(type)) return reject(new Error("사진이나 GIF만 올릴 수 있어요."));
         if (type === "image/gif") {
-          // v412: a GIF over the limit is shrunk (size first, then frames) instead of refused.
-          const ready = file.size > ENTRANCE_GIF_MAX_V401
-            ? loadGifShrinkV412().then(shrink => shrink(file, ENTRANCE_GIF_MAX_V401, text => { entranceBusyV401 = text; refreshEntrancePageV401(); }))
-            : Promise.resolve(file);
-          ready.then(gif => {
+          slimEntranceGifV451(file).then(gif => {
             const reader = new FileReader();
             reader.onload = () => resolve({ data: String(reader.result || ""), type: "image/gif" });
             reader.onerror = () => reject(new Error("파일을 읽지 못했어요."));
@@ -11837,7 +11852,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const failed = [];
       entranceReshrinkNoteV443 = "";
       await runEntranceV401("짤 확인하는 중…", async () => {
-        const shrink = await loadGifShrinkV412();
+        await loadGifShrinkV412();
         for (let i = 0; i < keys.length; i += 1) {
           const key = keys[i];
           const label = `짤 줄이는 중 ${i + 1}/${keys.length} · #${key.split("-")[0]}`;
@@ -11847,7 +11862,7 @@ function parseBooleanCell(value, defaultValue = false) {
           const blob = dataUrlToBlobV443(entranceMediaCacheV401[key]);
           if (!blob || blob.type !== "image/gif" || blob.size <= ENTRANCE_GIF_SLIM_V443) continue;
           try {
-            const small = await shrink(blob, ENTRANCE_GIF_SLIM_V443, text => { entranceBusyV401 = `${label} · ${text}`; refreshEntrancePageV401(); });
+            const small = await window.mtmSlimGifV451(blob, ENTRANCE_GIF_SLIM_V443, ENTRANCE_GIF_MAX_V401, text => { entranceBusyV401 = `${label} · ${text}`; refreshEntrancePageV401(); });
             if (!small || small.size >= blob.size * 0.9) continue;
             const data = await blobToDataUrlV443(small);
             await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).update({ data, type: "image/gif", at: Date.now(), slimV443: true });
@@ -11901,7 +11916,7 @@ function parseBooleanCell(value, defaultValue = false) {
           <div class="ent-tiles-v401">${images.map((src, index) => admin ? entranceThumbV401(src, index, no) : entranceThumbV401(src)).join("") || `<p class="obs-hint-v392">아직 짤이 없어요.${admin ? " 아래 버튼으로 올려 주세요." : ""}</p>`}</div>
           ${busy}
           ${admin ? `<label class="ent-upload-v401"><input type="file" accept="image/*" multiple onchange="uploadEntranceFilesV401(${no}, this)" ${entranceBusyV401 ? "disabled" : ""} />📷 사진 · GIF 올리기</label>
-          <p class="obs-hint-v392">여러 장 고르면 차례로 나와요. 사진은 자동으로 줄여서 올려요. GIF가 5MB를 넘으면 화질을 최대한 지키며 줄여서 올려요.</p>
+          <p class="obs-hint-v392">여러 장 고르면 차례로 나와요. 사진은 자동으로 줄여서 올려요. 큰 GIF는 작게 줄여서 올려요(크롬에서만). 조금 걸릴 수 있어요.</p>
           <div class="obs-row-v392"><span>나오는 시간</span><div class="obs-seg-v392">${ENTRANCE_SECONDS_V399.map(n => `<button type="button" class="${n === seconds ? "is-on" : ""}" onclick="setEntranceSecondsV401(${no}, ${n})" ${images.length ? "" : "disabled"}>${n}초</button>`).join("")}</div></div>
           <details class="ent-url-v401"><summary>인터넷 주소로 넣기</summary><div class="ent-form-row-v399"><input class="mini-input" id="entUrlV401" placeholder="https://...gif" /><button type="button" onclick="addEntranceUrlV401(${no})">넣기</button></div></details>
           ${item && !item.off && images.length ? `<button type="button" class="ghost obs-del-v392 ent-off-v401" onclick="toggleEntranceV399(${no}, false)">이 선수 짤 ${item.builtIn ? "끄기" : "모두 지우기"}</button>` : ""}
@@ -12396,7 +12411,8 @@ function parseBooleanCell(value, defaultValue = false) {
       await runEntranceV401("승인하는 중…", async () => {
         await ensureSeasonSettingsV401(db);
         const keys = [];
-        for (const data of req.images) {
+        for (const original of req.images) {
+          const data = await slimEntranceDataV451(original);
           const key = `${no}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
           const type = String(data.match(/^data:(image\/[a-z]+);/)?.[1] || "image/jpeg");
           await db.ref(`${SEASON_SETTINGS_PATH}/entranceMediaV401/${key}`).set({ data, type, no, at: Date.now(), fromMember: true });

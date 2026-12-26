@@ -1755,6 +1755,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
      지금 방송에 나오는 짤은 공개된 seasonSettings/entranceV399/{no}와 entranceMediaV401에서 읽는다. */
   const ZZAL_MAX = 3;
   const ZZAL_GIF_MAX = 3 * 1024 * 1024;
+  const ZZAL_GIF_SLIM = 800 * 1024;
   async function openZzal(no) {
     const member = ui.family.find(item => item.no === no);
     if (!member) return;
@@ -1803,7 +1804,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
     if (!gifShrinkLoading) {
       gifShrinkLoading = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = "../src/core/gif-shrink.js?v=412";
+        script.src = "../src/core/gif-shrink.js?v=451";
         script.onload = () => (window.mtmShrinkGifV412 ? resolve(window.mtmShrinkGifV412) : reject(new Error("GIF 줄이는 도구를 못 불러왔어요.")));
         script.onerror = () => { gifShrinkLoading = null; reject(new Error("GIF 줄이는 도구를 못 불러왔어요. 인터넷 연결을 확인해 주세요.")); };
         document.head.appendChild(script);
@@ -1816,9 +1817,11 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
       const type = String(file?.type || "");
       if (!/^image\//.test(type)) return reject(Object.assign(new Error("사진이나 GIF만 올릴 수 있어요."), { zzal: true }));
       if (type === "image/gif") {
-        // v412: a GIF over 3MB is shrunk (size first, then frames) instead of refused.
-        const ready = file.size > ZZAL_GIF_MAX
-          ? loadGifShrink().then(shrink => shrink(file, ZZAL_GIF_MAX, text => { ui.message = text; render(); }))
+        // v451: a GIF is shrunk toward 800KB; if this browser cannot, a file up to 3MB is sent as is.
+        const ready = file.size > ZZAL_GIF_SLIM
+          ? loadGifShrink().then(
+            () => window.mtmSlimGifV451(file, ZZAL_GIF_SLIM, ZZAL_GIF_MAX, text => { ui.message = text; render(); }),
+            error => { if (file.size <= ZZAL_GIF_MAX) return file; throw error; })
           : Promise.resolve(file);
         ready.then(gif => {
           if (gif !== file) ui.message = `GIF를 ${(gif.size / 1048576).toFixed(1)}MB로 줄였어요.`;
@@ -2098,7 +2101,7 @@ html body .team-suggest-v418 button.team-suggest-item-v418:hover,html body .team
         ${ui.zzalPick.length ? thumbs(ui.zzalPick, true) : ""}
         <label class="btn g zzal-pick">📷 사진 · GIF 고르기<input type="file" accept="image/*" multiple data-zzal-file ${dis()} /></label>
         <button type="button" class="btn gold" data-act="zzal-send" ${ui.zzalPick.length && !ui.busy ? "" : "disabled"}>${ui.busy ? "보내는 중…" : "관리자에게 승인 요청 보내기"}</button>
-        <div class="hint">사진은 자동으로 줄여서 보내요. GIF가 3MB를 넘으면 화질을 최대한 지키며 줄여서 보내요. 다른 사람이 불쾌할 수 있는 짤은 승인되지 않아요.</div>
+        <div class="hint">사진은 자동으로 줄여서 보내요. 큰 GIF도 작게 줄여서 보내요. 조금 걸릴 수 있어요. 다른 사람이 불쾌할 수 있는 짤은 승인되지 않아요.</div>
       </div>
       ${viewMusic(z)}`}`;
   }
