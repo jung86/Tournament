@@ -14195,16 +14195,23 @@ function exportTournamentCsv() {
         || currentVenueId() !== venueId
         || String(state.tournament?.activeRegistryGeneration || "") !== registryGeneration
       ) return null;
-      const verified = await readVerifiedRunningTournamentV278(db, tournamentId);
-      if (
-        !verified.valid
-        || verified.venueId !== venueId
-        || verified.registryGeneration !== registryGeneration
-        || !liveGenerationsMatchV278(verified.privateState, state)
-      ) {
+      let verified = await readVerifiedRunningTournamentV278(db, tournamentId);
+      const verifiedMatches = () => verified.valid
+        && verified.venueId === venueId
+        && verified.registryGeneration === registryGeneration
+        && liveGenerationsMatchV278(verified.privateState, state);
+      // v452: 방금 누른 결과(예: 결승 3위)가 아직 서버에 없으면 아래에서 서버 상태로 덮여 사라진다. 이 화면이 더 최신이면 먼저 저장한다.
+      const localIsNewer = () => liveFreshTimestampV272(state) > liveFreshTimestampV272(verified.privateState);
+      for (let attempt = 0; attempt < 3 && verifiedMatches() && localIsNewer(); attempt += 1) {
+        if (!await forceLiveBroadcastSync(`${reason}-pending-result-v452`)) break;
+        verified = await readVerifiedRunningTournamentV278(db, tournamentId);
+      }
+      if (!verifiedMatches()) {
         if (verified.privateState) applyAuthoritativeTournamentStateV278(tournamentId, verified.privateState);
         return null;
       }
+      // 저장하지 못했으면 누른 결과를 화면에 그대로 두고 종료를 멈춘다.
+      if (localIsNewer()) return null;
       if (!await verifyLease({ venueId, tournamentId, registryGeneration })) return null;
       applyAuthoritativeTournamentStateV278(tournamentId, verified.privateState);
       return {
@@ -14239,7 +14246,7 @@ function exportTournamentCsv() {
     if (state.tournament.status === "running" && !confirm("최종 결과를 저장하고 대회를 종료할까요?\n종료 후 새 대회 준비 상태로 전환됩니다.")) return;
     if (state.tournament.status !== "running" && !confirm("현재 진행중 상태가 아닙니다. 그래도 종료할까요?")) return;
       if (state.tournament.status === "running" && !await renewExactFinishLeaseV279()) {
-        alert("확인하는 동안 운영권이 만료되거나 변경되어 대회 종료를 중단했습니다. 진행 상태는 그대로 유지됩니다.");
+        alert("마지막 결과를 서버에 저장하지 못했거나 운영권이 변경되어 대회 종료를 중단했습니다. 진행 상태는 그대로 유지됩니다. 인터넷 연결을 확인하고 다시 눌러 주세요.");
         return false;
       }
       if (state.tournament.status === "running" && !isTournamentFinalResultReady()) {

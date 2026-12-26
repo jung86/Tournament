@@ -4779,6 +4779,41 @@ async function runViewport(browser, meta, viewport) {
     });
 
     try {
+      // v452: a result pressed right before 대회 종료 may not be on the server yet; it must still be in the record.
+      window.confirm = () => true;
+      const originalAlertV452 = window.alert;
+      const pressThirdThenFinish = async (id, sequence, offline) => {
+        const target = { id, venueId: `${id}-venue`, generation: `${id}-generation`, fenceToken: `${id}-fence`, fenceSequence: sequence };
+        await installRunning(target);
+        const serverState = () => store.tournaments[id].state || store.tournaments[id];
+        const third = { id: `${id}-third`, name: "Finish Third", nickname: "Third", team: "QA", lane: 3 };
+        [serverState(), state].forEach(source => {
+          const group = source.finalRace.groups[0];
+          group.slots = [...group.slots.filter(player => !player.isEmptyLane && player.id !== third.id), clone(third)];
+          group.placeIds = { "2": `${id}-runner-up` };
+        });
+        state.finalRace.groups[0].placeIds["3"] = third.id;
+        state.updatedAt = now();
+        persistCurrentState();
+        const originalSync = forceLiveBroadcastSync;
+        let alerted = 0;
+        window.alert = () => { alerted += 1; };
+        if (offline) forceLiveBroadcastSync = () => Promise.resolve(false);
+        try { await finishTournamentAsyncV116(); } finally { forceLiveBroadcastSync = originalSync; window.alert = originalAlertV452; }
+        const rows = historyFor(id).publicRecord?.rows || [];
+        return {
+          results: rows.map(row => row.결과).join("|"),
+          serverStatus: serverState().tournament.status,
+          localThirdKept: state.finalRace?.groups?.[0]?.placeIds?.["3"] === third.id,
+          alerted
+        };
+      };
+      const pendingThird = await pressThirdThenFinish("qa-finish-third-v452", 1101, false);
+      const offlineThird = await pressThirdThenFinish("qa-finish-third-offline-v452", 1102, true);
+      const lastPressKeptV452 = pendingThird.results === "최종우승|준우승|3위" && pendingThird.serverStatus === "finished"
+        && offlineThird.results === "" && offlineThird.serverStatus === "running" && offlineThird.localThirdKept && offlineThird.alerted === 1;
+      const lastPressDetailV452 = { pendingThird, offlineThird };
+
       const success = {
         id: "qa-manual-finish-renew-v279",
         venueId: "qa-manual-finish-renew-venue-v279",
@@ -5137,6 +5172,8 @@ async function runViewport(browser, meta, viewport) {
       );
 
       return {
+        lastPressKeptV452,
+        lastPressDetailV452,
         expiredSameSessionRenewedBeforeTerminal,
         successConverged,
         successFinalizeSurvivedNullFirst: successNullFirstTransactionCount >= 3 && successConverged,
@@ -5198,7 +5235,7 @@ async function runViewport(browser, meta, viewport) {
     }
   });
   logs.push({ step: "manual-finish-lease-preflight-v279", info: { manualFinishLeasePreflightV279 } });
-  if (!manualFinishLeasePreflightV279.expiredSameSessionRenewedBeforeTerminal || !manualFinishLeasePreflightV279.successConverged || !manualFinishLeasePreflightV279.successFinalizeSurvivedNullFirst || !manualFinishLeasePreflightV279.foreignLeaseAbortedWithoutTerminalWrites || !manualFinishLeasePreflightV279.authoritativeUnreadyAbortedWithoutTerminalWrites || !manualFinishLeasePreflightV279.forceEndExpiredLeaseReclaimedBeforeTerminal || !manualFinishLeasePreflightV279.forceEndExpiredLeaseConverged || !manualFinishLeasePreflightV279.forceEndForeignLeaseAbortedWithoutTerminalWrites || !manualFinishLeasePreflightV279.pendingFirstFailedBeforePrivateTerminal || !manualFinishLeasePreflightV279.pendingFirstLeaseExpiredBeforeRetry || !manualFinishLeasePreflightV279.pendingFirstRetryLeaseClaimedBeforeTerminal || !manualFinishLeasePreflightV279.pendingFirstRetryTerminalConverged) {
+  if (!manualFinishLeasePreflightV279.lastPressKeptV452 || !manualFinishLeasePreflightV279.expiredSameSessionRenewedBeforeTerminal || !manualFinishLeasePreflightV279.successConverged || !manualFinishLeasePreflightV279.successFinalizeSurvivedNullFirst || !manualFinishLeasePreflightV279.foreignLeaseAbortedWithoutTerminalWrites || !manualFinishLeasePreflightV279.authoritativeUnreadyAbortedWithoutTerminalWrites || !manualFinishLeasePreflightV279.forceEndExpiredLeaseReclaimedBeforeTerminal || !manualFinishLeasePreflightV279.forceEndExpiredLeaseConverged || !manualFinishLeasePreflightV279.forceEndForeignLeaseAbortedWithoutTerminalWrites || !manualFinishLeasePreflightV279.pendingFirstFailedBeforePrivateTerminal || !manualFinishLeasePreflightV279.pendingFirstLeaseExpiredBeforeRetry || !manualFinishLeasePreflightV279.pendingFirstRetryLeaseClaimedBeforeTerminal || !manualFinishLeasePreflightV279.pendingFirstRetryTerminalConverged) {
     failures.push(`manual finish lease preflight v279 failed ${JSON.stringify(manualFinishLeasePreflightV279)}`);
   }
 
