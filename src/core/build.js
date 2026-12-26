@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 453,
-    label: "BUILD v453 PODIUM ORDER",
-    title: "MINI4WD TOURNAMENT MAKER - v453 PODIUM ORDER",
+    version: 454,
+    label: "BUILD v454 LANES BEFORE ZZAL",
+    title: "MINI4WD TOURNAMENT MAKER - v454 LANES BEFORE ZZAL",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 453,
-      app: 453,
+      build: 454,
+      app: 454,
       css: 366,
       operatorMobileCss: 358,
       og: 51

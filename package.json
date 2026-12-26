@@ -10,8 +10,9 @@
     "qa:admin": "node tools/qa-admin-flow.cjs",
     "qa:operator": "node tools/qa-operator-flow.cjs",
     "qa:surface": "node tools/qa-surface-check.cjs",
+    "qa:overlay": "node tools/qa-overlay-entrance.cjs",
     "qa:rules": "firebase emulators:exec --only database --project demo-mtm-rules \"node tools/qa-database-rules.mjs\"",
-    "qa:all": "npm run verify && npm run qa:audit && npm run qa:result && npm run qa:match && npm run qa:admin && npm run qa:operator && npm run qa:surface",
+    "qa:all": "npm run verify && npm run qa:audit && npm run qa:result && npm run qa:match && npm run qa:admin && npm run qa:operator && npm run qa:surface && npm run qa:overlay",
     "qa:release": "npm run qa:rules && npm run qa:all",
     "db:audit": "node tools/database-maintenance.cjs audit",
     "db:plan": "node tools/database-maintenance.cjs plan"

@@ -10856,6 +10856,8 @@ function parseBooleanCell(value, defaultValue = false) {
     let entranceQueueV399 = [];
     let entranceShowingV399 = null;
     let entranceTimersV399 = [];
+    let entranceGateV454 = 0;
+    let entranceRosterAtV454 = 0;
     let entrancePreviewNoV399 = "";
     let entranceDemoTokenV399 = 0;
     const entrancePreloadV399 = new Map();
@@ -10939,14 +10941,37 @@ function parseBooleanCell(value, defaultValue = false) {
         .sort((a, b) => Number(a.lane) - Number(b.lane))
         .forEach(slot => entranceQueueV399.push({ ...list[Number(slot.memberNo)], name: String(slot.name || slot.nickname || ""), team: String(slot.team || ""), lane: slot.lane, stage }));
       // v443: start fetching this heat's 짤 now (only these players), so the cards after the first don't wait.
-      loadEntranceMediaV401(entranceQueueV399.flatMap(item => item.images.map(entranceMediaKeyV401)));
+      loadEntranceMediaV401(entranceQueueV399.flatMap(item => [...item.images, item.music || ""].map(entranceMediaKeyV401)));
+      // The new heat's lanes were drawn just before this call (or are drawn when the last result closes).
+      entranceRosterAtV454 = Date.now();
       playNextEntranceV399();
     }
+    /* v454: 새 조의 1·2·3레인 명단이 먼저 바뀐 다음에 짤이 나온다. 전에는 승자 이름만 끝나면(4~6초) 짤이 바로 나와서,
+       10초 동안 떠 있는 지난 조 결과 옆에 다음 조 선수의 짤이 먼저 보였다. 이제 승자 이름이 끝나면 지난 조 결과를 접고
+       새 조 명단을 띄운 뒤 ENTRANCE_ROSTER_LEAD_V454 만큼 보여 주고 짤을 시작한다. 남은 시간(ms)을 돌려준다. */
+    const ENTRANCE_ROSTER_LEAD_V454 = 1500;
+    function entranceRosterWaitV454() {
+      const show = overlayResultShowV307;
+      if (show && show.until > Date.now()) {
+        // With the winner screen off (&winner=0) the finished heat's result still gets a few seconds.
+        const resultUntil = Math.max(Number(show.winnerUntil) || 0, Math.min(show.until, (Number(show.winnerAt) || 0) + 4000));
+        const wait = resultUntil - Date.now();
+        if (wait > 0) return wait + 150;
+        clearTimeout(overlayResultTimerV307);
+        clearTimeout(overlayWinnerTimerV377);
+        overlayResultShowV307 = null;
+        renderBroadcastOverlayV301(overlayLastPayloadV307);
+        entranceRosterAtV454 = Date.now();
+      }
+      return Math.max(0, entranceRosterAtV454 + ENTRANCE_ROSTER_LEAD_V454 - Date.now());
+    }
     function playNextEntranceV399() {
-      if (entranceShowingV399 || !entranceQueueV399.length) return;
-      // Let the winner's big name finish first; both sit in the middle of the screen.
-      const wait = Math.max(0, Number(overlayResultShowV307?.winnerUntil || 0) - Date.now());
-      if (wait > 0) { entranceTimersV399.push(setTimeout(playNextEntranceV399, wait + 150)); return; }
+      if (entranceShowingV399 || !entranceQueueV399.length || entranceGateV454) return;
+      const wait = entranceRosterWaitV454();
+      if (wait > 0) {
+        entranceGateV454 = setTimeout(() => { entranceGateV454 = 0; playNextEntranceV399(); }, wait);
+        return;
+      }
       const missing = [...entranceQueueV399[0].images, entranceQueueV399[0].music || ""].map(entranceMediaKeyV401).filter(key => key && !entranceMediaCacheV401[key]);
       if (missing.length && !entranceQueueV399[0].mediaTried) {
         entranceQueueV399[0].mediaTried = true;
@@ -11090,6 +11115,8 @@ function parseBooleanCell(value, defaultValue = false) {
       stopWinZzalV407();
       entranceTimersV399.forEach(clearTimeout);
       entranceTimersV399 = [];
+      clearTimeout(entranceGateV454);
+      entranceGateV454 = 0;
       entranceQueueV399 = [];
       entranceShowingV399 = null;
       document.getElementById("entranceV399")?.remove();
@@ -17114,7 +17141,11 @@ function normalizePlayerForFinal(player, extra = {}) {
       ensureRaceAssetsV317();
       setRaceBannerInfoV373(payload);
       ensureLiveTimingWatchV318(String(payload?.tournament?.venueId || "").trim() || options.venueId);
-      const live = freshLiveTimingV318();
+      const lastLive = freshLiveTimingV318();
+      // v454: while the next heat's players are being introduced, the last heat's finished timing must not cover the new lanes.
+      const introducing = entranceShowingV399 || entranceQueueV399.length;
+      const nextId = introducing && lastLive?.done ? getBroadcastOverlayGroupV301(payload)?.group?.id : null;
+      const live = nextId && String(nextId) !== String(lastLive.groupId) ? null : lastLive;
       if (live && !(overlayResultShowV307 && overlayResultShowV307.until > Date.now())) {
         app.innerHTML = raceWrapV317(options, `live|${live.groupId}`, raceLiveTowerV318(live, options, getBroadcastOverlayGroupV301(payload)?.group));
         fitBroadcastOverlayV309(options);
