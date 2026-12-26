@@ -14589,7 +14589,9 @@ function exportTournamentCsv() {
     function podiumEntriesV405(record) {
       const order = { "최종우승": "🥇", "준우승": "🥈", "3위": "🥉" };
       const seen = new Set();
-      return (record?.rows || []).filter(row => row && order[row.결과]).map(row => {
+      // v453: 기록 줄은 레인 순서라 그대로 쓰면 🥉🥈🥇로 나올 수 있다. 항상 금·은·동 순서로 보여 준다.
+      const rank = Object.keys(order);
+      return (record?.rows || []).filter(row => row && order[row.결과]).sort((a, b) => rank.indexOf(a.결과) - rank.indexOf(b.결과)).map(row => {
         const name = String(row.선수명 || row.닉네임 || "").trim();
         const no = Number(row.선수번호);
         const member = row.회원 === true || String(row.선수ID || "") === `m${no}`;

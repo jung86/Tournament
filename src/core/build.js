@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 452,
-    label: "BUILD v452 FINISH KEEPS LAST RESULT",
-    title: "MINI4WD TOURNAMENT MAKER - v452 FINISH KEEPS LAST RESULT",
+    version: 453,
+    label: "BUILD v453 PODIUM ORDER",
+    title: "MINI4WD TOURNAMENT MAKER - v453 PODIUM ORDER",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 452,
-      app: 452,
+      build: 453,
+      app: 453,
       css: 366,
       operatorMobileCss: 358,
       og: 51
