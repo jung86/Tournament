@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 456,
-    label: "BUILD v456 TV2 FULL BRACKET",
-    title: "MINI4WD TOURNAMENT MAKER - v456 TV2 FULL BRACKET",
+    version: 457,
+    label: "BUILD v457 TV2 WHITE SKIN",
+    title: "MINI4WD TOURNAMENT MAKER - v457 TV2 WHITE SKIN",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 456,
-      app: 456,
+      build: 457,
+      app: 457,
       css: 366,
       operatorMobileCss: 358,
       og: 51

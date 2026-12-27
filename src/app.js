@@ -7311,10 +7311,16 @@ function getTvWindowGroups(target) {
 
     // TV2 wears the same skins as the broadcast screen: &theme= in the address wins, then this device's last pick.
     const TV2_SKIN_KEY_V456 = "mini4wdTv2SkinV456";
+    // v457: a white skin only for TV2 — bright rooms wash out the dark ones. The broadcast overlay has no use for it.
+    const TV2_WHITE_SKIN_V457 = { name: "화이트", icon: "🏁", light: true, h: ["#e10600", "#b30500"], ht: "#fff", card: "255,255,255", main: "238,240,245", sub: "#cbd2dd", subt: "#10141c", s: ["#fff", "#141925"], tag: ["#ffc400", "#ffab00"], tagt: "#141008", line: "#d40500", acc: "#2b303a", now: "#e10600" };
+    function tv2SkinsV457() {
+      return { white: TV2_WHITE_SKIN_V457, ...overlayThemesV430() };
+    }
+
     function tv2SkinIdV456() {
       let id = getHashParams().get("theme") || "";
       if (!id) { try { id = localStorage.getItem(TV2_SKIN_KEY_V456) || ""; } catch (error) {} }
-      return Object.keys(overlayThemesV430()).includes(id) ? id : "";
+      return Object.keys(tv2SkinsV457()).includes(id) ? id : "";
     }
 
     function setTv2SkinV456(id) {
@@ -7344,7 +7350,7 @@ function getTvWindowGroups(target) {
     });
 
     function renderTv2V456(payload) {
-      const themes = overlayThemesV430();
+      const themes = tv2SkinsV457();
       const skinId = tv2SkinIdV456();
       ensureRaceAssetsV317();
       applyOverlayThemeV429({ theme: skinId, snow: getHashParams().get("snow") !== "0" });
@@ -7355,7 +7361,7 @@ function getTvWindowGroups(target) {
         qr: tv2QrMarkupV456(),
         clock: tv2ClockTextV456(),
         skin: themes[skinId] || null,
-        skinPicker: [{ id: "", name: "기본 레이싱", icon: "🏁", color: "#e10600", on: !skinId }, ...Object.entries(themes).map(([id, theme]) => ({ id, name: theme.name, icon: theme.icon, color: theme.h[0], on: id === skinId }))]
+        skinPicker: [{ id: "", name: "기본 레이싱", icon: "🏁", color: "#e10600", on: !skinId }, ...Object.entries(themes).map(([id, theme]) => ({ id, name: theme.name, icon: theme.icon, color: theme.light ? "#ffffff" : theme.h[0], on: id === skinId }))]
       });
       if (!svg) return false;
       if (svg !== tv2HtmlV456 || !document.querySelector(".tv2-bracket-v456")) {

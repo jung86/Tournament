@@ -23,6 +23,11 @@
   const racers = group => list(group?.slots).filter(player => !player.isEmptyLane);
   const r1 = value => Math.round(value * 10) / 10;
 
+  // 상자 안 글자·선 색: 어두운 스킨은 흰색, 흰색 스킨(light)은 검정 계열.
+  function fg(alpha = 1) {
+    return T.light ? `rgba(14,17,24,${alpha})` : `rgba(255,255,255,${alpha})`;
+  }
+
   // 글자색은 바탕 밝기에 맞춰 고른다(스킨마다 강조색 밝기가 달라서).
   function ink(hex) {
     const full = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, "$&$&") : hex;
@@ -46,7 +51,7 @@
   }
 
   // Shrinks first, then cuts with "…" so a name can never run into its neighbour.
-  function text(x, y, value, { size = 20, max = Infinity, min = size * 0.62, fill = "#fff", weight = 800, anchor = "start", italic = weight >= 900, extra = "" } = {}) {
+  function text(x, y, value, { size = 20, max = Infinity, min = size * 0.62, fill = fg(), weight = 800, anchor = "start", italic = weight >= 900, extra = "" } = {}) {
     let content = String(value ?? "");
     let fitted = size;
     const wide = textWidth(content, size);
@@ -208,7 +213,7 @@
   }
 
   function boxShape(x, y, w, h, now) {
-    return `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" fill="rgba(${T.card},.9)" stroke="${now ? T.now : "rgba(255,255,255,.16)"}" stroke-width="${now ? 4 : 1.5}"${now ? ' filter="url(#tv2glow)"' : ""}/>`;
+    return `<rect x="${r1(x)}" y="${r1(y)}" width="${r1(w)}" height="${r1(h)}" fill="rgba(${T.card},.9)" stroke="${now ? T.now : fg(.16)}" stroke-width="${now ? 4 : 1.5}"${now ? ' filter="url(#tv2glow)"' : ""}/>`;
   }
 
   function drawNode(node, { now, final, stacked, count }) {
@@ -218,11 +223,11 @@
     if (node.planned) {
       const h = Math.max(34, Math.min(60, node.slot - 8));
       node.h = h;
-      return `<g data-tv2-node="planned"><rect x="${r1(x)}" y="${r1(cy - h / 2)}" width="${r1(w)}" height="${r1(h)}" fill="rgba(${T.card},.72)" stroke="rgba(255,255,255,.22)" stroke-width="1.5" stroke-dasharray="7 6"/><rect x="${r1(x)}" y="${r1(cy - h / 2)}" width="5" height="${r1(h)}" fill="${final ? T.tag[0] : "rgba(255,255,255,.28)"}"/>`
+      return `<g data-tv2-node="planned"><rect x="${r1(x)}" y="${r1(cy - h / 2)}" width="${r1(w)}" height="${r1(h)}" fill="rgba(${T.card},.72)" stroke="${fg(.22)}" stroke-width="1.5" stroke-dasharray="7 6"/><rect x="${r1(x)}" y="${r1(cy - h / 2)}" width="5" height="${r1(h)}" fill="${final ? T.tag[0] : fg(.28)}"/>`
         + text(x + 15, cy, node.label, { size: Math.min(20, h * 0.5), max: w * 0.34, fill: final ? T.acc : T.subt, weight: 900 })
-        + text(x + w - 12, cy, node.seats ? (w < 150 ? `${node.seats}명` : `${node.seats}명 · 추첨 전`) : "추첨 전", { size: Math.min(18, h * 0.46), max: w * 0.54, fill: "rgba(255,255,255,.55)", weight: 700, anchor: "end" }) + "</g>";
+        + text(x + w - 12, cy, node.seats ? (w < 150 ? `${node.seats}명` : `${node.seats}명 · 추첨 전`) : "추첨 전", { size: Math.min(18, h * 0.46), max: w * 0.54, fill: fg(.7), weight: 700, anchor: "end" }) + "</g>";
     }
-    const rowH = stacked ? Math.min(40, (node.slot - 10) / count) : Math.min(44, node.slot - 6);
+    const rowH = stacked ? Math.min(48, (node.slot - 10) / count) : Math.min(44, node.slot - 6);
     const h = stacked ? rowH * node.players.length + 4 : rowH;
     node.h = h;
     const top = cy - h / 2;
@@ -234,7 +239,8 @@
     const innerW = w - tab;
     const lane = stacked ? 34 : 23;
     // 한 줄에 여러 이름이 들어가면 글자 크기를 맞추고, 긴 이름에 칸을 더 준다.
-    const roomy = Math.min(29, rowH * 0.74);
+    const roomy = Math.min(36, rowH * 0.82);
+    const [wonFill, wonInk] = T.light ? ["#141925", "#fff"] : [WON, "#101014"];
     const pad = lane + 14;
     const natural = node.players.reduce((sum, player) => sum + textWidth(player.name, roomy), 0);
     const size = stacked ? roomy : Math.max(14, Math.min(roomy, roomy * (innerW - pad * node.players.length) / (natural || 1)));
@@ -246,12 +252,12 @@
       offset += cellW;
       const py = stacked ? top + 2 + rowH * (i + 0.5) : cy;
       const lost = node.decided && !player.won;
-      const fill = player.won ? "#101014" : lost ? "rgba(255,255,255,.42)" : "#fff";
-      if (player.won) parts.push(`<rect x="${r1(cx + 2)}" y="${r1(py - rowH / 2 + 2)}" width="${r1(cellW - 4)}" height="${r1(rowH - 4)}" fill="${final ? T.tag[0] : WON}"/>`);
-      else if (i) parts.push(stacked ? `<path d="M${r1(cx + 6)} ${r1(py - rowH / 2)}h${r1(cellW - 12)}" stroke="rgba(255,255,255,.1)"/>` : `<path d="M${r1(cx)} ${r1(top + 6)}v${r1(h - 12)}" stroke="rgba(255,255,255,.14)"/>`);
+      const fill = player.won ? (final ? ink(T.tag[0]) : wonInk) : lost ? fg(T.light ? 0.6 : 0.55) : fg();
+      if (player.won) parts.push(`<rect x="${r1(cx + 2)}" y="${r1(py - rowH / 2 + 2)}" width="${r1(cellW - 4)}" height="${r1(rowH - 4)}" fill="${final ? T.tag[0] : wonFill}"/>`);
+      else if (i) parts.push(stacked ? `<path d="M${r1(cx + 6)} ${r1(py - rowH / 2)}h${r1(cellW - 12)}" stroke="${fg(.1)}"/>` : `<path d="M${r1(cx)} ${r1(top + 6)}v${r1(h - 12)}" stroke="${fg(.14)}"/>`);
       if (player.lane) parts.push(`<g${lost ? ' opacity=".5"' : ""}>${laneMark(cx + 7, py, rowH * 0.62, player.lane)}</g>`);
       parts.push(text(cx + 15 + (lane - 12) / 2, py, player.lane, { size: stacked ? size * 0.74 : 15, max: lane - 8, fill, anchor: "middle", weight: 900 }));
-      parts.push(text(cx + 8 + lane, py, player.name, { size, max: cellW - lane - 12, fill, weight: 800 }));
+      parts.push(text(cx + 8 + lane, py, player.name, { size, min: Math.min(size, 17), max: cellW - lane - 12, fill, weight: 800 }));
     });
     return parts.join("") + "</g>";
   }
@@ -271,7 +277,7 @@
     const usable = RIGHT - LEFT - gap * (lanes - 1);
     const maxRows = Math.max(...sides.map(side => columns[0].nodes.filter(node => node.side === side).length));
     const tight = maxRows > 8;
-    const weight = c => c === 0 ? (tight ? (twoSided ? 3.4 : 2.5) : 1.45) : columns[c].nodes[0]?.planned && c < depth ? (tight ? 0.62 : 0.85) : 1.15;
+    const weight = c => c === 0 ? (tight ? (twoSided ? 3.4 : 2.5) : 1.7) : columns[c].nodes[0]?.planned && c < depth ? (tight ? 0.62 : 0.85) : 1.15;
     const weights = columns.map((_, c) => weight(c) * (twoSided && c < depth ? 2 : 1));
     const unit = Math.min(usable / weights.reduce((a, b) => a + b, 0), 420);
     const total = unit * weights.reduce((a, b) => a + b, 0) + gap * (lanes - 1);
@@ -314,7 +320,7 @@
       const x1 = right ? node.x : node.x + node.w;
       const x2 = right ? target.x + target.w : target.x;
       const mid = right ? x1 - gap / 2 : x1 + gap / 2;
-      lines.push(`<path data-tv2-line="${planned ? "planned" : "real"}" d="M${r1(x1)} ${r1(node.cy)}H${r1(mid)}V${r1(target.cy)}H${r1(x2)}" fill="none" stroke="${planned ? "rgba(255,255,255,.26)" : T.line}" stroke-width="${planned ? 2 : 3}"${planned ? ' stroke-dasharray="5 6"' : ""}/>`);
+      lines.push(`<path data-tv2-line="${planned ? "planned" : "real"}" d="M${r1(x1)} ${r1(node.cy)}H${r1(mid)}V${r1(target.cy)}H${r1(x2)}" fill="none" stroke="${planned ? fg(.26) : T.line}" stroke-width="${planned ? 2 : 4}"${planned ? ' stroke-dasharray="5 6"' : ""}/>`);
     })));
 
     if (hasCenter) {
@@ -323,7 +329,7 @@
       const y = Math.max(BODY_TOP, node.cy - node.h / 2 - boxH - 22);
       out.push(`<g data-tv2-winner="${model.winner ? "1" : "0"}">${plate(node.x - 4, y, node.w + 8, 36, "url(#tv2tag)")}<rect x="${r1(node.x + 2)}" y="${r1(y + 36)}" width="${r1(node.w - 4)}" height="${boxH - 36}" fill="rgba(${T.card},.96)"/><rect x="${r1(node.x + 2)}" y="${r1(y + boxH - 6)}" width="${r1(node.w - 4)}" height="6" fill="url(#tv2stripe)"/>`
         + text(node.x + node.w / 2, y + 18, `🏆 ${model.prize}`, { size: 21, max: node.w - 24, fill: T.tagt === "#fff" ? "#fff" : ink(T.tag[0]), anchor: "middle", weight: 900 })
-        + text(node.x + node.w / 2, y + 61, model.winner || "—", { size: 34, max: node.w - 18, fill: model.winner ? "#fff" : "rgba(255,255,255,.35)", anchor: "middle", weight: 900 }) + "</g>");
+        + text(node.x + node.w / 2, y + 61, model.winner || "—", { size: 34, max: node.w - 18, fill: model.winner ? fg() : fg(.35), anchor: "middle", weight: 900 }) + "</g>");
     }
     return lines.join("") + heads.join("") + out.join("");
   }
@@ -356,11 +362,11 @@
         const py = y + rowH * (p + 0.5);
         const score = scoreOf(group, player);
         const top = done && best > 0 && score === best;
-        const size = Math.min(32, rowH * 0.66);
-        if (p) out.push(`<path d="M${r1(x + 68)} ${r1(y + rowH * p)}h${r1(cellW - 76)}" stroke="rgba(255,255,255,.1)"/>`);
+        const size = Math.min(36, rowH * 0.72);
+        if (p) out.push(`<path d="M${r1(x + 68)} ${r1(y + rowH * p)}h${r1(cellW - 76)}" stroke="${fg(.1)}"/>`);
         out.push(laneMark(x + 70, py, rowH * 0.6, Number(player.lane) || p + 1), text(x + 90, py, Number(player.lane) || p + 1, { size: size * 0.74, anchor: "middle", weight: 900 }));
-        out.push(text(x + 108, py, nameOf(player), { size, max: cellW - 180, fill: done && !top ? "rgba(255,255,255,.6)" : "#fff" }));
-        out.push(text(x + cellW - 12, py, score == null ? "-" : `${score}P`, { size: size * 0.92, max: 56, fill: score == null ? "rgba(255,255,255,.35)" : top ? T.tag[0] : "rgba(255,255,255,.6)", anchor: "end", weight: 900 }));
+        out.push(text(x + 108, py, nameOf(player), { size, max: cellW - 180, fill: done && !top ? fg(.68) : fg() }));
+        out.push(text(x + cellW - 12, py, score == null ? "-" : `${score}P`, { size: size * 0.92, max: 56, fill: score == null ? fg(.35) : top ? (T.light ? T.now : T.tag[0]) : fg(.68), anchor: "end", weight: 900 }));
       });
       out.push("</g>");
     });
@@ -371,12 +377,12 @@
     shown.forEach((player, i) => {
       const rank = totals.findIndex(item => item.total === player.total) + 1;
       const py = BODY_TOP + rowH * (i + 0.5);
-      out.push(`<g data-tv2-rank="${rank}"><rect x="${px}" y="${r1(py - rowH / 2 + 2)}" width="${panelW}" height="${r1(rowH - 4)}" fill="rgba(${rank <= 3 ? T.main : T.card},.92)"/><rect x="${px}" y="${r1(py - rowH / 2 + 2)}" width="54" height="${r1(rowH - 4)}" fill="${rank <= 3 ? WON : T.sub}"/>`
+      out.push(`<g data-tv2-rank="${rank}"><rect x="${px}" y="${r1(py - rowH / 2 + 2)}" width="${panelW}" height="${r1(rowH - 4)}" fill="rgba(${rank <= 3 ? T.main : T.card},.92)"/><rect x="${px}" y="${r1(py - rowH / 2 + 2)}" width="54" height="${r1(rowH - 4)}" fill="${rank <= 3 ? (T.light ? T.tag[0] : WON) : T.sub}"/>`
         + text(px + 26, py, rank, { size: rowH * 0.56, fill: rank <= 3 ? "#101014" : T.subt, anchor: "middle", weight: 900 })
         + text(px + 70, py, nameOf(player), { size: rowH * 0.6, max: panelW - 170 })
         + text(px + panelW - 16, py, `${player.total}P`, { size: rowH * 0.6, anchor: "end", weight: 900 }) + "</g>");
     });
-    if (shown.length < totals.length) out.push(text(px + panelW / 2, BODY_TOP + rowH * (shown.length + 0.5), `외 ${totals.length - shown.length}명`, { size: rowH * 0.46, fill: "rgba(255,255,255,.55)", anchor: "middle" }));
+    if (shown.length < totals.length) out.push(text(px + panelW / 2, BODY_TOP + rowH * (shown.length + 0.5), `외 ${totals.length - shown.length}명`, { size: rowH * 0.46, fill: fg(.7), anchor: "middle" }));
     return out.join("");
   }
 
@@ -426,9 +432,9 @@
       ${text(1762, 70, clock, { size: 44, anchor: "end", fill: T.ht, weight: 900, extra: "data-tv2-clock" })}
       ${body}
       <rect y="932" width="1920" height="136" fill="rgba(${T.card},.92)"/><rect y="932" width="1920" height="3" fill="${T.line}"/><rect y="1066" width="1920" height="14" fill="url(#${skin && !T.metal ? "tv2stripe" : T.metal ? "tv2head" : "tv2check"})"/>
-      ${text(LEFT, 976, model.single ? (model.winner ? `🏆 우승   ${model.winner}` : model.title) : through ? `🏆 진출 확정   ${through}` : model.title, { size: 34, max: footW, fill: "#fff", weight: 900 })}
+      ${text(LEFT, 976, model.single ? (model.winner ? `🏆 우승   ${model.winner}` : model.title) : through ? `🏆 진출 확정   ${through}` : model.title, { size: 34, max: footW, fill: fg(), weight: 900 })}
       ${text(LEFT, 1026, guide, { size: 25, max: footW, fill: T.acc, weight: 700 })}
-      ${qr ? `<svg x="1508" y="944" width="112" height="112" viewBox="0 0 116 116"><rect width="116" height="116" fill="#fff"/>${qr}</svg>${text(1636, 984, "QR 찍고 내 대진표 보기", { size: 24, max: 246 })}${text(1636, 1020, "핸드폰으로 볼 수 있어요", { size: 20, max: 246, fill: "rgba(255,255,255,.65)", weight: 700 })}` : ""}
+      ${qr ? `<svg x="1508" y="944" width="112" height="112" viewBox="0 0 116 116"><rect width="116" height="116" fill="#fff"/>${qr}</svg>${text(1636, 984, "QR 찍고 내 대진표 보기", { size: 24, max: 246 })}${text(1636, 1020, "핸드폰으로 볼 수 있어요", { size: 20, max: 246, fill: fg(.65), weight: 700 })}` : ""}
       ${picker}
     </svg>`;
   }

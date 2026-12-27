@@ -59,7 +59,7 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
       out.injected = Boolean(window.__tv2Xss || document.querySelector(".tv2-bracket-v456 img"));
       // Skins: every broadcast skin draws, a click on the picker keeps the choice, and the address wins over it.
       out.skins = {};
-      for (const id of ["", ...Object.keys(overlayThemesV430())]) {
+      for (const id of ["", ...Object.keys(tv2SkinsV457())]) {
         document.querySelector(`[data-tv2-skin="${id}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
         const svg = document.querySelector(".tv2-bracket-v456");
         out.skins[id || "base"] = { ok: tv2SkinIdV456() === id && !/NaN|undefined/.test(svg.outerHTML), fx: document.getElementById("ovlFxV430")?.dataset.fx || "", look: svg.querySelector("#tv2head").outerHTML + svg.querySelector("#tv2bg").outerHTML };
@@ -95,9 +95,9 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
     assert.deepEqual(result.tv1, { grid: true, tv2: false, skin: false }, "the first TV must stay as it was");
 
     const skins = Object.entries(result.skins);
-    assert.equal(skins.length, 8);
+    assert.equal(skins.length, 9);
     skins.forEach(([id, skin]) => assert.ok(skin.ok, `skin ${id} did not apply`));
-    assert.equal(new Set(skins.map(([, skin]) => skin.look)).size, 8, "each skin must look different");
+    assert.equal(new Set(skins.map(([, skin]) => skin.look)).size, 9, "each skin must look different");
     assert.equal(result.skins.xmas.fx, "snow");
     assert.equal(result.skins.base.fx, "");
     assert.equal(result.addressSkin, "neon");
