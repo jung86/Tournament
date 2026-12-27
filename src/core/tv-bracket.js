@@ -7,8 +7,8 @@
   const W = 1920;
   const LEFT = 40;
   const RIGHT = W - 40;
-  const BODY_TOP = 236;
-  const BODY_BOTTOM = 918;
+  const BODY_TOP = 178;
+  const BODY_BOTTOM = 916;
   const FONT = "'Titillium Web','Noto Sans KR','Pretendard','Malgun Gothic',Arial,sans-serif";
   const WON = "#f5f5f7";
   const LANE_COLORS = ["#64748b", "#ff3b3b", "#ffd400", "#2f8cff", "#26d07c", "#c86bff"];
@@ -41,8 +41,11 @@
     return `<path d="M${r1(x + cut)} ${r1(y)}H${r1(x + w)}L${r1(x + w - cut)} ${r1(y + h)}H${r1(x)}z" fill="${fill}" ${extra}/>`;
   }
 
-  function laneMark(x, cy, h, lane) {
-    return `<rect x="${r1(x)}" y="${r1(cy - h / 2)}" width="5" height="${r1(h)}" fill="${LANE_COLORS[lane] || LANE_COLORS[0]}"/>`;
+  // 멀리서도 레인을 색으로 알아보게, 레인 번호를 레인 색 칸에 넣는다.
+  function laneChip(x, cy, size, lane) {
+    if (!lane) return "";
+    const fill = LANE_COLORS[lane] || LANE_COLORS[0];
+    return `<rect x="${r1(x)}" y="${r1(cy - size / 2)}" width="${r1(size)}" height="${r1(size)}" rx="3" fill="${fill}"/>${text(x + size / 2, cy, lane, { size: size * 0.8, fill: ink(fill), anchor: "middle", weight: 900, italic: false })}`;
   }
 
   // Rough advance width: Hangul/emoji are about one em wide, Latin letters a bit over half.
@@ -237,9 +240,10 @@
     parts.push(text(x + 3 + tab / 2, cy, `${now ? "▶" : ""}${node.label}`, { size: 22, max: tab - 12, min: 10, fill: now || final ? ink(tabFill) : T.subt, anchor: "middle", weight: 900 }));
     const inner = x + tab;
     const innerW = w - tab;
-    const lane = stacked ? 34 : 23;
+    const chip = Math.min(30, rowH * (stacked ? 0.72 : 0.6));
+    const lane = chip + 5;
     // 한 줄에 여러 이름이 들어가면 글자 크기를 맞추고, 긴 이름에 칸을 더 준다.
-    const roomy = Math.min(36, rowH * 0.82);
+    const roomy = Math.min(40, rowH * 0.84);
     const [wonFill, wonInk] = T.light ? ["#141925", "#fff"] : [WON, "#101014"];
     const pad = lane + 14;
     const natural = node.players.reduce((sum, player) => sum + textWidth(player.name, roomy), 0);
@@ -255,8 +259,7 @@
       const fill = player.won ? (final ? ink(T.tag[0]) : wonInk) : lost ? fg(T.light ? 0.6 : 0.55) : fg();
       if (player.won) parts.push(`<rect x="${r1(cx + 2)}" y="${r1(py - rowH / 2 + 2)}" width="${r1(cellW - 4)}" height="${r1(rowH - 4)}" fill="${final ? T.tag[0] : wonFill}"/>`);
       else if (i) parts.push(stacked ? `<path d="M${r1(cx + 6)} ${r1(py - rowH / 2)}h${r1(cellW - 12)}" stroke="${fg(.1)}"/>` : `<path d="M${r1(cx)} ${r1(top + 6)}v${r1(h - 12)}" stroke="${fg(.14)}"/>`);
-      if (player.lane) parts.push(`<g${lost ? ' opacity=".5"' : ""}>${laneMark(cx + 7, py, rowH * 0.62, player.lane)}</g>`);
-      parts.push(text(cx + 15 + (lane - 12) / 2, py, player.lane, { size: stacked ? size * 0.74 : 15, max: lane - 8, fill, anchor: "middle", weight: 900 }));
+      parts.push(`<g${lost ? ' opacity=".5"' : ""}>${laneChip(cx + 6, py, chip, player.lane)}</g>`);
       parts.push(text(cx + 8 + lane, py, player.name, { size, min: Math.min(size, 17), max: cellW - lane - 12, fill, weight: 800 }));
     });
     return parts.join("") + "</g>";
@@ -277,7 +280,7 @@
     const usable = RIGHT - LEFT - gap * (lanes - 1);
     const maxRows = Math.max(...sides.map(side => columns[0].nodes.filter(node => node.side === side).length));
     const tight = maxRows > 8;
-    const weight = c => c === 0 ? (tight ? (twoSided ? 3.4 : 2.5) : 1.7) : columns[c].nodes[0]?.planned && c < depth ? (tight ? 0.62 : 0.85) : 1.15;
+    const weight = c => c === 0 ? (tight ? (twoSided ? 3.4 : 2.5) : 1.9) : columns[c].nodes[0]?.planned && c < depth ? (tight ? 0.58 : 0.6) : 1.2;
     const weights = columns.map((_, c) => weight(c) * (twoSided && c < depth ? 2 : 1));
     const unit = Math.min(usable / weights.reduce((a, b) => a + b, 0), 420);
     const total = unit * weights.reduce((a, b) => a + b, 0) + gap * (lanes - 1);
@@ -288,8 +291,10 @@
     let mirror = W - start;
     for (let c = 0; c < depth; c += 1) { mirror -= unit * weight(c); xs.R[c] = mirror; mirror -= gap; }
 
-    const now = model.columns.find(column => column.current)?.nodes.filter(node => !node.decided)
-      .sort((a, b) => (parseInt(a.label, 10) || 0) - (parseInt(b.label, 10) || 0))[0];
+    const waiting = (model.columns.find(column => column.current)?.nodes || []).filter(node => !node.decided && node.players.length)
+      .sort((a, b) => (parseInt(a.label, 10) || 0) - (parseInt(b.label, 10) || 0));
+    const now = waiting[0];
+    model.focus = waiting.slice(0, 2).map(node => ({ label: node.label, players: node.players }));
     const out = [];
     const heads = [];
     columns.forEach((column, c) => {
@@ -307,8 +312,8 @@
         const stacked = slot >= count * 23 + 10;
         if (isLast && hasCenter && nodes[0].label === "1조") nodes[0].label = "결승";
         const fill = isLast && hasCenter ? T.tag[0] : column.current ? T.now : T.sub;
-        heads.push(plate(x, 182, w, 38, fill, column.planned ? 'opacity=".78"' : "")
-          + text(x + w / 2, 201, column.name, { size: 23, max: w - 30, fill: ink(fill), anchor: "middle", weight: 900 }));
+        heads.push(plate(x, 128, w, 38, fill, column.planned ? 'opacity=".78"' : "")
+          + text(x + w / 2, 147, column.name, { size: 23, max: w - 30, fill: ink(fill), anchor: "middle", weight: 900 }));
         out.push(...nodes.map(node => drawNode(node, { now: node === now, final: isLast && hasCenter, stacked, count })));
       });
     });
@@ -340,6 +345,8 @@
     const scoreOf = (group, player) => { const raw = group.points?.[player.id]; return raw === "" || raw == null || !Number.isFinite(Number(raw)) ? null : Number(raw); };
     const complete = group => racers(group).every(player => scoreOf(group, player) != null);
     const nowIndex = groups.findIndex(group => !complete(group));
+    model.focus = groups.map((group, i) => ({ group, i })).filter(item => !complete(item.group)).slice(0, 2)
+      .map(({ group, i }) => ({ label: String(group.name || `${i + 1}조`), players: racers(group).map((player, p) => ({ lane: Number(player.lane) || p + 1, name: nameOf(player) })) }));
     const panelW = 470;
     const areaW = RIGHT - LEFT - panelW - 36;
     const cols = groups.length <= 4 ? 2 : groups.length <= 15 ? 3 : 4;
@@ -347,7 +354,7 @@
     const gap = 16;
     const cellW = (areaW - gap * (cols - 1)) / cols;
     const cellH = Math.min(210, (BODY_BOTTOM - BODY_TOP - gap * (rows - 1)) / rows);
-    const out = [plate(LEFT, 182, areaW, 38, T.now), text(LEFT + areaW / 2, 201, `${model.stage.name} · 전체 ${groups.length}개 조`, { size: 23, fill: ink(T.now), anchor: "middle", weight: 900 })];
+    const out = [plate(LEFT, 128, areaW, 38, T.now), text(LEFT + areaW / 2, 147, `${model.stage.name} · 전체 ${groups.length}개 조`, { size: 23, fill: ink(T.now), anchor: "middle", weight: 900 })];
     groups.forEach((group, i) => {
       const x = LEFT + (i % cols) * (cellW + gap);
       const y = BODY_TOP + Math.floor(i / cols) * (cellH + gap);
@@ -362,16 +369,16 @@
         const py = y + rowH * (p + 0.5);
         const score = scoreOf(group, player);
         const top = done && best > 0 && score === best;
-        const size = Math.min(36, rowH * 0.72);
+        const size = Math.min(38, rowH * 0.8);
         if (p) out.push(`<path d="M${r1(x + 68)} ${r1(y + rowH * p)}h${r1(cellW - 76)}" stroke="${fg(.1)}"/>`);
-        out.push(laneMark(x + 70, py, rowH * 0.6, Number(player.lane) || p + 1), text(x + 90, py, Number(player.lane) || p + 1, { size: size * 0.74, anchor: "middle", weight: 900 }));
+        out.push(laneChip(x + 69, py, Math.min(30, rowH * 0.7), Number(player.lane) || p + 1));
         out.push(text(x + 108, py, nameOf(player), { size, max: cellW - 180, fill: done && !top ? fg(.68) : fg() }));
         out.push(text(x + cellW - 12, py, score == null ? "-" : `${score}P`, { size: size * 0.92, max: 56, fill: score == null ? fg(.35) : top ? (T.light ? T.now : T.tag[0]) : fg(.68), anchor: "end", weight: 900 }));
       });
       out.push("</g>");
     });
     const px = RIGHT - panelW;
-    out.push(plate(px, 182, panelW, 38, T.tag[0]), text(px + panelW / 2, 201, "누적 포인트", { size: 23, fill: ink(T.tag[0]), anchor: "middle", weight: 900 }));
+    out.push(plate(px, 128, panelW, 38, T.tag[0]), text(px + panelW / 2, 147, "누적 포인트", { size: 23, fill: ink(T.tag[0]), anchor: "middle", weight: 900 }));
     const shown = totals.length > 16 ? totals.slice(0, 15) : totals;
     const rowH = Math.min(52, (BODY_BOTTOM - BODY_TOP) / (shown.length + (shown.length < totals.length ? 1 : 0) || 1));
     shown.forEach((player, i) => {
@@ -384,6 +391,37 @@
     });
     if (shown.length < totals.length) out.push(text(px + panelW / 2, BODY_TOP + rowH * (shown.length + 0.5), `외 ${totals.length - shown.length}명`, { size: rowH * 0.46, fill: fg(.7), anchor: "middle" }));
     return out.join("");
+  }
+
+  /* 맨 아래 큰 띠: 지금 경기할 조와 다음 조. 멀리서는 대진표보다 이 줄이 먼저 보여야 한다. */
+  function drawFocus(model, right) {
+    const top = 928;
+    const h = 100;
+    const cy = top + h / 2;
+    const [now, next] = model.focus || [];
+    if (!now) {
+      const message = model.winner ? `🏆 ${model.prize}\u2003${model.winner}` : `${model.title} · 경기 끝`;
+      return `<rect x="0" y="${top}" width="${right}" height="${h}" fill="${T.tag[0]}"/>${text(LEFT, cy, message, { size: 56, max: right - LEFT - 30, fill: ink(T.tag[0]), weight: 900 })}`;
+    }
+    const section = (heat, x, w, tag, tagW, fill, bg, size, color) => {
+      const chip = size * 0.82;
+      const pad = chip + 34;
+      const natural = heat.players.reduce((sum, player) => sum + textWidth(player.name, size), 0) || 1;
+      const room = w - tagW - 24 - pad * heat.players.length;
+      const fitted = Math.min(size, size * room / natural);
+      let cursor = x + tagW + 24;
+      return `<g data-tv2-focus="${esc(heat.label)}"><rect x="${r1(x)}" y="${top}" width="${r1(w)}" height="${h}" fill="${bg}"/><path d="M${r1(x)} ${top}H${r1(x + tagW)}L${r1(x + tagW - 22)} ${top + h}H${r1(x)}z" fill="${fill}"/>`
+        + text(x + (tagW - 14) / 2, cy - 22, tag, { size: 24, max: tagW - 40, fill: ink(fill), anchor: "middle", weight: 900 })
+        + text(x + (tagW - 14) / 2, cy + 18, heat.label, { size: 44, max: tagW - 40, min: 14, fill: ink(fill), anchor: "middle", weight: 900 })
+        + heat.players.map(player => {
+          const at = cursor;
+          cursor += pad + textWidth(player.name, fitted);
+          return laneChip(at, cy, chip, player.lane) + text(at + chip + 9, cy, player.name, { size: fitted, fill: color, weight: 900, italic: false });
+        }).join("") + "</g>";
+    };
+    const split = next ? Math.round(right * 0.62) : right;
+    return section(now, 0, split, "지금 경기", 190, T.now, T.light ? "#141925" : `rgb(${T.main})`, 50, "#fff")
+      + (next ? section(next, split, right - split, "다음", 130, T.sub, `rgb(${T.card})`, 34, fg()) : "");
   }
 
   function entrantCount(payload) {
@@ -406,9 +444,8 @@
       return names.length ? `${round.title} ${names.join(", ")}` : "";
     }).filter(Boolean).join("   /   ");
     const planned = model.kind === "bracket" && model.columns.some(column => column.nodes.some(node => node.planned));
-    const guide = model.kind === "points" ? "이름 앞 숫자는 레인 번호예요. ▶ 표시가 지금 경기할 조예요."
-      : `이름 앞 숫자는 레인 번호예요. ▶ 표시가 지금 경기할 조예요.${planned ? " 점선은 아직 추첨 전이라 상대가 바뀔 수 있어요." : ""}`;
-    const footW = qr ? 1420 : RIGHT - LEFT;
+    const focusRight = qr ? 1624 : W;
+    const footnote = [through && !model.single ? `🏆 진출 확정\u2003${through}` : "", planned ? "점선은 추첨 전 (상대 미정)" : ""].filter(Boolean).join("\u2003·\u2003") || "이름 앞 색깔 숫자는 레인 번호예요.";
     const count = `참가 ${entrantCount(payload)}명`;
     const nameMax = 640;
     const metal = T.metal ? `<stop offset="0" stop-color="#7a5a0c"/><stop offset=".16" stop-color="#c9971a"/><stop offset=".3" stop-color="#ffeaa6"/><stop offset=".44" stop-color="#d9a520"/><stop offset=".6" stop-color="#a87c14"/><stop offset=".78" stop-color="#e8c25a"/><stop offset="1" stop-color="#b58a1c"/>` : `<stop offset="0" stop-color="${T.h[0]}"/><stop offset="1" stop-color="${T.h[1]}"/>`;
@@ -423,18 +460,17 @@
       <pattern id="tv2check" width="20" height="20" patternUnits="userSpaceOnUse"><rect width="20" height="20" fill="#f4f4f4"/><path d="M0 0h10v10h-10zM10 10h10v10h-10z" fill="#111"/></pattern>
       <filter id="tv2glow" x="-10%" y="-30%" width="120%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="${T.now}" flood-opacity=".85"/></filter></defs>
       <rect width="1920" height="1080" fill="url(#tv2bg)"/>
-      <path d="M0 0H1920V136H30L0 106z" fill="url(#tv2head)"/><path d="M1828 0H1920V136H1784z" fill="url(#tv2stripe)" opacity="${T.metal ? 0.35 : 0.9}"/><rect y="136" width="1920" height="5" fill="${T.line}"/>
+      <path d="M0 0H1920V108H26L0 82z" fill="url(#tv2head)"/><path d="M1840 0H1920V108H1804z" fill="url(#tv2stripe)" opacity="${T.metal ? 0.35 : 0.9}"/><rect y="108" width="1920" height="5" fill="${T.line}"/>
       ${T.cap ? `<path d="M0 0H1920V10${Array.from({ length: 40 }, () => "q-24 26 -48 0").join("")}z" fill="#fff"/>` : ""}
-      ${text(LEFT, 70, `${T.icon || ""} ${model.title}`.trim(), { size: 62, max: 1000, fill: T.ht, weight: 900 })}
-      ${text(1610, 50, tournament.name || "토너먼트", { size: 34, max: nameMax - 80, fill: T.ht, weight: 900, anchor: "end" })}
-      ${text(1610, 96, [sub, count].filter(Boolean).join(" · "), { size: 24, max: nameMax - 80, fill: T.ht, anchor: "end" })}
-      <path d="M1634 34V104" stroke="${T.ht}" stroke-opacity=".5" stroke-width="2"/>
-      ${text(1762, 70, clock, { size: 44, anchor: "end", fill: T.ht, weight: 900, extra: "data-tv2-clock" })}
+      ${text(LEFT, 56, `${T.icon || ""} ${model.title}`.trim(), { size: 60, max: 1000, fill: T.ht, weight: 900 })}
+      ${text(1630, 38, tournament.name || "토너먼트", { size: 34, max: nameMax - 80, fill: T.ht, weight: 900, anchor: "end" })}
+      ${text(1630, 80, [sub, count].filter(Boolean).join(" · "), { size: 24, max: nameMax - 80, fill: T.ht, anchor: "end" })}
+      <path d="M1652 24V88" stroke="${T.ht}" stroke-opacity=".5" stroke-width="2"/>
+      ${text(1784, 56, clock, { size: 44, anchor: "end", fill: T.ht, weight: 900, extra: "data-tv2-clock" })}
       ${body}
-      <rect y="932" width="1920" height="136" fill="rgba(${T.card},.92)"/><rect y="932" width="1920" height="3" fill="${T.line}"/><rect y="1066" width="1920" height="14" fill="url(#${skin && !T.metal ? "tv2stripe" : T.metal ? "tv2head" : "tv2check"})"/>
-      ${text(LEFT, 976, model.single ? (model.winner ? `🏆 우승   ${model.winner}` : model.title) : through ? `🏆 진출 확정   ${through}` : model.title, { size: 34, max: footW, fill: fg(), weight: 900 })}
-      ${text(LEFT, 1026, guide, { size: 25, max: footW, fill: T.acc, weight: 700 })}
-      ${qr ? `<svg x="1508" y="944" width="112" height="112" viewBox="0 0 116 116"><rect width="116" height="116" fill="#fff"/>${qr}</svg>${text(1636, 984, "QR 찍고 내 대진표 보기", { size: 24, max: 246 })}${text(1636, 1020, "핸드폰으로 볼 수 있어요", { size: 20, max: 246, fill: fg(.65), weight: 700 })}` : ""}
+      <rect y="1028" width="1920" height="52" fill="rgb(${T.card})"/>${drawFocus(model, focusRight)}<rect y="925" width="1920" height="3" fill="${T.line}"/><rect y="1070" width="1920" height="10" fill="url(#${skin && !T.metal ? "tv2stripe" : T.metal ? "tv2head" : "tv2check"})"/>
+      ${text(LEFT, 1049, footnote, { size: 25, max: focusRight - LEFT - 20, fill: T.acc, weight: 700 })}
+      ${qr ? `<rect x="${focusRight}" y="928" width="${W - focusRight}" height="142" fill="rgb(${T.card})"/><svg x="${focusRight + 14}" y="934" width="130" height="130" viewBox="0 0 116 116"><rect width="116" height="116" fill="#fff"/>${qr}</svg>${text(focusRight + 156, 982, "내 대진표", { size: 26, max: 124, weight: 900 })}${text(focusRight + 156, 1018, "QR 찍기", { size: 24, max: 124, fill: fg(0.7), weight: 700 })}` : ""}
       ${picker}
     </svg>`;
   }

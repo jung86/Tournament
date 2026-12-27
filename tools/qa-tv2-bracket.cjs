@@ -34,6 +34,7 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
           drawn: document.querySelectorAll('[data-tv2-node]:not([data-tv2-node="planned"])').length,
           planned: document.querySelectorAll('[data-tv2-node="planned"]').length,
           now: document.querySelectorAll('[data-tv2-node="now"]').length,
+          focus: [...document.querySelectorAll('[data-tv2-focus]')].map(node => node.textContent),
           real: document.querySelectorAll('[data-tv2-line="real"]').length,
           dashed: document.querySelectorAll('[data-tv2-line="planned"]').length,
           outside: boxes.filter(box => box.left < -1 || box.right > 1921 || box.top < -1 || box.bottom > 1081).length,
@@ -82,6 +83,10 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
       assert.equal(scene.outside, 0, `${name}: text outside the screen`);
     }
     assert.deepEqual([result.first.drawn, result.first.planned, result.first.now, result.first.real], [9, 4, 1, 0], "first stage: 9 heats, 3 semis + 1 final still to be drawn");
+    assert.match(result.first.focus[0], /지금 경기1조.*선수0.*선수1.*선수2/, "the bottom bar must name the heat to run now");
+    assert.match(result.first.focus[1], /다음2조.*선수3/, "the bottom bar must name the next heat");
+    assert.match(result.points.focus[0], /지금 경기2조.*선수4/);
+    assert.equal(result.crowFinal.focus.length, 0, "a decided final has no heat waiting");
     for (let n = 0; n < 27; n += 1) assert.ok(result.first.text.includes(`선수${n}`), `first stage hides 선수${n}`);
     assert.deepEqual([result.redrawn.real, result.redrawn.dashed], [9, 3], "each winner needs one real line to the heat they were drawn into");
     assert.equal(result.twoAdvance.real, 4, "a heat with two qualifiers feeds two heats");
@@ -89,7 +94,7 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
     assert.equal(result.points.kind, "points");
     assert.match(result.points.text, /누적 포인트/);
     assert.equal(result.crowFinal.drawn, 5);
-    assert.match(result.crowFinal.text, /🏆 우승선수4/);
+    assert.match(result.crowFinal.text, /🏆 우승\s?선수4/);
     assert.equal(result.crowSemi.drawn, 3);
     assert.equal(result.injected, false, "names must be escaped");
     assert.deepEqual(result.tv1, { grid: true, tv2: false, skin: false }, "the first TV must stay as it was");
