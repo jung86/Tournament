@@ -56,7 +56,7 @@
     let fitted = size;
     const wide = textWidth(content, size);
     if (wide > max) fitted = Math.max(min, size * max / wide);
-    if (textWidth(content, fitted) > max) {
+    if (textWidth(content, fitted) > max + 0.5) {
       const chars = Array.from(content);
       while (chars.length > 1 && textWidth(`${chars.join("")}…`, fitted) > max) chars.pop();
       content = `${chars.join("")}…`;
