@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 455,
-    label: "BUILD v455 AUTO BRACKET BOARD",
-    title: "MINI4WD TOURNAMENT MAKER - v455 AUTO BRACKET BOARD",
+    version: 456,
+    label: "BUILD v456 TV2 FULL BRACKET",
+    title: "MINI4WD TOURNAMENT MAKER - v456 TV2 FULL BRACKET",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 455,
-      app: 455,
+      build: 456,
+      app: 456,
       css: 366,
       operatorMobileCss: 358,
       og: 51

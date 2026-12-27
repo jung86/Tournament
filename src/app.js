@@ -4916,6 +4916,7 @@ function setBroadcastStage(roundIndex, stageIndex) {
             <h2>4. 운영 버튼</h2>
             <ul>
               <li><b>TV 화면</b>: 현재 송출 대상을 큰 화면으로 엽니다.</li>
+              <li><b>TV2 전체 대진표</b>: 라이브 화면의 TV2 버튼으로 두 번째 TV에 대진표 전체를 띄웁니다.</li>
               <li><b>라이브</b>: 경기장별 송출 화면으로 이동합니다.</li>
               <li><b>대진표</b>: 현재 경기의 출력용 대진표를 엽니다.</li>
               <li><b>엑셀 다운로드</b>: 대진표 화면에서 출력용 대진표를 엑셀 파일로 저장합니다.</li>
@@ -7261,8 +7262,79 @@ function getTvWindowGroups(target) {
         </div>`;
     }
 
+// v456: TV2 = the TV viewer address with &screen=2. It shows the whole bracket instead of the current heats.
+    function isTv2ScreenV456() {
+      return getHashParams().get("screen") === "2";
+    }
+
+    let tv2QrV456 = { url: "", svg: "" };
+    let tv2ClockTimerV456 = null;
+    let tv2HtmlV456 = "";
+
+    function tv2ClockTextV456() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    }
+
+    function tv2QrMarkupV456() {
+      const id = getViewerTournamentIdV278();
+      if (!id) return "";
+      const url = `${location.origin}${location.pathname}#view=mobile-live&t=${encodeURIComponent(id)}`;
+      if (tv2QrV456.url === url) return tv2QrV456.svg;
+      tv2QrV456 = { url, svg: "" };
+      loadQrLibV331().then(() => {
+        const qr = window.qrcode(0, "M");
+        qr.addData(url);
+        qr.make();
+        const count = qr.getModuleCount();
+        const cell = 100 / count;
+        let path = "";
+        for (let row = 0; row < count; row += 1) for (let col = 0; col < count; col += 1) if (qr.isDark(row, col)) path += `M${col} ${row}h1v1h-1z`;
+        if (tv2QrV456.url !== url) return;
+        tv2QrV456.svg = `<path transform="translate(8 8) scale(${cell})" d="${path}" fill="#08131d" shape-rendering="crispEdges"/>`;
+        if (isTv2ScreenV456() && document.querySelector(".tv2-bracket-v456")) renderTvStage();
+      }).catch(error => console.warn("TV2 QR failed", error));
+      return "";
+    }
+
+    // The group planner reads state.settings, which a viewer page does not have: lend it the published settings.
+    function planTv2GroupsV456(payload, count) {
+      const lanes = Number(payload.settings?.laneCount) || 3;
+      const own = state.settings;
+      try {
+        state.settings = { ...own, matchMode: payload.settings?.matchMode || "basic" };
+        return calculateGroupCountV280(count, lanes, lanes);
+      } finally {
+        state.settings = own;
+      }
+    }
+
+    function renderTv2V456(payload) {
+      const svg = window.TvBracketV456?.render(payload, {
+        planGroups: count => planTv2GroupsV456(payload, count),
+        pointTotals: (round, stageIndex) => computePointTotalsUpToStage(round, stageIndex),
+        treeNext: stage => pointTreeUpcomingHeatsV425(stage, payload.settings?.laneCount) || [],
+        qr: tv2QrMarkupV456(),
+        clock: tv2ClockTextV456()
+      });
+      if (!svg) return false;
+      if (svg !== tv2HtmlV456 || !document.querySelector(".tv2-bracket-v456")) {
+        tv2HtmlV456 = svg;
+        app.innerHTML = `<div class="tv2-screen-v456" style="position:fixed;inset:0;background:#0c1220">${svg.replace("<svg ", '<svg style="display:block;width:100%;height:100%" ')}</div>`;
+      }
+      if (!tv2ClockTimerV456) tv2ClockTimerV456 = setInterval(() => {
+        const clock = document.querySelector("[data-tv2-clock]");
+        if (clock) clock.textContent = tv2ClockTextV456();
+      }, 5000);
+      return true;
+    }
+
 function renderTvStage() {
       setUiSurfaceV149("tv-live");
+      if (isTv2ScreenV456()) {
+        document.body.classList.add("tv-mode");
+        if (renderTv2V456(tvState)) return;
+      }
       const entryShowV363 = activeEntryShowV363(tvState);
       if (entryShowV363) {
         document.body.classList.add("tv-mode");
@@ -16608,10 +16680,11 @@ function normalizePlayerForFinal(player, extra = {}) {
       return slots;
     }    
     function openLiveViewerV88(view, id) {
-      const safeView = view === "tv-live" ? "tv-live" : "mobile-live";
+      const tv2 = view === "tv2";
+      const safeView = tv2 || view === "tv-live" ? "tv-live" : "mobile-live";
       const safeId = encodeURIComponent(id || "");
-      const url = `${location.origin}${location.pathname}#view=${safeView}&t=${safeId}`;
-      openDetachedWindowV87(url, `mini4wd_${safeView}`);
+      const url = `${location.origin}${location.pathname}#view=${safeView}${tv2 ? "&screen=2" : ""}&t=${safeId}`;
+      openDetachedWindowV87(url, `mini4wd_${tv2 ? "tv2" : safeView}`);
     }
 
     function openLiveViewerV89(view, id) {
@@ -17995,6 +18068,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         return true;
       }
       const safeView = viewType === "tv-live" ? "tv-live" : "mobile-live";
+      const screenV456 = safeView === "tv-live" && isTv2ScreenV456() ? "&screen=2" : "";
       if (safeView === "tv-live") {
         setUiSurfaceV149("tv-live");
         document.body.classList.add("tv-mode");
@@ -18009,7 +18083,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const latest = raw ? findLatestPublicLiveEntryV267(raw) : null;
         if (latest?.id) {
           try { localStorage.setItem(VIEWER_LONG_POLL_KEY_V370, "1"); } catch (error) {}
-          location.hash = `view=${safeView}&t=${encodeURIComponent(latest.id)}`;
+          location.hash = `view=${safeView}${screenV456}&t=${encodeURIComponent(latest.id)}`;
         }
       }, 4000);
       db.ref(PUBLIC_LIVE_PATH).orderByChild("status").equalTo("running").get()
@@ -18021,7 +18095,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           if (!stillMissingId) return;
           const latest = findLatestPublicLiveEntryV267(snapshot.val() || {});
           if (latest?.id) {
-            location.hash = `view=${safeView}&t=${encodeURIComponent(latest.id)}`;
+            location.hash = `view=${safeView}${screenV456}&t=${encodeURIComponent(latest.id)}`;
             return;
           }
           if (safeView === "mobile-live") {
@@ -18088,7 +18162,7 @@ function renderLiveLobbyWithData(tournaments = [], records = [], venues = []) {
           ? `${item.recentTournamentName || "최근 경기"}${recentTime ? ` · ${recentTime}` : ""}`
           : empty ? "경기가 시작되면 표시됩니다." : "경기 종료 후 표시됩니다.";
         const actions = live
-          ? `<div class="live-lobby-actions-v89"><button type="button" class="primary" data-app-action="open-live-viewer" data-live-view="tv-live" data-live-id="${escapeAttr(liveId)}">TV 보기</button><button type="button" data-app-action="open-live-viewer" data-live-view="mobile-live" data-live-id="${escapeAttr(liveId)}">모바일 보기</button></div>`
+          ? `<div class="live-lobby-actions-v89"><button type="button" class="primary" data-app-action="open-live-viewer" data-live-view="tv-live" data-live-id="${escapeAttr(liveId)}">TV 보기</button><button type="button" data-app-action="open-live-viewer" data-live-view="mobile-live" data-live-id="${escapeAttr(liveId)}">모바일 보기</button><button type="button" style="grid-column:1/-1" data-app-action="open-live-viewer" data-live-view="tv2" data-live-id="${escapeAttr(liveId)}">TV2 전체 대진표</button></div>`
           : `<div class="live-lobby-placeholder-v89"><span>${empty ? "비어 있음" : "대기 중"}</span></div>`;
         return `<article class="live-card-v89 ${live ? "is-live" : ""} ${recentState ? "is-recent" : ""} ${waiting ? "is-waiting" : ""} ${empty ? "is-empty" : ""}">
           <div class="live-card-status-v89"><span class="live-status-v89 ${statusClass}">${escapeHtml(statusText)}</span><b>${escapeHtml(slotNo)}</b></div>

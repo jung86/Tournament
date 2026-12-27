@@ -466,9 +466,9 @@ async function inspectDelegatedXssActions(page, failures) {
       window.open = originalOpen;
     }
   });
-  if (liveResult.buttonCount !== 2) failures.push(`delegated XSS live buttons missing ${JSON.stringify(liveResult)}`);
+  if (liveResult.buttonCount !== 3) failures.push(`delegated XSS live buttons missing ${JSON.stringify(liveResult)}`);
   if (liveResult.hasInlineOnclick) failures.push("delegated XSS live button still has inline onclick");
-  if (liveResult.datasetIds.some(id => id !== liveResult.id) || liveResult.views.join("|") !== "tv-live|mobile-live") {
+  if (liveResult.datasetIds.some(id => id !== liveResult.id) || liveResult.views.join("|") !== "tv-live|mobile-live|tv2") {
     failures.push(`delegated XSS live dataset mismatch ${JSON.stringify(liveResult)}`);
   }
   if (liveResult.marker) failures.push(`delegated XSS live marker executed: ${liveResult.marker}`);
