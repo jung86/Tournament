@@ -10432,7 +10432,7 @@ function parseBooleanCell(value, defaultValue = false) {
        고르며 바로 미리 본다. 화면 설정은 모두 OBS 주소(#view=overlay&...)에 담기므로 서버 규칙은 바꾸지 않는다. 목록은 이 기기에 저장된다.
        미리보기는 같은 주소에 &demo=pre|win|entry를 붙여 예시 선수로 그리거나, "지금 경기"로 실제 LIVE를 그린다. */
     const OBS_SCREENS_KEY_V392 = "mini4wd.obsScreensV392";
-    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, rate: true, introCar: true, winzzal: true, introSize: "1", carSize: "1", winSize: "1", bgm: "player", bgmVol: "0.6", bgmUrl: "", barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
+    const OBS_DEFAULT_OPTS_V392 = Object.freeze({ style: "race", board: false, autoEntry: true, pos: "top", scale: "auto", bar: "setting", winner: 4, result: 10, team: true, intro: true, career: true, rate: true, introCar: true, winzzal: true, introSize: "1", carSize: "1", winSize: "1", bgm: "player", bgmVol: "0.6", bgmUrl: "", barSize: "1", barLen: "auto", barText: "auto", barCustom: "", barSub: true });
     let obsStudioSelectedV392 = "";
     let obsStudioSceneV392 = "pre";
 
@@ -10450,6 +10450,7 @@ function parseBooleanCell(value, defaultValue = false) {
       return {
         style: o.style === "basic" ? "basic" : "race",
         board: o.board === true,
+        autoEntry: o.autoEntry !== false,
         pos: o.pos === "bottom" ? "bottom" : "top",
         scale: ["auto", "1", "1.3", "1.6", "2"].includes(String(o.scale)) ? String(o.scale) : "auto",
         bar: ["setting", "off", "left", "center", "right"].includes(o.bar) ? o.bar : "setting",
@@ -10514,6 +10515,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (o.winner !== 4) params.push(`winner=${o.winner}`);
       if (o.result !== 10) params.push(`result=${o.result}`);
       if (!o.team) params.push("team=0");
+      if (!o.autoEntry) params.push("autoentry=0");
       if (!o.intro) params.push("intro=0");
       if (o.intro && !o.career) params.push("career=0");
       if (!o.rate) params.push("rate=0");
@@ -10669,7 +10671,8 @@ function parseBooleanCell(value, defaultValue = false) {
         ${o.intro && o.bgm === "url" ? `<label class="obs-row-v392 obs-name-v392"><span>음악 주소</span><input class="mini-input" value="${escapeAttr(o.bgmUrl)}" maxlength="500" placeholder="https://… .mp3" onchange="setObsOptV392('bgmUrl', this.value)" /></label>${o.bgmUrl ? "" : `<p class="obs-hint-v392">https로 시작하는 mp3 주소를 넣어 주세요. 저작권이 있는 노래는 방송에서 막힐 수 있어요.</p>`}` : ""}
         ${o.intro && o.bgm !== "off" ? row("음악 소리 크기", "bgmVol", [["0.3", "작게"], ["0.6", "보통"], ["1", "크게"]]) : ""}
         ${o.intro && o.bgm !== "off" ? `<p class="obs-hint-v392">🎵 선수마다 음악은 아래 "선수별 짤 넣기 · 바꾸기"에서 정해요. 🔊 등장 짤 미리보기에서 소리가 나요. 같은 OBS 장면에 방송 화면을 2개 넣었다면 음악은 한 화면에서만 켜 주세요.</p>` : ""}
-        ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}`;
+        ${o.style === "race" ? row("대진표 전체", "board", [["false", "끄기"], ["true", "켜기"]]) : ""}
+        ${o.style === "race" && o.board ? "" : row("단계 시작 대진표", "autoEntry", [["true", "자동 20초"], ["false", "끄기"]])}`;
     }
 
     function updateObsScreenV392(change) {
@@ -10939,7 +10942,7 @@ function parseBooleanCell(value, defaultValue = false) {
       (group.slots || [])
         .filter(slot => slot && !slot.isEmptyLane && list[Number(slot.memberNo)] && !list[Number(slot.memberNo)].off)
         .sort((a, b) => Number(a.lane) - Number(b.lane))
-        .forEach(slot => entranceQueueV399.push({ ...list[Number(slot.memberNo)], name: String(slot.name || slot.nickname || ""), team: String(slot.team || ""), lane: slot.lane, stage }));
+        .forEach(slot => entranceQueueV399.push({ ...list[Number(slot.memberNo)], name: String(slot.name || slot.nickname || ""), team: String(slot.team || ""), lane: slot.lane, stage, heat: overlayResultKeyV307(target, group) }));
       // v443: start fetching this heat's 짤 now (only these players), so the cards after the first don't wait.
       loadEntranceMediaV401(entranceQueueV399.flatMap(item => [...item.images, item.music || ""].map(entranceMediaKeyV401)));
       // The new heat's lanes were drawn just before this call (or are drawn when the last result closes).
@@ -10950,13 +10953,28 @@ function parseBooleanCell(value, defaultValue = false) {
        10초 동안 떠 있는 지난 조 결과 옆에 다음 조 선수의 짤이 먼저 보였다. 이제 승자 이름이 끝나면 지난 조 결과를 접고
        새 조 명단을 띄운 뒤 ENTRANCE_ROSTER_LEAD_V454 만큼 보여 주고 짤을 시작한다. 남은 시간(ms)을 돌려준다. */
     const ENTRANCE_ROSTER_LEAD_V454 = 1500;
+    // With the winner screen off (&winner=0) the finished heat's result still gets a few seconds.
+    function overlayResultWaitV455() {
+      const show = overlayResultShowV307;
+      if (!show || show.until <= Date.now()) return 0;
+      const wait = Math.max(Number(show.winnerUntil) || 0, Math.min(show.until, (Number(show.winnerAt) || 0) + 4000)) - Date.now();
+      return wait > 0 ? wait + 150 : 0;
+    }
     function entranceRosterWaitV454() {
+      const boardWait = overlayBoardWaitV455();
+      if (boardWait > 0) { entranceHeldV455 = true; return boardWait; }
+      if (entranceHeldV455) {
+        // A board can stay up for minutes: drop players whose heat is no longer the next one.
+        entranceHeldV455 = false;
+        const current = overlayLastPayloadV307 ? getBroadcastOverlayGroupV301(overlayLastPayloadV307) : null;
+        const heat = current && !overlayGroupFinishedV307(current.group, current.target) ? overlayResultKeyV307(current.target, current.group) : "";
+        entranceQueueV399 = entranceQueueV399.filter(item => item.heat === heat);
+        entranceRosterAtV454 = Date.now();
+      }
       const show = overlayResultShowV307;
       if (show && show.until > Date.now()) {
-        // With the winner screen off (&winner=0) the finished heat's result still gets a few seconds.
-        const resultUntil = Math.max(Number(show.winnerUntil) || 0, Math.min(show.until, (Number(show.winnerAt) || 0) + 4000));
-        const wait = resultUntil - Date.now();
-        if (wait > 0) return wait + 150;
+        const wait = overlayResultWaitV455();
+        if (wait > 0) return wait;
         clearTimeout(overlayResultTimerV307);
         clearTimeout(overlayWinnerTimerV377);
         overlayResultShowV307 = null;
@@ -10965,9 +10983,72 @@ function parseBooleanCell(value, defaultValue = false) {
       }
       return Math.max(0, entranceRosterAtV454 + ENTRANCE_ROSTER_LEAD_V454 - Date.now());
     }
+    /* v455: 새 단계(조가 2개 이상)가 시작되면 운영자가 "엔트리 방송"을 누르지 않아도 방송 화면에 그 단계의 전체 대진표가
+       ENTRY_AUTO_MS_V455 동안 저절로 뜬다. 이 방송 화면에서만 계산하므로 운영 화면이나 서버 데이터는 바뀌지 않는다.
+       순서: 승자 이름 → 전체 대진표 → 새 조 레인 명단 → 등장 짤. 화면을 중간에 열었을 때 이미 진행 중이던 단계는 다시 띄우지 않는다. */
+    const ENTRY_AUTO_MS_V455 = 20000;
+    let entranceHeldV455 = false;
+    let autoBoardSeenV455 = null;
+    let autoBoardV455 = null;
+    let autoBoardTimerV455 = 0;
+    let overlayBoardHtmlV455 = "";
+    function autoBoardKeyV455(target, payload) {
+      return target?.groups?.length ? `${target.title}|${target.stage?.id || payload?.finalRace?.id || ""}` : "";
+    }
+    function checkAutoBoardV455(payload, options) {
+      const target = payload ? getBroadcastTarget(payload) : null;
+      const key = autoBoardKeyV455(target, payload);
+      if (autoBoardSeenV455 === null) { autoBoardSeenV455 = new Set(key ? [key] : []); return; }
+      if (!key || autoBoardSeenV455.has(key)) return;
+      autoBoardSeenV455.add(key);
+      clearTimeout(autoBoardTimerV455);
+      autoBoardV455 = null;
+      if (!options.autoEntry || options.board || target.groups.length < 2 || target.groups.some(group => overlayGroupFinishedV307(group, target))) return;
+      const wait = overlayResultWaitV455();
+      autoBoardV455 = { key, from: Date.now() + wait, until: Date.now() + wait + ENTRY_AUTO_MS_V455 };
+      if (wait > 0) autoBoardTimerV455 = setTimeout(() => {
+        clearTimeout(overlayResultTimerV307);
+        clearTimeout(overlayWinnerTimerV377);
+        overlayResultShowV307 = null;
+        renderBroadcastOverlayV301(overlayLastPayloadV307);
+      }, wait + 20);
+    }
+    // The board is built from the newest data each time, so a lane change made meanwhile shows too.
+    function activeAutoBoardV455(payload) {
+      const board = autoBoardV455;
+      if (!board || !payload || board.from > Date.now() || board.until <= Date.now()) return null;
+      const target = getBroadcastTarget(payload);
+      const live = freshLiveTimingV318();
+      // Racing has started, or the operator moved on: the board gives way at once.
+      if (autoBoardKeyV455(target, payload) !== board.key || target.groups.some(group => overlayGroupFinishedV307(group, target)) || (live && !live.done && !live.waiting)) {
+        autoBoardV455 = null;
+        return null;
+      }
+      const groups = entryShowGroupsV455(target, () => false);
+      return groups.length ? { until: board.until, title: target.tournamentName, stage: entryShowStageLabelV455(target), groups } : null;
+    }
+    // Milliseconds until no board (button or automatic) covers the screen; a long board is checked again every second.
+    function overlayBoardWaitV455() {
+      const payload = overlayLastPayloadV307;
+      const show = activeEntryShowV363(payload) || activeAutoBoardV455(payload);
+      const until = show ? Number(show.until) : autoBoardV455 && autoBoardV455.from > Date.now() ? autoBoardV455.until : 0;
+      return until > Date.now() ? Math.min(1000, until - Date.now() + 150) : 0;
+    }
+    // A 짤 that is already on screen steps aside for the board and plays again after it.
+    function holdEntranceV455() {
+      if (!entranceShowingV399) return;
+      entranceTimersV399.forEach(clearTimeout);
+      entranceTimersV399 = [];
+      entranceQueueV399.unshift(entranceShowingV399);
+      entranceShowingV399 = null;
+      document.getElementById("entranceV399")?.remove();
+      entranceBgmStopV433(0.25);
+      playNextEntranceV399();
+    }
     function playNextEntranceV399() {
       if (entranceShowingV399 || !entranceQueueV399.length || entranceGateV454) return;
       const wait = entranceRosterWaitV454();
+      if (!entranceQueueV399.length) return;
       if (wait > 0) {
         entranceGateV454 = setTimeout(() => { entranceGateV454 = 0; playNextEntranceV399(); }, wait);
         return;
@@ -11119,6 +11200,10 @@ function parseBooleanCell(value, defaultValue = false) {
       entranceGateV454 = 0;
       entranceQueueV399 = [];
       entranceShowingV399 = null;
+      entranceHeldV455 = false;
+      clearTimeout(autoBoardTimerV455);
+      autoBoardSeenV455 = null;
+      autoBoardV455 = null;
       document.getElementById("entranceV399")?.remove();
       entranceBgmStopV433(0.25);
     }
@@ -16117,6 +16202,16 @@ function normalizePlayerForFinal(player, extra = {}) {
       const height = card.getBoundingClientRect().height;
       if (height > room) card.style.transform = `scale(${Math.max(0.4, room / height).toFixed(3)})`;
     }
+    function entryShowGroupsV455(target, isDone) {
+      return (target?.groups || []).map((group, index) => ({
+        name: String(group?.name || `${index + 1}조`),
+        done: isDone(group),
+        players: (group?.slots || []).filter(Boolean).map((player, laneIndex) => ({ lane: Number(player.lane) || laneIndex + 1, name: player.isEmptyLane ? "" : String(player.nickname || player.name || ""), team: player.isEmptyLane ? "" : String(player.team || "") }))
+      })).filter(group => group.players.length);
+    }
+    function entryShowStageLabelV455(target) {
+      return target.isFinal ? (target.stageName || target.title || "결승") : [target.round?.title, target.stageName].filter(Boolean).join(" · ");
+    }
     function toggleEntryShowV363() {
       if (state.tournament?.status !== "running" || !canOperate()) return;
       if (!canModifyTournamentAction("엔트리 방송")) return;
@@ -16125,13 +16220,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       } else {
         const target = getBroadcastTarget(state);
         const pointStage = target?.stageType === "points";
-        const groups = (target?.groups || []).map((group, index) => ({
-          name: String(group?.name || `${index + 1}조`),
-          done: (group?.advanceIds || []).length > 0 || (pointStage && Object.values(group?.points || {}).some(value => value !== "" && value != null && Number(value) >= 0)),
-          players: (group?.slots || []).filter(Boolean).map((player, laneIndex) => ({ lane: Number(player.lane) || laneIndex + 1, name: player.isEmptyLane ? "" : String(player.nickname || player.name || ""), team: player.isEmptyLane ? "" : String(player.team || "") }))
-        })).filter(group => group.players.length);
+        const groups = entryShowGroupsV455(target, group => (group?.advanceIds || []).length > 0 || (pointStage && Object.values(group?.points || {}).some(value => value !== "" && value != null && Number(value) >= 0)));
         if (!groups.length) return showError("방송할 대진표가 없어요.");
-        const stageLabel = target.isFinal ? (target.stageName || target.title || "결승") : [target.round?.title, target.stageName].filter(Boolean).join(" · ");
+        const stageLabel = entryShowStageLabelV455(target);
         const showSeconds = getEntryShowSecondsV364();
         // "내릴 때까지" still ends after 6 hours so a forgotten board cannot stay on air forever.
         state.entryShowV363 = { until: Date.now() + (showSeconds ? showSeconds * 1000 : 6 * 60 * 60 * 1000), title: state.tournament?.name || "", stage: stageLabel, groups };
@@ -16612,6 +16703,8 @@ function normalizePlayerForFinal(player, extra = {}) {
         banner: (() => { if (!params.has("banner")) return overlayBarSettingV389() === "off" ? "" : "1"; const raw = String(params.get("banner") || "").trim(); return raw === "0" ? "" : raw; })(),
         style: params.get("style") === "basic" ? "basic" : "race",
         board: params.get("board") === "1",
+        // v455: &autoentry=0 stops the full bracket that shows by itself when a new stage starts.
+        autoEntry: params.get("autoentry") !== "0",
         // Seconds to show a finished group's result card before moving on; result=0 turns it off.
         resultSeconds: (() => { const raw = params.get("result"); if (raw == null || raw === "") return 10; const v = Number(raw); return Number.isFinite(v) && v >= 0 && v <= 120 ? v : 10; })(),
         // v377: seconds the winner's name stays big in the middle of the screen when a heat ends; &winner=0 turns it off.
@@ -17413,12 +17506,18 @@ function normalizePlayerForFinal(player, extra = {}) {
       document.body.style.setProperty("background", "transparent", "important");
       if (payload) overlayLastPayloadV307 = payload;
       const options = getBroadcastOverlayOptionsV301();
-      const entryShow = activeEntryShowV363(payload || overlayLastPayloadV307);
+      const entryShow = activeEntryShowV363(payload || overlayLastPayloadV307) || activeAutoBoardV455(payload || overlayLastPayloadV307);
       if (entryShow) {
         ensureEntryBoardStyleV363();
-        app.innerHTML = renderEntryBoardV363(entryShow, "overlay");
-        fitEntryBoardV363();
-        scheduleEntryShowRerenderV363(entryShow, () => renderBroadcastOverlayV301(null, message));
+        // Redrawing the same board would replay its entrance animation on every save.
+        const board = renderEntryBoardV363(entryShow, "overlay");
+        if (board !== overlayBoardHtmlV455 || !app.querySelector(".entry-board-v363")) {
+          app.innerHTML = board;
+          overlayBoardHtmlV455 = board;
+          fitEntryBoardV363();
+        }
+        holdEntranceV455();
+        scheduleEntryShowRerenderV363(entryShow, () => renderBroadcastOverlayV301(overlayLastPayloadV307, message));
         return;
       }
       if (options.style === "race") return renderRaceOverlayV317(payload || overlayLastPayloadV307, message, options);
@@ -17545,6 +17644,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         broadcastOverlayHandlerV301 = snapshot => {
           const payload = normalize(snapshot.val());
           updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
+          checkAutoBoardV455(payload, getBroadcastOverlayOptionsV301());
           renderBroadcastOverlayV301(payload, "송출 데이터가 아직 없습니다");
           checkEntranceV399(payload, getBroadcastOverlayOptionsV301());
         };
@@ -17574,6 +17674,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           broadcastOverlayLastIdV301 = latest?.id || "";
           const payload = latest ? normalize(latest.item) : null;
           updateOverlayResultV307(payload, getBroadcastOverlayOptionsV301());
+          checkAutoBoardV455(payload, getBroadcastOverlayOptionsV301());
           renderBroadcastOverlayV301(payload, waitMessage);
           checkEntranceV399(payload, getBroadcastOverlayOptionsV301());
         };

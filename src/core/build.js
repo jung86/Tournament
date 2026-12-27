@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 454,
-    label: "BUILD v454 LANES BEFORE ZZAL",
-    title: "MINI4WD TOURNAMENT MAKER - v454 LANES BEFORE ZZAL",
+    version: 455,
+    label: "BUILD v455 AUTO BRACKET BOARD",
+    title: "MINI4WD TOURNAMENT MAKER - v455 AUTO BRACKET BOARD",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 454,
-      app: 454,
+      build: 455,
+      app: 455,
       css: 366,
       operatorMobileCss: 358,
       og: 51
