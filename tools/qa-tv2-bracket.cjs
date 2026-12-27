@@ -57,10 +57,22 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
       evil.slots[0].name = `<img src=x onerror="window.__tv2Xss=1">`;
       out.escaped = show(payload([{ id: "s1", name: "라운드 결승", groups: [evil] }]));
       out.injected = Boolean(window.__tv2Xss || document.querySelector(".tv2-bracket-v456 img"));
+      // Skins: every broadcast skin draws, a click on the picker keeps the choice, and the address wins over it.
+      out.skins = {};
+      for (const id of ["", ...Object.keys(overlayThemesV430())]) {
+        document.querySelector(`[data-tv2-skin="${id}"]`).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        const svg = document.querySelector(".tv2-bracket-v456");
+        out.skins[id || "base"] = { ok: tv2SkinIdV456() === id && !/NaN|undefined/.test(svg.outerHTML), fx: document.getElementById("ovlFxV430")?.dataset.fx || "", look: svg.querySelector("#tv2head").outerHTML + svg.querySelector("#tv2bg").outerHTML };
+      }
+      history.replaceState(null, "", "#view=tv-live&screen=2&theme=neon&t=qa-tv2");
+      out.addressSkin = tv2SkinIdV456();
+      localStorage.setItem(TV2_SKIN_KEY_V456, "xmas");
+      history.replaceState(null, "", "#view=tv-live&screen=2&t=qa-tv2");
+      renderTvStage();
       location.hash = "view=tv-live&t=qa-tv2";
       tvState = payload([first(false)]);
       renderTvStage();
-      out.tv1 = { grid: Boolean(document.querySelector(".tv90-screen")), tv2: Boolean(document.querySelector(".tv2-bracket-v456")) };
+      out.tv1 = { grid: Boolean(document.querySelector(".tv90-screen")), tv2: Boolean(document.querySelector(".tv2-bracket-v456")), skin: document.documentElement.hasAttribute("data-ovl-theme") || Boolean(document.getElementById("ovlFxV430")) };
       return out;
     });
 
@@ -80,7 +92,15 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
     assert.match(result.crowFinal.text, /🏆 우승선수4/);
     assert.equal(result.crowSemi.drawn, 3);
     assert.equal(result.injected, false, "names must be escaped");
-    assert.deepEqual(result.tv1, { grid: true, tv2: false }, "the first TV must stay as it was");
+    assert.deepEqual(result.tv1, { grid: true, tv2: false, skin: false }, "the first TV must stay as it was");
+
+    const skins = Object.entries(result.skins);
+    assert.equal(skins.length, 8);
+    skins.forEach(([id, skin]) => assert.ok(skin.ok, `skin ${id} did not apply`));
+    assert.equal(new Set(skins.map(([, skin]) => skin.look)).size, 8, "each skin must look different");
+    assert.equal(result.skins.xmas.fx, "snow");
+    assert.equal(result.skins.base.fx, "");
+    assert.equal(result.addressSkin, "neon");
 
     // The address without a tournament id finds the running one and must not fall back to the first TV's screen.
     await page.evaluate(() => {
@@ -88,11 +108,11 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
       const snapshot = { val: () => ({ "qa-latest": { status: "running", protocolVersion: 279, updatedAt: Date.now(), state: { updatedAt: Date.now(), tournament: { status: "running" }, qualifierRounds: [] } } }) };
       const ref = { orderByChild: () => ref, equalTo: () => ref, get: async () => snapshot, on() {}, off() {}, once: async () => snapshot };
       firebaseDb = { ref: () => ref };
-      location.hash = "view=tv-live&screen=2";
+      location.hash = "view=tv-live&screen=2&theme=gold";
       connectLatestPublicLiveV267("tv-live");
     });
     await page.waitForFunction(() => location.hash.includes("qa-latest"), null, { timeout: 8000 });
-    assert.match(await page.evaluate(() => location.hash), /screen=2/, "auto-connect dropped the TV2 flag");
+    assert.match(await page.evaluate(() => location.hash), /screen=2&theme=gold/, "auto-connect dropped the TV2 flag or skin");
     assert.deepEqual(errors, [], errors.join("\n"));
     console.log("TV2 bracket QA passed");
   } finally {

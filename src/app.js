@@ -7309,18 +7309,58 @@ function getTvWindowGroups(target) {
       }
     }
 
+    // TV2 wears the same skins as the broadcast screen: &theme= in the address wins, then this device's last pick.
+    const TV2_SKIN_KEY_V456 = "mini4wdTv2SkinV456";
+    function tv2SkinIdV456() {
+      let id = getHashParams().get("theme") || "";
+      if (!id) { try { id = localStorage.getItem(TV2_SKIN_KEY_V456) || ""; } catch (error) {} }
+      return Object.keys(overlayThemesV430()).includes(id) ? id : "";
+    }
+
+    function setTv2SkinV456(id) {
+      const params = getHashParams();
+      try { localStorage.setItem(TV2_SKIN_KEY_V456, id); } catch (error) {}
+      if (params.has("theme")) {
+        params.delete("theme");
+        history.replaceState(null, "", `#${params.toString()}`);
+      }
+      renderTvStage();
+    }
+
+    let tv2PickerTimerV456 = null;
+    function showTv2PickerV456(visible = true) {
+      const picker = document.querySelector("[data-tv2-picker]");
+      if (picker) picker.style.display = visible ? "" : "none";
+      clearTimeout(tv2PickerTimerV456);
+      tv2PickerTimerV456 = visible ? setTimeout(() => showTv2PickerV456(false), 6000) : null;
+    }
+    // The skin buttons only appear while someone moves the mouse or touches the screen.
+    document.addEventListener("pointermove", () => { if (document.querySelector(".tv2-bracket-v456")) showTv2PickerV456(); }, { passive: true });
+    document.addEventListener("click", event => {
+      if (!document.querySelector(".tv2-bracket-v456")) return;
+      const skin = event.target.closest?.("[data-tv2-skin]");
+      if (skin) setTv2SkinV456(skin.dataset.tv2Skin);
+      showTv2PickerV456();
+    });
+
     function renderTv2V456(payload) {
+      const themes = overlayThemesV430();
+      const skinId = tv2SkinIdV456();
+      ensureRaceAssetsV317();
+      applyOverlayThemeV429({ theme: skinId, snow: getHashParams().get("snow") !== "0" });
       const svg = window.TvBracketV456?.render(payload, {
         planGroups: count => planTv2GroupsV456(payload, count),
         pointTotals: (round, stageIndex) => computePointTotalsUpToStage(round, stageIndex),
         treeNext: stage => pointTreeUpcomingHeatsV425(stage, payload.settings?.laneCount) || [],
         qr: tv2QrMarkupV456(),
-        clock: tv2ClockTextV456()
+        clock: tv2ClockTextV456(),
+        skin: themes[skinId] || null,
+        skinPicker: [{ id: "", name: "기본 레이싱", icon: "🏁", color: "#e10600", on: !skinId }, ...Object.entries(themes).map(([id, theme]) => ({ id, name: theme.name, icon: theme.icon, color: theme.h[0], on: id === skinId }))]
       });
       if (!svg) return false;
       if (svg !== tv2HtmlV456 || !document.querySelector(".tv2-bracket-v456")) {
         tv2HtmlV456 = svg;
-        app.innerHTML = `<div class="tv2-screen-v456" style="position:fixed;inset:0;background:#0c1220">${svg.replace("<svg ", '<svg style="display:block;width:100%;height:100%" ')}</div>`;
+        app.innerHTML = `<div class="tv2-screen-v456" style="position:fixed;inset:0;background:#0b0b0f">${svg.replace("<svg ", '<svg style="display:block;width:100%;height:100%" ')}</div>`;
       }
       if (!tv2ClockTimerV456) tv2ClockTimerV456 = setInterval(() => {
         const clock = document.querySelector("[data-tv2-clock]");
@@ -7333,8 +7373,8 @@ function renderTvStage() {
       setUiSurfaceV149("tv-live");
       if (isTv2ScreenV456()) {
         document.body.classList.add("tv-mode");
-        if (renderTv2V456(tvState)) return;
-      }
+        if (renderTv2V456(tvState)) { if (tv2PickerTimerV456) showTv2PickerV456(); return; }
+      } else if (document.querySelector(".tv2-bracket-v456")) applyOverlayThemeV429({ theme: "", snow: false });
       const entryShowV363 = activeEntryShowV363(tvState);
       if (entryShowV363) {
         document.body.classList.add("tv-mode");
@@ -18068,7 +18108,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         return true;
       }
       const safeView = viewType === "tv-live" ? "tv-live" : "mobile-live";
-      const screenV456 = safeView === "tv-live" && isTv2ScreenV456() ? "&screen=2" : "";
+      const screenV456 = safeView === "tv-live" && isTv2ScreenV456() ? `&screen=2${["theme", "snow"].map(key => getHashParams().get(key)).map((value, i) => value ? `&${["theme", "snow"][i]}=${encodeURIComponent(value)}` : "").join("")}` : "";
       if (safeView === "tv-live") {
         setUiSurfaceV149("tv-live");
         document.body.classList.add("tv-mode");
