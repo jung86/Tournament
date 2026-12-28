@@ -15,6 +15,7 @@
 - 사용자가 수정, 작업, 적용, 구현을 요청하기 전에는 코드를 바꾸지 않는다.
 - 승인된 공개 앱 수정은 범위 내 구현, QA, 커밋, main 반영, Pages와 공개 자산 확인까지 마친다.
 - Firebase 규칙과 운영 데이터 쓰기는 별도 요청이 있을 때만 수행하며 활성 대회를 보호한다.
+- 2026-12-15: main에 database.rules.json 변경이 들어가면 GitHub Action(.github/workflows/deploy-database-rules.yml)이 qa:rules 후 firebase deploy --only database로 자동 게시한다. 저장소 Secret FIREBASE_SERVICE_ACCOUNT(서비스 계정 키 JSON) 필요. Actions 탭에서 수동 실행도 가능. 사람이 콘솔에 규칙을 붙여넣을 필요 없음.
 - 다른 작업의 리팩터링은 실제 diff와 현재 main의 호환성을 확인한 뒤 통합한다.
 - 관련 없는 변경과 추적되지 않은 사용자 파일을 보존한다.
 - 중단된 데일리 체크는 명시적으로 재개하라는 요청 전까지 유지한다.
