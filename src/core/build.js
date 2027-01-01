@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 463,
-    label: "BUILD v463 MISSED PASS RECOVERY",
-    title: "MINI4WD TOURNAMENT MAKER - v463 MISSED PASS RECOVERY",
+    version: 464,
+    label: "BUILD v464 ASK ABOUT UNSEEN FINISH",
+    title: "MINI4WD TOURNAMENT MAKER - v464 ASK ABOUT UNSEEN FINISH",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 463,
-      app: 463,
+      build: 464,
+      app: 464,
       css: 366,
       operatorMobileCss: 358,
       og: 51

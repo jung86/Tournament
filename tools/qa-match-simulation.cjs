@@ -648,7 +648,7 @@ async function runViewport(browser, viewport) {
         timingEventsV312 = [...wait40.shifted, slow(1, 3600, "k1"), slow(3, 3900, "k3"), slow(2, 14600, "k4"), slow(3, 15100, "k5"), slow(1, 15400, "k6")];
         assert(lapsByLane() === "[[1,1],[2,1],[3,1]]", `a missed start crossing mixed up the cars ${lapsByLane()}`);
         // v463: the two real runs of 2027-01-01 21:54 and 21:55. Lane 2's sensor missed the lane 1 car each time.
-        const replay = (start, hits, lanes = [1, 2, 3]) => computeHeatTimingV312({ cars: lanes.map(lane => ({ id: `r${lane}`, name: `r${lane}`, lane })), events: hits.map(([lane, ms], index) => ({ lane, ms, key: `h${index}` })), startMs: start, nowMs: hits[hits.length - 1][1] + 100, settings: getTimingSettingsV312() });
+        const replay = (start, hits, lanes = [1, 2, 3], wait = 100, finishes = {}) => computeHeatTimingV312({ cars: lanes.map(lane => ({ id: `r${lane}`, name: `r${lane}`, lane })), events: hits.map(([lane, ms], index) => ({ lane, ms, key: `h${index}` })), startMs: start, nowMs: hits[hits.length - 1][1] + wait, settings: getTimingSettingsV312(), finishes });
         const car = (result, lane) => result.rows.find(row => row.startLane === lane);
         const runB = replay(2872117, [[1, 2874851], [2, 2875063], [3, 2884904], [1, 2894445], [3, 2895190]]);
         const runC = replay(2937701, [[2, 2940196], [1, 2940241], [3, 2951945], [3, 2960812], [1, 2961692], [2, 2971644]]);
@@ -657,8 +657,36 @@ async function runViewport(browser, viewport) {
         // Its finish on lane 1 missed too, then seen on lane 2 one lap later: an estimated finish, never a real time.
         const late = replay(2937701, [[2, 2940196], [1, 2940241], [3, 2951945], [3, 2960812], [1, 2961692], [2, 2971644], [3, 2981600], [2, 2981400]]);
         assert(car(late, 1).finished && car(late, 1).estimated && car(late, 1).totalMs === 33405 && timingRowLabelV312(car(late, 1)).includes("약 33.405초 (추정)") && buildTimingRecordV460({ settings: { laps: 3 }, rows: late.rows }).rows.filter(row => row.estimated).length === 1, `a missed finish ${JSON.stringify(car(late, 1))}`);
+        // v464: the 22:15 heat. Lane 1's car won, but its finish was missed; only lane 2's car was seen finishing.
+        const heat2215 = [[3, 4194180], [2, 4194328], [3, 4205178], [3, 4214264], [1, 4215093], [2, 4225272]];
+        for (const wait of [100, 60000]) {
+          const open = replay(4188791, heat2215, [1, 2, 3], wait);
+          assert(car(open, 1).unsure && car(open, 2).finished && car(open, 2).place === null && open.rows.every(row => row.place === null), `a missed finish still named a winner ${JSON.stringify(open.rows)}`);
+        }
+        const confirmed = replay(4188791, heat2215, [1, 2, 3], 60000, { r1: "finish" });
+        assert(car(confirmed, 1).place === 1 && car(confirmed, 1).estimated && car(confirmed, 1).totalMs === 35515 && car(confirmed, 2).place === 2 && confirmed.rows.every(row => !row.unsure), `a confirmed finish ${JSON.stringify(confirmed.rows)}`);
+        const denied = replay(4188791, heat2215, [1, 2, 3], 60000, { r1: "out" });
+        assert(car(denied, 1).co && car(denied, 2).place === 1, "a confirmed 이탈 did not free first place");
+        // A car that left the track behind the finisher needs no question.
+        assert(replay(0, [[1, 3000], [2, 3100], [3, 3200], [2, 13000], [3, 13500], [1, 13600], [3, 23000], [1, 24000], [1, 33000], [2, 34500]], [1, 2, 3], 60000).rows.every(row => !row.unsure), "a plain 이탈 asked the operator");
         // A single noise hit two lanes on, soon after the start, is no missed pass.
         assert(replay(0, [[1, 3000], [3, 9000]], [1]).rows.every(row => row.laps === 0), "noise counted as a missed pass");
+        // v464 on the operator panel: no result goes in until the unseen finish is answered.
+        timingEventsV312 = [...wait40.shifted, slow(3, 2389, "q1"), slow(2, 2537, "q2"), slow(3, 13387, "q3"), slow(3, 22473, "q4"), slow(1, 23302, "q5"), slow(2, 33481, "q6")];
+        refreshTimingPanelsV312();
+        const askButtons = () => [...document.querySelectorAll(".timing-ask-v464 button")];
+        assert(askButtons().length === 2 && askButtons()[0].textContent.includes("완주 (약 32.5초)"), `the operator was not asked ${document.querySelector(".timing-ask-v464")?.textContent}`);
+        const armedBefore = timingArmedV312;
+        applyTimingResultV312();
+        assert(timingArmedV312 === armedBefore && !armedBefore.finished, "a result went in with the winner unknown");
+        const towerOpen = raceLiveTowerV318({ ...buildLiveTimingV318(getArmedTimingResultV312()), at: Date.now() }, { showTitle: true });
+        assert(towerOpen.includes("확인 중") && !towerOpen.includes(" p1") && !towerOpen.includes(">P1<"), "the broadcast named a winner while unsure");
+        askButtons()[0].click();
+        const answered = getArmedTimingResultV312().rows;
+        assert(answered[0].startLane === 1 && answered[0].place === 1 && answered[1].startLane === 2 && answered[1].place === 2, "완주 did not set the order");
+        askButtons()[0].click();
+        assert(getArmedTimingResultV312().rows.some(row => row.unsure), "tapping 완주 again did not take it back");
+        delete timingArmedV312.finishes;
         wait40.back();
 
         // Scores typed by hand without 결과 적용 must not lock the sensor for the next heat.

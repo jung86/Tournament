@@ -8840,7 +8840,7 @@ function parseBooleanCell(value, defaultValue = false) {
     const MISSED_PASS_MIN_MS_V463 = 12000;
 
     // Pure: passes -> laps per car. Times are device milliseconds.
-    function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {}, outs = {} }) {
+    function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {}, outs = {}, finishes = {} }) {
       const coMs = settings.coSeconds * 1000;
       // v461: until one car has finished a lap nobody is out: the remote may be pressed well before the cars are let go.
       let firstLapMs = null;
@@ -8876,7 +8876,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const recordPass = (row, event, forced) => {
         row.paceMs.push(event.ms - lapFrom(row));
         countedMs[event.lane] = event.ms;
-        if (forced && row.co) { row.co = false; row.coAtMs = null; row.lastPassUnseen = false; }
+        if (forced && row.co) { row.co = false; row.coAtMs = null; }
         row.lapMs.push(event.ms - row.lastMs);
         row.lane = event.lane;
         row.lanes.push(event.lane);
@@ -8898,7 +8898,6 @@ function parseBooleanCell(value, defaultValue = false) {
         if (row.outByHand || (waitingFrom != null && time - waitingFrom > waitMs)) {
           row.co = true;
           row.coAtMs = row.lastMs - startMs;
-          row.lastPassUnseen = !row.outByHand && row.laps > 0 && row.laps === settings.laps - 1;
         }
       });
       events.forEach(event => {
@@ -8950,13 +8949,42 @@ function parseBooleanCell(value, defaultValue = false) {
         if (!row.finished) recordPass(row, event, false);
       });
       if (Number.isFinite(nowMs)) markCourseOuts(nowMs);
+      // v464: a car last seen with one lap to go, or due home before a car that was seen finishing, may have finished
+      // without the sensor seeing it (the 22:15 heat of 2027-01-01). Name nobody ahead of or behind it: the operator,
+      // who saw the race, says whether it finished (at its usual pace, an estimate) or went out.
+      const seenTotals = rows.filter(row => row.finished).map(row => row.totalMs);
+      rows.forEach(row => {
+        const lap = usualLap(row);
+        if (row.finished || row.outByHand || !row.laps || !lap) return;
+        const dueMs = Math.round(lapFrom(row) + (settings.laps - row.laps) * lap);
+        // With more than one lap to go it takes two misses in a row, so ask only when the win itself is at stake.
+        const lastLap = row.laps === settings.laps - 1;
+        const rival = !seenTotals.length ? -Infinity : lastLap ? Math.max(...seenTotals) : Math.min(...seenTotals);
+        if (!(row.co && lastLap) && dueMs - startMs - lap * 0.05 > rival) return;
+        row.decided = finishes[row.id] || null;
+        if (row.decided === "finish") {
+          row.finished = true;
+          row.estimated = true;
+          row.co = false;
+          row.coAtMs = null;
+          row.totalMs = dueMs - startMs;
+        } else if (row.decided === "out") {
+          row.co = true;
+          row.coAtMs = row.lastMs - startMs;
+        } else {
+          row.unsure = true;
+          row.dueTotalMs = dueMs - startMs;
+          row.askOperator = row.co || Number.isFinite(nowMs) && nowMs - dueMs > lap * 0.5;
+        }
+      });
       const order = rows.slice().sort((a, b) => {
-        const rank = row => row.finished ? 0 : row.co ? 2 : 1;
+        const rank = row => row.finished || row.unsure ? 0 : row.co ? 2 : 1;
         if (rank(a) !== rank(b)) return rank(a) - rank(b);
-        if (a.finished) return a.totalMs - b.totalMs;
+        if (!rank(a)) return (a.finished ? a.totalMs : a.dueTotalMs) - (b.finished ? b.totalMs : b.dueTotalMs);
         return b.laps - a.laps || a.lastMs - b.lastMs;
       });
-      order.forEach((row, index) => { row.place = row.finished ? index + 1 : null; });
+      const closeMs = (usualLap({ paceMs: [] }) || 0) * 0.05;
+      order.forEach((row, index) => { row.place = row.finished && !rows.some(item => item.unsure && item.dueTotalMs - closeMs <= row.totalMs) ? index + 1 : null; });
       return { rows: order, unmatched, done: rows.every(row => row.finished || row.co) };
     }
 
@@ -9074,7 +9102,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (startMs == null) return { heat, settings, rows: cars.map(car => ({ ...car, startLane: car.lane, laps: 0, lapMs: [], lanes: [], finished: false, co: false })), done: false, waiting: true, unmatched: [] };
       const nowMs = offset == null ? null : firebaseServerNowV279() - offset;
       const outs = offset == null ? {} : Object.fromEntries(Object.entries(timingArmedV312.outs || {}).map(([id, at]) => [id, at - offset]).filter(([, ms]) => !startEvent || ms > startMs));
-      return { heat, settings, waiting: false, startMs, nowMs, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign, outs }) };
+      return { heat, settings, waiting: false, startMs, nowMs, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign, outs, finishes: timingArmedV312.finishes || {} }) };
     }
 
     function formatTimingMsV312(ms) {
@@ -9082,9 +9110,9 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function timingRowLabelV312(row) {
-      if (row.finished) return `${row.place}위 · ${row.estimated ? "약 " : ""}${formatTimingMsV312(row.totalMs)}${row.estimated ? " (추정)" : ""}`;
-      // v463: out with one lap to go may just be a finish the sensor missed; the operator saw the race, so say it.
-      if (row.co) return `이탈 · ${row.laps}랩 · ${formatTimingMsV312(row.coAtMs)}${row.lastPassUnseen ? " · 마지막 통과 신호 없음, 완주했는지 확인" : ""}`;
+      if (row.unsure) return "확인 필요 · 마지막 통과 신호 없음";
+      if (row.finished) return `${row.place ? `${row.place}위` : "순위 확인 중"} · ${row.estimated ? "약 " : ""}${formatTimingMsV312(row.totalMs)}${row.estimated ? " (추정)" : ""}`;
+      if (row.co) return `이탈 · ${row.laps}랩 · ${formatTimingMsV312(row.coAtMs)}`;
       return `${row.laps}랩 주행 중`;
     }
 
@@ -9103,7 +9131,7 @@ function parseBooleanCell(value, defaultValue = false) {
         last.group.timing = buildTimingRecordV460(lastResult);
         saveLiveState();
       }
-      timingArmedV312 = { ...heat, armedAt, byRemote, assign: {}, outs: {} };
+      timingArmedV312 = { ...heat, armedAt, byRemote, assign: {}, outs: {}, finishes: {} };
       liveTimingLastPublishV318 = 0;
       clearTimingSimV312();
       if (timingTickV312) clearInterval(timingTickV312);
@@ -9161,6 +9189,9 @@ function parseBooleanCell(value, defaultValue = false) {
     function applyTimingResultV312() {
       const result = getArmedTimingResultV312();
       if (!result || result.waiting) return showError("아직 센서 기록이 없습니다.");
+      // v464: never write a winner while a car may have finished unseen.
+      const unsure = result.rows.filter(row => row.unsure);
+      if (unsure.length) return showError(`${unsure.map(row => row.name).join(", ")}: 마지막 통과 신호가 없어요. 완주인지 이탈인지 먼저 눌러 주세요.`);
       if (!result.done && !confirm("아직 달리는 차가 있습니다. 지금까지 기록으로 결과를 넣을까요?")) return;
       const { heat } = result;
       const { group, stage, isFinal } = heat;
@@ -9256,8 +9287,8 @@ function parseBooleanCell(value, defaultValue = false) {
       }).join("");
       const head = result.waiting
         ? `<p class="hint">센서 신호를 기다리는 중입니다. 차를 출발시키세요.</p>`
-        : `<p class="hint">${result.done ? "모든 차가 완주 또는 이탈했습니다." : "기록 중"}${result.startedByButton ? " · 출발 버튼 기준" : " · 기록 시작 버튼 기준"}${result.unmatched.length ? ` · 맞지 않는 신호 ${result.unmatched.length}개` : ""}</p>`;
-      return `${head}${renderTimingOutButtonsV458(result)}<table class="timing-table-v312"><thead><tr><th>선수</th><th>랩</th><th>최근 랩</th><th>결과</th><th>레인</th></tr></thead><tbody>${lines}</tbody></table>
+        : `<p class="hint">${result.rows.some(row => row.unsure) ? "순위를 정하려면 확인이 필요해요." : result.done ? "모든 차가 완주 또는 이탈했습니다." : "기록 중"}${result.startedByButton ? " · 출발 버튼 기준" : " · 기록 시작 버튼 기준"}${result.unmatched.length ? ` · 맞지 않는 신호 ${result.unmatched.length}개` : ""}</p>`;
+      return `${head}${renderTimingFinishAskV464(result)}${renderTimingOutButtonsV458(result)}<table class="timing-table-v312"><thead><tr><th>선수</th><th>랩</th><th>최근 랩</th><th>결과</th><th>레인</th></tr></thead><tbody>${lines}</tbody></table>
         ${renderTimingCheckV318(result)}
         <div class="btnrow"><button type="button" class="primary" onclick="applyTimingResultV312()">결과 적용</button><button type="button" class="ghost" onclick="simulateTimingV312()">가짜 신호로 시험</button><button type="button" class="ghost" onclick="cancelTimingV312()">취소</button></div>`;
     }
@@ -9266,11 +9297,31 @@ function parseBooleanCell(value, defaultValue = false) {
     function renderTimingOutButtonsV458(result) {
       if (result.waiting) return "";
       const buttons = result.rows.slice().sort((a, b) => a.startLane - b.startLane).map(row => {
-        const text = row.outByHand && row.co ? "이탈 취소" : row.finished ? "완주" : row.co ? "이탈됨" : "이탈";
+        const text = row.outByHand && row.co ? "이탈 취소" : row.finished ? "완주" : row.co && row.unsure ? "확인 필요" : row.co ? "이탈됨" : "이탈";
         const locked = row.finished || (row.co && !row.outByHand);
         return `<button type="button" class="${row.co ? "primary" : "ghost"}" aria-pressed="${row.co}" ${locked ? "disabled" : ""} onclick="toggleTimingOutV458('${escapeAttr(row.id)}')"><small>${escapeHtml(row.startLane)}레인 ${escapeHtml(row.name || "")}</small><b>${text}</b></button>`;
       }).join("");
       return `<div class="timing-outs-v458" role="group" aria-label="이탈한 차 누르기">${buttons}</div>`;
+    }
+
+    // v464: ask about each car that may have finished without the sensor seeing it.
+    function renderTimingFinishAskV464(result) {
+      return result.rows.filter(row => row.askOperator || row.decided).map(row => {
+        const choice = (value, text) => `<button type="button" class="${row.decided === value ? "primary" : "ghost"}" aria-pressed="${row.decided === value}" onclick="setTimingFinishV464('${escapeAttr(row.id)}','${value}')"><b>${escapeHtml(text)}</b></button>`;
+        const total = row.decided === "finish" ? row.totalMs : row.dueTotalMs;
+        return `<div class="timing-ask-v464" role="group"><p><b>${escapeHtml(row.startLane)}레인 ${escapeHtml(row.name || "")}</b> 마지막 통과 신호가 없어요. 본 대로 눌러 주세요.</p><div class="timing-outs-v458">${choice("finish", `완주${Number.isFinite(total) ? ` (약 ${(total / 1000).toFixed(1)}초)` : ""}`)}${choice("out", "이탈")}</div></div>`;
+      }).join("");
+    }
+
+    function setTimingFinishV464(playerId, value) {
+      if (!canModifyTournamentAction("센서 완주 확인")) return;
+      const row = getArmedTimingResultV312()?.rows.find(item => samePlayerIdV280(item.id, playerId));
+      if (!row || !(row.unsure || row.decided)) return;
+      const finishes = { ...(timingArmedV312.finishes || {}) };
+      if (finishes[row.id] === value) delete finishes[row.id]; else finishes[row.id] = value;
+      timingArmedV312.finishes = finishes;
+      liveTimingLastPublishV318 = 0;
+      refreshTimingPanelsV312();
     }
 
     function toggleTimingOutV458(playerId) {
@@ -9342,7 +9393,7 @@ function parseBooleanCell(value, defaultValue = false) {
           name: String(row.name || ""), lane: Number(row.startLane) || null, laps: Number(row.laps) || 0,
           lastLapMs: laps.length ? Math.round(laps[laps.length - 1]) : null, bestMs: laps.length ? Math.round(Math.min(...laps)) : null,
           totalMs: Number.isFinite(row.totalMs) ? Math.round(row.totalMs) : null, co: !!row.co, coAtMs: Number.isFinite(row.coAtMs) ? Math.round(row.coAtMs) : null,
-          finished: !!row.finished, place: Number(row.place) || null, ...(row.estimated ? { estimated: true } : {}),
+          finished: !!row.finished, place: Number(row.place) || null, ...(row.estimated ? { estimated: true } : {}), ...(row.unsure ? { unsure: true } : {}),
           lastAtMs: Array.isArray(row.passes) && row.passes.length ? Math.round(row.passes[row.passes.length - 1].ms) : null
         };
       });
@@ -9434,7 +9485,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const style = document.createElement("style");
       style.id = "timing-style-v312";
       style.textContent = `.timing-panel-v312{margin-top:8px;padding:8px;border:1px dashed rgba(127,127,127,.45);border-radius:10px;font-size:13px}
-.timing-outs-v458{display:flex;gap:6px;margin:6px 0}.timing-outs-v458 button{flex:1 1 0;min-width:0;min-height:52px;padding:4px}.timing-outs-v458 small,.timing-outs-v458 b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.timing-outs-v458 b{font-size:15px}
+.timing-ask-v464{margin:8px 0;padding:8px;border:2px solid #d97706;border-radius:8px;background:#fffbeb;color:#1f2937}.timing-ask-v464 p{margin:0}.timing-outs-v458{display:flex;gap:6px;margin:6px 0}.timing-outs-v458 button{flex:1 1 0;min-width:0;min-height:52px;padding:4px}.timing-outs-v458 small,.timing-outs-v458 b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.timing-outs-v458 b{font-size:15px}
 .timing-panel-v312 .btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .timing-table-v312{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto}.timing-table-v312 td,.timing-table-v312 th{padding:4px 3px;text-align:left;border-bottom:1px solid rgba(127,127,127,.2);white-space:nowrap}.timing-table-v312 th{font-weight:600;opacity:.7}
 .timing-co-v312 td{color:#d9534f}.timing-done-v312 td:first-child{font-weight:700}
@@ -17547,7 +17598,9 @@ function normalizePlayerForFinal(player, extra = {}) {
 
     function raceLiveTowerV318(live, options, group) {
       const slots = group && String(group.id) === String(live.groupId) && Array.isArray(group.slots) ? group.slots : [];
-      const rows = live.rows.slice().sort((a, b) => {
+      // v464: while a finish is unconfirmed the operator's order stands and no winner is named.
+      const unsure = live.rows.some(row => row.unsure);
+      const rows = unsure ? live.rows.slice() : live.rows.slice().sort((a, b) => {
         const rank = row => row.finished ? 0 : row.co ? 2 : 1;
         if (rank(a) !== rank(b)) return rank(a) - rank(b);
         if (a.finished) return (a.place || 99) - (b.place || 99);
@@ -17558,11 +17611,12 @@ function normalizePlayerForFinal(player, extra = {}) {
       const lapNow = Math.min(live.laps || 1, Math.max(1, ...rows.filter(row => !row.co).map(row => (row.laps || 0) + (row.finished ? 0 : 1))));
       const body = rows.map((row, index) => {
         let val = "";
-        if (row.finished) val = (row.estimated ? "약 " : "") + (!leaderTotal || row.totalMs === leaderTotal ? escapeHtml(raceTimeV317(row.totalMs)) : `+${escapeHtml(((row.totalMs - leaderTotal) / 1000).toFixed(3))}`);
+        if (row.unsure) val = `<em>확인 중</em>`;
+        else if (row.finished) val = (row.estimated ? "약 " : "") + (!leaderTotal || row.totalMs === leaderTotal ? escapeHtml(raceTimeV317(row.totalMs)) : `+${escapeHtml(((row.totalMs - leaderTotal) / 1000).toFixed(3))}`);
         else if (row.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
         else val = row.laps ? `<em>L${escapeHtml(row.laps)}</em> ${escapeHtml(raceTimeV317(row.lastLapMs))}` : `<em>START</em>`;
         if (row.bestMs && best && row.bestMs === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.bestMs))}</span>`;
-        return `<div class="ovl-rc-row${index === 0 ? " p1" : ""}${row.co ? " is-dnf" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">P${index + 1}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name">${garageSlotV422(slots.find(slot => slot && Number(slot.lane) === Number(row.lane))?.memberNo)}<strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
+        return `<div class="ovl-rc-row${index === 0 && !unsure ? " p1" : ""}${row.co && !row.unsure ? " is-dnf" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">${row.unsure || unsure && row.finished && !row.place ? "-" : `P${index + 1}`}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name">${garageSlotV422(slots.find(slot => slot && Number(slot.lane) === Number(row.lane))?.memberNo)}<strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
       const status = live.waiting ? "READY" : live.done ? "CHEQUERED FLAG" : `LAP ${lapNow}/${live.laps || "-"}`;
       const top = `<div class="ovl-rc-top"><b>${escapeHtml(live.groupName || "LIVE")}</b><small>LIVE</small></div>`;
