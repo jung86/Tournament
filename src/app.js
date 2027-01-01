@@ -5498,6 +5498,8 @@ function setBroadcastStage(roundIndex, stageIndex) {
       group.rerunCount = Number(group.rerunCount || 0) + 1;
       state.broadcast = isFinal ? { mode: "final" } : { mode: "stage", roundIndex, stageIndex };
       if (!isFinal) activeRoundIndex = roundIndex;
+      // v461: the race being timed is void, so the next start press begins a fresh one.
+      if (timingArmedV312 && timingArmedV312.groupId === String(group.id)) cancelTimingV312();
       logTournamentAction("재경기", `${isFinal ? (stage.name || "최종 결승") : (stage.name || "현재 단계")} / ${groupName}: ${group.rerunCount}회째`);
       saveLiveState();
       renderOperator();
@@ -8836,6 +8838,8 @@ function parseBooleanCell(value, defaultValue = false) {
     // Pure: passes -> laps per car. Times are device milliseconds.
     function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {}, outs = {} }) {
       const coMs = settings.coSeconds * 1000;
+      // v461: until one car has finished a lap nobody is out: the remote may be pressed well before the cars are let go.
+      let firstLapMs = null;
       const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null }));
       const recordPass = (row, event, forced) => {
         if (forced && row.co) { row.co = false; row.coAtMs = null; }
@@ -8845,6 +8849,7 @@ function parseBooleanCell(value, defaultValue = false) {
         row.passes.push({ key: event.key || "", ms: event.ms - startMs, lane: event.lane, forced: !!forced });
         row.laps += 1;
         row.lastMs = event.ms;
+        if (firstLapMs == null) firstLapMs = event.ms;
         if (row.laps >= settings.laps) { row.finished = true; row.totalMs = event.ms - startMs; }
       };
       const unmatched = [];
@@ -8853,7 +8858,8 @@ function parseBooleanCell(value, defaultValue = false) {
         // v458: the operator can call a car out by hand; passes before that moment still count.
         const outMs = outs[row.id];
         if (Number.isFinite(outMs) && time >= outMs) row.outByHand = true;
-        if (row.outByHand || time - row.lastMs > coMs) { row.co = true; row.coAtMs = row.lastMs - startMs; }
+        const waitingFrom = row.laps ? row.lastMs : firstLapMs;
+        if (row.outByHand || (waitingFrom != null && time - waitingFrom > coMs)) { row.co = true; row.coAtMs = row.lastMs - startMs; }
       });
       events.forEach(event => {
         if (event.lane === 0 || event.ms < startMs) return;
@@ -8916,7 +8922,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     // v460: pressing again before any car has finished a lap starts over (준비 then 출발, or a false start).
-    // After the first lap a press is ignored, so a stray one cannot wipe a running heat.
+    // After the first lap a press is ignored, so a stray one cannot wipe a running heat, unless every car is out.
     function pickTimingStartV460(presses, hasLapBetween) {
       return presses.reduce((start, press) => start && hasLapBetween(start, press) ? start : press, null);
     }
@@ -8975,6 +8981,15 @@ function parseBooleanCell(value, defaultValue = false) {
       if (next) beginTimingV460(next, press.at, true);
     }
 
+    // v461: a loose 5V/GND wire fires every lane within a few ms. Three cars never cross that close together, so those passes are dropped.
+    function dropWireGlitchesV461(events) {
+      const laneCount = Number(state?.settings?.laneCount || 3) || 3;
+      if (laneCount < 3) return events;
+      const beams = events.filter(event => event.lane > 0);
+      const glitch = new Set(beams.filter(event => new Set(beams.filter(item => Math.abs(item.ms - event.ms) <= 8).map(item => item.lane)).size >= laneCount));
+      return glitch.size ? events.filter(event => !glitch.has(event)) : events;
+    }
+
     function armedTimingEventsV460() {
       const from = timingArmedV312.armedAt - (timingArmedV312.byRemote ? 0 : 1500);
       return timingEventsV312.filter(event => event.at >= from);
@@ -8984,12 +8999,15 @@ function parseBooleanCell(value, defaultValue = false) {
       const heat = getTimingHeatV312();
       if (!heat) return null;
       const settings = getTimingSettingsV312();
-      const events = armedTimingEventsV460();
+      const raw = armedTimingEventsV460();
+      const events = dropWireGlitchesV461(raw);
       const offset = timingClockOffsetV312(events.length ? events : timingEventsV312);
       const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane).map(player => ({ id: player.id, name: player.name, lane: player.lane }));
       const assign = timingArmedV312.assign || {};
-      const startEvent = pickTimingStartV460(timingStartPressesV460(events), (start, press) =>
-        computeHeatTimingV312({ cars, events: events.filter(event => event.ms < press.ms), startMs: start.ms, settings, assign }).rows.some(row => row.laps > 0));
+      const startEvent = pickTimingStartV460(timingStartPressesV460(raw), (start, press) => {
+        const before = computeHeatTimingV312({ cars, events: events.filter(event => event.ms < press.ms), startMs: start.ms, nowMs: press.ms, settings, assign });
+        return before.rows.some(row => row.finished) || before.rows.some(row => row.laps > 0) && !before.done;
+      });
       const startMs = startEvent ? startEvent.ms : offset == null ? null : timingArmedV312.armedAt - offset;
       if (startMs == null) return { heat, settings, rows: cars.map(car => ({ ...car, startLane: car.lane, laps: 0, lapMs: [], lanes: [], finished: false, co: false })), done: false, waiting: true, unmatched: [] };
       const nowMs = offset == null ? null : firebaseServerNowV279() - offset;

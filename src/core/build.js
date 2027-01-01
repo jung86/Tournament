@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 460,
-    label: "BUILD v460 REMOTE STARTS TIMING",
-    title: "MINI4WD TOURNAMENT MAKER - v460 REMOTE STARTS TIMING",
+    version: 461,
+    label: "BUILD v461 NOT OUT BEFORE FIRST LAP",
+    title: "MINI4WD TOURNAMENT MAKER - v461 NOT OUT BEFORE FIRST LAP",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 460,
-      app: 460,
+      build: 461,
+      app: 461,
       css: 366,
       operatorMobileCss: 358,
       og: 51

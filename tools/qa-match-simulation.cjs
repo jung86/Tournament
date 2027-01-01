@@ -623,6 +623,19 @@ async function runViewport(browser, viewport) {
         assert(startOf() === firstStart, "a press after the first lap wiped the running heat");
         timingEventsV312 = base;
 
+        // v461: cars let go long after the press are not out before anyone has finished a lap.
+        const later = now => { const keep = timingArmedV312.armedAt; const shifted = base.map(event => ({ ...event, at: event.at - now })); timingArmedV312.armedAt = keep - now; return { shifted, back: () => { timingArmedV312.armedAt = keep; timingEventsV312 = base; } }; };
+        const wait40 = later(40000);
+        timingEventsV312 = wait40.shifted;
+        assert(getArmedTimingResultV312().rows.every(row => !row.co), "cars were called out before the first lap");
+        const slow = (lane, ms, key) => ({ key, lane, ms: firstStart - zero + ms, at: firstStart - 40000 + ms, seq: 600 });
+        timingEventsV312 = [...wait40.shifted, slow(2, 33000, "s1")];
+        assert(getArmedTimingResultV312().rows.filter(row => row.laps === 1).length === 1 && getArmedTimingResultV312().rows.every(row => !row.co), "a late first lap was not counted");
+        // A loose wire firing every lane together is no pass.
+        timingEventsV312 = [...wait40.shifted, slow(1, 20000, "w1"), slow(2, 20000, "w2"), slow(3, 20004, "w3")];
+        assert(getArmedTimingResultV312().rows.every(row => row.laps === 0), "a loose-wire signal counted as laps");
+        wait40.back();
+
         // Scores typed by hand without 결과 적용 must not lock the sensor for the next heat.
         assert(button(1).disabled, "two heats could be timed at once");
         score(0);
