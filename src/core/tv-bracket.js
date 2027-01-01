@@ -378,7 +378,7 @@
       out.push("</g>");
     });
     const px = RIGHT - panelW;
-    out.push(plate(px, 128, panelW, 38, T.tag[0]), text(px + panelW / 2, 147, "누적 포인트", { size: 23, fill: ink(T.tag[0]), anchor: "middle", weight: 900 }));
+    out.push(plate(px, 128, panelW, 38, T.tag[0]), text(px + panelW / 2, 147, "오늘의 포인트", { size: 23, fill: ink(T.tag[0]), anchor: "middle", weight: 900 }));
     const shown = totals.length > 16 ? totals.slice(0, 15) : totals;
     const rowH = Math.min(52, (BODY_BOTTOM - BODY_TOP) / (shown.length + (shown.length < totals.length ? 1 : 0) || 1));
     shown.forEach((player, i) => {

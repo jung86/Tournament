@@ -92,7 +92,7 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
     assert.equal(result.twoAdvance.real, 4, "a heat with two qualifiers feeds two heats");
     assert.equal(result.big.drawn, 29, "86 racers: every heat must be on the screen");
     assert.equal(result.points.kind, "points");
-    assert.match(result.points.text, /누적 포인트/);
+    assert.match(result.points.text, /오늘의 포인트/);
     assert.equal(result.crowFinal.drawn, 5);
     assert.match(result.crowFinal.text, /🏆 우승\s?선수4/);
     assert.equal(result.crowSemi.drawn, 3);
