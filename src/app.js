@@ -8806,6 +8806,7 @@ function parseBooleanCell(value, defaultValue = false) {
           sim: item?.sim === true
         })).filter(item => Number.isInteger(item.lane) && item.lane >= 0 && item.lane <= 8 && Number.isFinite(item.ms) && Number.isFinite(item.at))
           .sort((a, b) => a.at - b.at || a.ms - b.ms || a.seq - b.seq);
+        autoStartTimingV460();
         refreshTimingPanelsV312();
       };
       const statusCb = snap => { timingStatusV312 = snap.val() || null; refreshTimingPanelsV312(); };
@@ -8897,19 +8898,103 @@ function parseBooleanCell(value, defaultValue = false) {
       return offsets.length ? Math.min(...offsets) : null;
     }
 
+    // v460: the start presses in the sensor feed. A held button repeats every 0.4 s, so a press within 1.5 s of
+    // the last one is the same press. Two or more lanes firing with it is a loose wire, not a start.
+    const START_PRESS_GAP_MS_V460 = 1500;
+    const START_PRESS_FRESH_MS_V460 = 15000;
+    function timingStartPressesV460(events) {
+      const byMs = events.slice().sort((a, b) => a.ms - b.ms);
+      const presses = [];
+      let lastMs = null;
+      byMs.filter(event => event.lane === 0).forEach(event => {
+        const lanes = new Set(byMs.filter(item => item.lane > 0 && Math.abs(item.ms - event.ms) <= 20).map(item => item.lane));
+        if (lanes.size >= 2) return;
+        if (lastMs == null || event.ms - lastMs > START_PRESS_GAP_MS_V460) presses.push(event);
+        lastMs = event.ms;
+      });
+      return presses;
+    }
+
+    // v460: pressing again before any car has finished a lap starts over (준비 then 출발, or a false start).
+    // After the first lap a press is ignored, so a stray one cannot wipe a running heat.
+    function pickTimingStartV460(presses, hasLapBetween) {
+      return presses.reduce((start, press) => start && hasLapBetween(start, press) ? start : press, null);
+    }
+
+    function isTimingHeatDecidedV460(stage, group) {
+      if (stage?.type === "points") {
+        const points = group.points || {};
+        return (group.slots || []).filter(slot => slot && !slot.isEmptyLane).every(slot => points[slot.id] !== "" && points[slot.id] != null && Number.isFinite(Number(points[slot.id])));
+      }
+      return (group.advanceIds || []).length > 0;
+    }
+
+    // v460: the heat to run now, the same one the broadcast shows: the one after the last decided heat, else any still open.
+    function getNextTimingHeatV460() {
+      if (state?.tournament?.status !== "running") return null;
+      const isFinal = Boolean(state.finalRace);
+      const roundIndex = isFinal ? -1 : Number(state.broadcast?.roundIndex ?? activeRoundIndex);
+      const stages = isFinal ? null : state.qualifierRounds[roundIndex]?.stages || [];
+      const stageIndex = isFinal ? 0 : stages.length - 1;
+      const stage = isFinal ? null : stages[stageIndex];
+      const groups = (isFinal ? getFinalGroups() : stage?.groups || []).filter(group => (group?.slots || []).some(slot => slot && !slot.isEmptyLane));
+      const open = group => !isTimingHeatDecidedV460(stage, group);
+      const touched = group => !open(group) || (stage?.type === "points" && Object.values(group.points || {}).some(value => value !== "" && value != null));
+      const last = groups.reduce((found, group, index) => touched(group) ? index : found, -1);
+      const group = groups.slice(Math.max(0, last)).find(open) || groups.find(open);
+      return group ? { roundIndex, stageIndex, groupId: String(group.id) } : null;
+    }
+
+    let timingStartUsedAtV460 = 0;
+    // A press that was already used, or that the operator cancelled, must not start the next heat.
+    function useUpTimingStartsV460() {
+      timingStartUsedAtV460 = Math.max(timingStartUsedAtV460, ...timingEventsV312.filter(event => event.lane === 0).map(event => event.at));
+    }
+
+    // v460: an armed heat holds the sensor only while it is still being decided. When its winner was picked by hand
+    // (no 결과 적용), or its stage is over, it must not block the next heat.
+    function isTimingBusyV460() {
+      const heat = getTimingHeatV312();
+      if (!heat) return false;
+      const { roundIndex, stageIndex } = timingArmedV312;
+      const current = heat.isFinal ? Boolean(state.finalRace) : !state.finalRace && state.qualifierRounds[roundIndex].stages.length - 1 === stageIndex;
+      return current && !isTimingHeatDecidedV460(heat.stage, heat.group);
+    }
+
+    // v460: the start remote alone begins timing the current heat; 센서 기록 시작 stays for picking another heat.
+    function autoStartTimingV460() {
+      if (startTournamentInFlightV278 || !getTimingSettingsV312().enabled) return;
+      if (typeof window.operatorLeaseIsMineV438 !== "function" || !window.operatorLeaseIsMineV438()) return;
+      // A wire glitch can look like a press until its other lanes arrive a few seconds later: take the start back.
+      if (timingArmedV312?.byRemote && isTimingBusyV460() && !timingStartPressesV460(armedTimingEventsV460()).length) { cancelTimingV312(); return; }
+      if (isTimingBusyV460()) { useUpTimingStartsV460(); return; }
+      const now = firebaseServerNowV279();
+      const recent = timingEventsV312.filter(event => event.at > now - 60000);
+      const press = timingStartPressesV460(recent).filter(event => event.at > now - START_PRESS_FRESH_MS_V460 && event.at > timingStartUsedAtV460).pop();
+      const next = press && getNextTimingHeatV460();
+      if (next) beginTimingV460(next, press.at, true);
+    }
+
+    function armedTimingEventsV460() {
+      const from = timingArmedV312.armedAt - (timingArmedV312.byRemote ? 0 : 1500);
+      return timingEventsV312.filter(event => event.at >= from);
+    }
+
     function getArmedTimingResultV312() {
       const heat = getTimingHeatV312();
       if (!heat) return null;
       const settings = getTimingSettingsV312();
-      const events = timingEventsV312.filter(event => event.at >= timingArmedV312.armedAt - 1500);
+      const events = armedTimingEventsV460();
       const offset = timingClockOffsetV312(events.length ? events : timingEventsV312);
-      const startEvent = events.find(event => event.lane === 0);
-      const startMs = startEvent ? startEvent.ms : offset == null ? null : timingArmedV312.armedAt - offset;
       const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane).map(player => ({ id: player.id, name: player.name, lane: player.lane }));
+      const assign = timingArmedV312.assign || {};
+      const startEvent = pickTimingStartV460(timingStartPressesV460(events), (start, press) =>
+        computeHeatTimingV312({ cars, events: events.filter(event => event.ms < press.ms), startMs: start.ms, settings, assign }).rows.some(row => row.laps > 0));
+      const startMs = startEvent ? startEvent.ms : offset == null ? null : timingArmedV312.armedAt - offset;
       if (startMs == null) return { heat, settings, rows: cars.map(car => ({ ...car, startLane: car.lane, laps: 0, lapMs: [], lanes: [], finished: false, co: false })), done: false, waiting: true, unmatched: [] };
       const nowMs = offset == null ? null : firebaseServerNowV279() - offset;
-      const outs = offset == null ? {} : Object.fromEntries(Object.entries(timingArmedV312.outs || {}).map(([id, at]) => [id, at - offset]));
-      return { heat, settings, waiting: false, startMs, nowMs, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign: timingArmedV312.assign || {}, outs }) };
+      const outs = offset == null ? {} : Object.fromEntries(Object.entries(timingArmedV312.outs || {}).map(([id, at]) => [id, at - offset]).filter(([, ms]) => !startEvent || ms > startMs));
+      return { heat, settings, waiting: false, startMs, nowMs, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign, outs }) };
     }
 
     function formatTimingMsV312(ms) {
@@ -8925,7 +9010,19 @@ function parseBooleanCell(value, defaultValue = false) {
     function armTimingV312(roundIndex, stageIndex, groupId) {
       if (!canModifyTournamentAction("센서 기록 시작")) return;
       ensureTimingWatchV312();
-      timingArmedV312 = { roundIndex, stageIndex, groupId: String(groupId), armedAt: firebaseServerNowV279(), assign: {}, outs: {} };
+      beginTimingV460({ roundIndex, stageIndex, groupId: String(groupId) }, firebaseServerNowV279(), false);
+    }
+
+    function beginTimingV460(heat, armedAt, byRemote) {
+      useUpTimingStartsV460();
+      const last = timingArmedV312 && getTimingHeatV312();
+      const lastResult = last && isTimingHeatDecidedV460(last.stage, last.group) ? getArmedTimingResultV312() : null;
+      if (lastResult?.rows.some(row => row.laps > 0)) {
+        // The times of a heat decided by hand are kept, like 결과 적용 would.
+        last.group.timing = buildTimingRecordV460(lastResult);
+        saveLiveState();
+      }
+      timingArmedV312 = { ...heat, armedAt, byRemote, assign: {}, outs: {} };
       liveTimingLastPublishV318 = 0;
       clearTimingSimV312();
       if (timingTickV312) clearInterval(timingTickV312);
@@ -8935,6 +9032,7 @@ function parseBooleanCell(value, defaultValue = false) {
 
     function cancelTimingV312() {
       clearLiveTimingV318();
+      useUpTimingStartsV460();
       timingArmedV312 = null;
       clearTimingSimV312();
       if (timingTickV312) { clearInterval(timingTickV312); timingTickV312 = null; }
@@ -9022,13 +9120,10 @@ function parseBooleanCell(value, defaultValue = false) {
           });
         }
       }
-      group.timing = {
-        at: firebaseServerNowV279(),
-        laps: result.settings.laps,
-        rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), lanes: row.lanes }))
-      };
+      group.timing = buildTimingRecordV460(result);
       logTournamentAction("센서 결과 적용", `${group.name || ""} ${finishers.map(row => row.name).join(" > ")}`.trim());
       clearLiveTimingV318();
+      useUpTimingStartsV460();
       timingArmedV312 = null;
       clearTimingSimV312();
       if (timingTickV312) { clearInterval(timingTickV312); timingTickV312 = null; }
@@ -9036,6 +9131,14 @@ function parseBooleanCell(value, defaultValue = false) {
       renderOperator();
       syncOperatorLiveStateV269("applyTimingResult");
       scheduleSettledLiveSyncV272("applyTimingResult");
+    }
+
+    function buildTimingRecordV460(result) {
+      return {
+        at: firebaseServerNowV279(),
+        laps: result.settings.laps,
+        rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), lanes: row.lanes }))
+      };
     }
 
     function timingRecordTextV312(group, playerId) {
@@ -9056,7 +9159,10 @@ function parseBooleanCell(value, defaultValue = false) {
             return `<span>${escapeHtml(player?.name || "")} ${escapeHtml(timingRecordTextV312(group, row.id))}</span>`;
           }).join(" · ")}</div>`
           : "";
-        return `${saved}<button type="button" class="ghost" ${timingArmedV312 ? "disabled" : ""} onclick="armTimingV312(${args})">센서 기록 시작</button>`;
+        const busy = isTimingBusyV460();
+        const next = busy ? null : getNextTimingHeatV460();
+        const remote = next && next.roundIndex === roundIndex && next.groupId === String(group.id) ? `<p class="hint">출발 리모컨을 누르면 이 조의 시간이 바로 시작돼요.</p>` : "";
+        return `${saved}${remote}<button type="button" class="ghost" ${busy ? "disabled" : ""} onclick="armTimingV312(${args})">센서 기록 시작</button>`;
       }
       const result = getArmedTimingResultV312();
       if (!result) return "";

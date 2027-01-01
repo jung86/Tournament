@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 459,
-    label: "BUILD v459 TV2 TODAY POINTS",
-    title: "MINI4WD TOURNAMENT MAKER - v459 TV2 TODAY POINTS",
+    version: 460,
+    label: "BUILD v460 REMOTE STARTS TIMING",
+    title: "MINI4WD TOURNAMENT MAKER - v460 REMOTE STARTS TIMING",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 459,
-      app: 458,
+      build: 460,
+      app: 460,
       css: 366,
       operatorMobileCss: 358,
       og: 51

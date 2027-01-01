@@ -575,6 +575,96 @@ async function runViewport(browser, viewport) {
       historyBefore = historyCount();
       startQualifierRound(0);
       await ensureLease("qa-points3");
+      // v460: the start remote alone times the current heat.
+      state.settings.timing = { enabled: true, laps: 3, laneOrder: "1>2>3", coSeconds: 15, deviceId: "qa-remote" };
+      renderOperator();
+      await wait(60);
+      {
+        const stage = () => lastStage(0);
+        const untouched = JSON.stringify(stage());
+        const armedName = () => stage().groups.find(item => String(item.id) === timingArmedV312?.groupId)?.name || "";
+        const button = index => document.querySelector(`.timing-panel-v312[data-group="${stage().groups[index].id}"] button[onclick^="armTimingV312"]`);
+        const path = timingRefPathV312();
+        let seq = 0;
+        // ago = how long before now the board saw it; the board clock started 1,000,000 ms before now.
+        const zero = firebaseServerNowV279() - 1000000;
+        const feed = async list => {
+          for (const [lane, ago] of list) {
+            const at = firebaseServerNowV279() - ago;
+            await initFirebase().ref(`${path}/events/e${String(seq).padStart(3, "0")}`).set({ lane, ms: Math.round(at - zero), seq: seq++, at: Math.round(at) });
+          }
+          await wait(40);
+        };
+        const clear = async () => { cancelTimingV312(); await initFirebase().ref(`${path}/events`).remove(); await wait(40); };
+        const score = index => { const group = stage().groups[index]; actualSlots(group).forEach((player, i) => setPointScore(0, 0, group.id, player.id, 3 - i)); };
+
+        assert(document.querySelector(`.timing-panel-v312[data-group="${stage().groups[0].id}"]`).textContent.includes("출발 리모컨"), "the heat the remote will start is not marked");
+        await feed([[2, 9000], [0, 60000]]);
+        assert(!timingArmedV312, "an old press or a beam started the timing");
+        await feed([[0, 1300], [0, 900], [0, 500]]);
+        assert(armedName() === "1조", `the remote did not start heat 1: ${armedName()}`);
+        const startOf = () => Math.round(getArmedTimingResultV312().startMs + zero);
+        assert(Math.abs(firebaseServerNowV279() - startOf() - 1300) < 1000, "a held button must count from its first signal");
+        assert(getArmedTimingResultV312().startedByButton, "the press is not the start time");
+        cancelTimingV312();
+        await feed([[1, 0]]);
+        assert(!timingArmedV312, "a cancelled press started the timing again");
+
+        await wait(1600);
+        await feed([[0, 0]]);
+        assert(armedName() === "1조", "a new press after 취소 did not start");
+        const firstStart = startOf();
+        timingEventsV312 = timingEventsV312.map(event => ({ ...event }));
+        const base = timingEventsV312.slice();
+        const at = (lane, later) => ({ key: `x${lane}-${later}`, lane, ms: firstStart - zero + later, at: firstStart + later, seq: 500 });
+        timingEventsV312 = [...base, at(0, 4000)];
+        assert(Math.abs(startOf() - firstStart - 4000) < 5, "a second press before the first lap did not restart the clock");
+        timingEventsV312 = [...base, at(2, 11000), at(0, 14000)];
+        assert(startOf() === firstStart, "a press after the first lap wiped the running heat");
+        timingEventsV312 = base;
+
+        // Scores typed by hand without 결과 적용 must not lock the sensor for the next heat.
+        assert(button(1).disabled, "two heats could be timed at once");
+        score(0);
+        renderOperator();
+        assert(!button(1).disabled, "a heat scored by hand still blocks the next 센서 기록 시작");
+        autoStartTimingV460();
+        assert(armedName() === "1조", "scoring by hand started the next heat without a press");
+        await wait(1600);
+        await feed([[0, 0]]);
+        assert(armedName() === "2조", `the next press did not start heat 2: ${armedName()}`);
+
+        // A loose wire fires every lane at once: never a start, even when the other lanes arrive late.
+        await clear();
+        await feed([[0, 0]]);
+        assert(armedName() === "2조", "glitch setup");
+        const glitch = timingEventsV312.find(event => event.lane === 0);
+        for (const lane of [1, 2, 3]) await initFirebase().ref(`${path}/events/g${lane}`).set({ lane, ms: glitch.ms, seq: 900 + lane, at: glitch.at + lane });
+        await wait(40);
+        assert(!timingArmedV312, "a loose-wire signal kept the heat running");
+
+        // An arm left over from another tournament has no panel to cancel it from.
+        await clear();
+        timingArmedV312 = { roundIndex: 0, stageIndex: 0, groupId: "gone", armedAt: firebaseServerNowV279(), assign: {}, outs: {} };
+        renderOperator();
+        assert(!button(1).disabled, "a left-over arm blocks 센서 기록 시작");
+        await feed([[0, 0]]);
+        assert(armedName() === "2조", "a left-over arm blocks the remote");
+
+        // Only the browser that runs the tournament reacts.
+        await clear();
+        const mine = window.operatorLeaseIsMineV438;
+        window.operatorLeaseIsMineV438 = () => false;
+        await feed([[0, 0]]);
+        assert(!timingArmedV312, "a browser without the lease started the timing");
+        window.operatorLeaseIsMineV438 = mine;
+        await clear();
+        state.qualifierRounds[0].stages[0] = JSON.parse(untouched);
+        algorithmChecks.remoteStartV460 = true;
+      }
+      state.settings.timing = { enabled: false };
+      stopTimingWatchV312();
+      renderOperator();
       {
         const incompletePointStage = lastStage(0);
         const incompletePointGroup = incompletePointStage.groups[0];
