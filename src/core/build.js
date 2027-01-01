@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 464,
-    label: "BUILD v464 ASK ABOUT UNSEEN FINISH",
-    title: "MINI4WD TOURNAMENT MAKER - v464 ASK ABOUT UNSEEN FINISH",
+    version: 465,
+    label: "BUILD v465 FASTEST LAP AND NO DNF WINNER",
+    title: "MINI4WD TOURNAMENT MAKER - v465 FASTEST LAP AND NO DNF WINNER",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 464,
-      app: 464,
+      build: 465,
+      app: 465,
       css: 366,
       operatorMobileCss: 358,
       og: 51

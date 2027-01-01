@@ -654,6 +654,35 @@ async function runViewport(browser, viewport) {
         const runC = replay(2937701, [[2, 2940196], [1, 2940241], [3, 2951945], [3, 2960812], [1, 2961692], [2, 2971644]]);
         assert(car(runB, 1).laps === 2 && car(runB, 2).laps === 2 && !runB.unmatched.length, "real run B was not followed");
         assert(car(runC, 2).finished && car(runC, 2).totalMs === 33943 && !car(runC, 2).estimated && car(runC, 1).laps === 2 && !car(runC, 1).co && !runC.unmatched.length, "real run C was not followed");
+        // v465: the fastest lap uses only laps seen at both ends: no start stretch, no missed pass, no stray hit.
+        {
+          const clean = (result, lane) => JSON.stringify(car(result, lane).cleanMs);
+          assert(clean(runC, 2) === "[11749,9747,9952]" && clean(runC, 1) === "[]", `clean laps of run C ${clean(runC, 2)} ${clean(runC, 1)}`);
+          assert(clean(runB, 1) === "[]" && clean(runB, 2) === "[9841,9541]", `clean laps of run B ${clean(runB, 1)} ${clean(runB, 2)}`);
+          const record = result => ({ laps: 3, rows: buildTimingRecordV460({ settings: { laps: 3 }, rows: result.rows }).rows });
+          const heat = (name, result) => ({ id: name, name, slots: [1, 2, 3].map(lane => ({ id: `r${lane}`, lane, name: `${name}-${lane}` })), timing: record(result) });
+          const view = groups => ({ qualifierRounds: [{ stages: [{ name: "A", groups: [groups[0]] }, { name: "B", groups: groups.slice(1) }] }] });
+          const both = raceFastestLapV465(view([heat("1조", runB), heat("2조", runC)])).best;
+          assert(both.ms === 9541 && both.name === "1조-2" && both.stageName === "A", `the fastest lap must cover every stage ${JSON.stringify(both)}`);
+          const stray = heat("3조", runB);
+          stray.timing.rows[0].cleanMs = [2500];
+          const straySafe = raceFastestLapV465(view([stray, heat("2조", runC)])).best;
+          assert(straySafe.ms > 9000, `a stray 2.5 s hit became the fastest lap ${JSON.stringify(straySafe)}`);
+          const old = heat("4조", runC);
+          old.timing.rows.forEach(row => { delete row.cleanMs; });
+          assert(raceFastestLapV465(view([old])).best === null, "a heat timed before v465 must not be used");
+          const live = { groupId: "5조", groupName: "5조", rows: [{ lane: 1, name: "새기록", cleanMs: [9400] }] };
+          assert(raceFastestLapV465(view([heat("2조", runC)]), live).best.name === "새기록", "the running heat's lap was left out");
+          assert(raceFastestLapV465(null, live).best === null, "one lap alone must not be named the fastest");
+          // The 4단계 heat of 2027-01-01: the operator's winner had missed passes and was shown as DNF.
+          const missed = { id: "w", name: "w", slots: [1, 2, 3].map(lane => ({ id: `w${lane}`, lane, name: `w${lane}` })), advanceIds: ["w2"], timing: { laps: 3, rows: [{ id: "w2", co: true, coAtMs: 12611, laps: 1 }, { id: "w3", laps: 3, totalMs: 35282 }, { id: "w1", co: true, coAtMs: 0, laps: 0 }] } };
+          const order = (group, points) => raceHeatRowsV317(group, 3, points).rows.map(row => `${row.player.id}${row.t.co ? " DNF" : ""}`).join(",");
+          assert(order(missed, false) === "w2,w3,w1 DNF", `the operator's winner was shown as DNF ${order(missed, false)}`);
+          assert(order({ ...missed, advanceIds: [], points: { w1: 2, w2: 3, w3: 0 } }, true) === "w2,w1,w3", "points given by the operator did not set the order");
+          assert(order({ ...missed, advanceIds: [], points: { w1: 0, w2: 0, w3: 0 } }, true) === "w3,w2 DNF,w1 DNF", "a heat without points lost its DNFs");
+          assert(raceHeatDecidedV465(view([missed]), "w") && !raceHeatDecidedV465(view([{ ...missed, advanceIds: [] }]), "w"), "a decided heat must hide the live sensor rows");
+          algorithmChecks.fastestLapV465 = both.ms;
+        }
         // Its finish on lane 1 missed too, then seen on lane 2 one lap later: an estimated finish, never a real time.
         const late = replay(2937701, [[2, 2940196], [1, 2940241], [3, 2951945], [3, 2960812], [1, 2961692], [2, 2971644], [3, 2981600], [2, 2981400]]);
         assert(car(late, 1).finished && car(late, 1).estimated && car(late, 1).totalMs === 33405 && timingRowLabelV312(car(late, 1)).includes("약 33.405초 (추정)") && buildTimingRecordV460({ settings: { laps: 3 }, rows: late.rows }).rows.filter(row => row.estimated).length === 1, `a missed finish ${JSON.stringify(car(late, 1))}`);
@@ -1075,6 +1104,9 @@ async function runViewport(browser, viewport) {
           assert(pubGroup.timing.rows.some(row => row.id === pubWinner && row.place === 1), "public timing ids do not match public advance ids");
           const tower = raceHeatRowsV317(pubGroup, 3, false);
           assert(tower.hasTiming && tower.rows[0].player.id === pubWinner && tower.fastest > 0, `race tower rows: ${JSON.stringify(tower.rows.map(r => [r.player.id, r.best]))}`);
+          const fastest = raceFastestLapV465(pub);
+          const towerFoot = raceTowerV317(getBroadcastTarget(pub), pubGroup, 3, getBroadcastOverlayOptionsV301(), "live", fastest);
+          assert(fastest.best && towerFoot.includes("FASTEST LAP") && towerFoot.includes(raceTimeV317(fastest.best.ms)), `the public payload lost the fastest lap ${JSON.stringify(fastest)}`);
           algorithmChecks.raceTowerV317 = { rows: tower.rows.length, fastest: tower.fastest };
         }
         // The built-in simulator writes passes through Firebase like the real sensor does.

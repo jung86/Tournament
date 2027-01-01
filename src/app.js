@@ -8845,7 +8845,7 @@ function parseBooleanCell(value, defaultValue = false) {
       // v461: until one car has finished a lap nobody is out: the remote may be pressed well before the cars are let go.
       let firstLapMs = null;
       let firstCrossMs = null;
-      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null, crossMs: null, paceMs: [], estimated: false, coast: null }));
+      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null, crossMs: null, paceMs: [], seenMs: null, cleanMs: [], estimated: false, coast: null }));
       // v462: one car often trips a sensor twice, 0.4-0.7 s apart (seen on the real gate 2027-01-01). A hit right after a
       // counted pass on the same lane is that car again, and must not go to another car waiting for the lane.
       const countedMs = {};
@@ -8861,6 +8861,7 @@ function parseBooleanCell(value, defaultValue = false) {
         row.lane = lane;
         row.lanes.push(lane);
         row.passes.push({ key: "", ms: ms - startMs, lane, forced: false, estimated: true });
+        row.seenMs = null;
         row.laps += 1;
         row.lastMs = ms;
         if (firstLapMs == null) firstLapMs = ms;
@@ -8875,6 +8876,10 @@ function parseBooleanCell(value, defaultValue = false) {
       };
       const recordPass = (row, event, forced) => {
         row.paceMs.push(event.ms - lapFrom(row));
+        // v465: only a lap the sensor saw at both ends may become the fastest lap: not the stretch from the remote to the
+        // gate, not a lap around a missed pass, not a pass the operator handed out.
+        if (!forced && row.seenMs != null) row.cleanMs.push(event.ms - row.seenMs);
+        row.seenMs = forced ? null : event.ms;
         countedMs[event.lane] = event.ms;
         if (forced && row.co) { row.co = false; row.coAtMs = null; }
         row.lapMs.push(event.ms - row.lastMs);
@@ -8917,6 +8922,7 @@ function parseBooleanCell(value, defaultValue = false) {
           const starter = rows.find(row => row.crossMs == null && !row.laps && !row.co && row.startLane === event.lane);
           if (!starter) { unmatched.push(event); return; }
           starter.crossMs = event.ms;
+          starter.seenMs = event.ms;
           countedMs[event.lane] = event.ms;
           if (firstCrossMs == null) firstCrossMs = event.ms;
           return;
@@ -9250,7 +9256,7 @@ function parseBooleanCell(value, defaultValue = false) {
       return {
         at: firebaseServerNowV279(),
         laps: result.settings.laps,
-        rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), lanes: row.lanes, ...(row.estimated ? { estimated: true } : {}) }))
+        rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), ...(row.cleanMs?.length ? { cleanMs: row.cleanMs.map(Math.round) } : {}), lanes: row.lanes, ...(row.estimated ? { estimated: true } : {}) }))
       };
     }
 
@@ -9393,7 +9399,7 @@ function parseBooleanCell(value, defaultValue = false) {
           name: String(row.name || ""), lane: Number(row.startLane) || null, laps: Number(row.laps) || 0,
           lastLapMs: laps.length ? Math.round(laps[laps.length - 1]) : null, bestMs: laps.length ? Math.round(Math.min(...laps)) : null,
           totalMs: Number.isFinite(row.totalMs) ? Math.round(row.totalMs) : null, co: !!row.co, coAtMs: Number.isFinite(row.coAtMs) ? Math.round(row.coAtMs) : null,
-          finished: !!row.finished, place: Number(row.place) || null, ...(row.estimated ? { estimated: true } : {}), ...(row.unsure ? { unsure: true } : {}),
+          finished: !!row.finished, place: Number(row.place) || null, ...(row.cleanMs?.length ? { cleanMs: row.cleanMs.map(Math.round) } : {}), ...(row.estimated ? { estimated: true } : {}), ...(row.unsure ? { unsure: true } : {}),
           lastAtMs: Array.isArray(row.passes) && row.passes.length ? Math.round(row.passes[row.passes.length - 1].ms) : null
         };
       });
@@ -11225,7 +11231,7 @@ function parseBooleanCell(value, defaultValue = false) {
         watchEntranceV399(initFirebase());
       }
       g.advanceIds = [live[1].id];
-      g.timing = { laps: 3, rows: [{ id: live[1].id, place: 1, totalMs: 20510 }, { id: live[0].id, place: 2, totalMs: 20890 }, { id: live[2].id, co: true, laps: 1, coAtMs: 9800 }] };
+      g.timing = { laps: 3, rows: [{ id: live[1].id, place: 1, totalMs: 20510, cleanMs: [6710, 6650] }, { id: live[0].id, place: 2, totalMs: 20890, cleanMs: [6820, 6790] }, { id: live[2].id, co: true, laps: 1, coAtMs: 9800 }] };
       const startAt = Date.now();
       const finish = () => {
         // Wait (up to 4 seconds) for the saved 짤 list when previewing a member's winner 짤.
@@ -16706,7 +16712,7 @@ function normalizePlayerForFinal(player, extra = {}) {
             laps: Number(group.timing.laps) || 0,
             rows: group.timing.rows.map(row => {
               const laps = (Array.isArray(row?.lapMs) ? row.lapMs : []).map(Number).filter(v => Number.isFinite(v) && v > 0).slice(0, 50).map(Math.round);
-              return { id: idMap.get(String(row?.id)) || publicId(row?.id), place: Number(row?.place) || null, laps: Number(row?.laps) || 0, totalMs: Number.isFinite(Number(row?.totalMs)) && row?.totalMs != null ? Math.round(Number(row.totalMs)) : null, co: row?.co === true, coAtMs: Number.isFinite(Number(row?.coAtMs)) && row?.coAtMs != null ? Math.round(Number(row.coAtMs)) : null, lapMs: laps, ...(row?.estimated === true ? { estimated: true } : {}) };
+              return { id: idMap.get(String(row?.id)) || publicId(row?.id), place: Number(row?.place) || null, laps: Number(row?.laps) || 0, totalMs: Number.isFinite(Number(row?.totalMs)) && row?.totalMs != null ? Math.round(Number(row.totalMs)) : null, co: row?.co === true, coAtMs: Number.isFinite(Number(row?.coAtMs)) && row?.coAtMs != null ? Math.round(Number(row.coAtMs)) : null, lapMs: laps, ...(cleanLapsV465(row).length ? { cleanMs: cleanLapsV465(row) } : {}), ...(row?.estimated === true ? { estimated: true } : {}) };
             })
           };
         }
@@ -17398,8 +17404,10 @@ function normalizePlayerForFinal(player, extra = {}) {
       .ovl-rc-live { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: #ff2d2d; animation: rcBlinkV318 1s steps(2) infinite; vertical-align: 1px; }
       @keyframes rcBlinkV318 { 50% { opacity: .2; } }
       .ovl-rc-foot { display: flex; align-items: center; gap: 10px; padding: 7px 14px; background: linear-gradient(90deg, #6a1fb0, #8f2bd6); font-size: 15px; font-weight: 800; white-space: nowrap; }
-      .ovl-rc-foot b { font-size: 12px; letter-spacing: .14em; opacity: .9; }
-      .ovl-rc-foot span { font-variant-numeric: tabular-nums; }
+      .ovl-rc-foot b { font-size: 13px; letter-spacing: .1em; }
+      .ovl-rc-foot strong { max-width: 200px; overflow: hidden; text-overflow: ellipsis; font-size: 20px; font-weight: 900; }
+      .ovl-rc-foot span { margin-left: auto; font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums; }
+      .ovl-rc-foot small { max-width: 150px; overflow: hidden; text-overflow: ellipsis; font-size: 13px; opacity: .85; }
       .ovl-rc-board { display: grid; grid-template-columns: repeat(var(--rc-cols, 3), minmax(190px, auto)); gap: 0; background: rgba(12,12,16,.96); }
       .ovl-rc-heat { background: rgba(12,12,16,.96); padding: 6px 10px 8px; border-right: 1px solid rgba(255,255,255,.08); border-bottom: 1px solid rgba(255,255,255,.08); }
       .ovl-rc-heat.is-now { box-shadow: inset 3px 0 0 #e10600; background: rgba(40,12,14,.96); }
@@ -17455,19 +17463,26 @@ function normalizePlayerForFinal(player, extra = {}) {
     }
 
     // Rows of a heat in finishing order, with times from the lane sensor when the heat has them.
-    function raceHeatRowsV317(group, laneCount, isPoints) {
+    function raceHeatRowsV317(group, laneCount, isPoints, floorMs = 0) {
       const timing = group?.timing && Array.isArray(group.timing.rows) ? group.timing : null;
       const byId = new Map((timing?.rows || []).map(row => [String(row.id), row]));
       const advanced = new Set((group?.advanceIds || []).map(String));
       const points = group?.points || {};
       const rows = tvLaneSlots(group, laneCount).filter(player => !player.isEmptyLane).map(player => {
         const t = byId.get(String(player.id)) || null;
-        const best = t && Array.isArray(t.lapMs) && t.lapMs.length ? Math.min(...t.lapMs.map(Number).filter(v => v > 0)) : (Number(t?.best) || null);
-        return { player, t, best: Number.isFinite(best) ? best : null, won: advanced.has(String(player.id)), score: isPoints && Number.isFinite(Number(points[player.id])) ? Number(points[player.id]) : null };
+        return { player, t, best: bestCleanLapV465(t, floorMs), won: advanced.has(String(player.id)), score: isPoints && Number.isFinite(Number(points[player.id])) ? Number(points[player.id]) : null };
+      });
+      // v465: the operator saw the race, so a racer they sent through or gave points to is no DNF: the sensor missed a pass.
+      const scores = rows.map(row => row.score).filter(score => score != null);
+      rows.forEach(row => {
+        const passed = row.won || row.score > 0 && (rows.length === 1 || row.score > Math.min(...scores));
+        if (passed && row.t?.co) row.t = { ...row.t, co: false, coAtMs: null };
       });
       const hasTiming = rows.some(row => row.t);
       if (hasTiming) {
         rows.sort((a, b) => {
+          if (a.won !== b.won) return b.won - a.won;
+          if ((a.score ?? -1) !== (b.score ?? -1)) return (b.score ?? -1) - (a.score ?? -1);
           const pa = Number(a.t?.place) || 0, pb = Number(b.t?.place) || 0;
           if (pa && pb) return pa - pb;
           if (pa !== pb) return pa ? -1 : 1;
@@ -17481,13 +17496,45 @@ function normalizePlayerForFinal(player, extra = {}) {
       return { rows, hasTiming, fastest, laps: Number(timing?.laps) || 0 };
     }
 
-    function raceStageFastestV317(target, laneCount) {
-      let best = null;
-      (target.groups || []).forEach(group => {
-        const { rows } = raceHeatRowsV317(group, laneCount, target.stageType === "points");
-        rows.forEach(row => { if (row.best && (!best || row.best < best.ms)) best = { ms: row.best, name: row.player.name || "", group: group.name || "" }; });
-      });
-      return best;
+    // v465: laps the sensor saw at both ends (computeHeatTimingV312 cleanMs). Heats timed before v465 have none and are left out.
+    function cleanLapsV465(row) {
+      return (Array.isArray(row?.cleanMs) ? row.cleanMs : []).map(Number).filter(v => Number.isFinite(v) && v > 0).slice(0, 50).map(Math.round);
+    }
+
+    function bestCleanLapV465(row, floorMs = 0) {
+      const laps = cleanLapsV465(row).filter(ms => ms >= floorMs);
+      return laps.length ? Math.min(...laps) : null;
+    }
+
+    // v465: the fastest lap of the whole tournament, all rounds and the final, plus the heat being timed now.
+    // A lap under 75% of the usual (median) lap is a stray sensor hit, so with fewer than 3 laps nothing is named yet.
+    function raceFastestLapV465(payload, live = null) {
+      const laps = [];
+      const addGroup = (group, stageName) => {
+        const names = new Map((group?.slots || []).filter(slot => slot && !slot.isEmptyLane).map(slot => [String(slot.id), slot.name || ""]));
+        (Array.isArray(group?.timing?.rows) ? group.timing.rows : []).forEach(row => cleanLapsV465(row).forEach(ms => laps.push({ ms, name: names.get(String(row.id)) || "", group: group.name || "", groupId: String(group.id || ""), stageName })));
+      };
+      (payload?.qualifierRounds || []).forEach(round => (round?.stages || []).forEach(stage => (stage?.groups || []).forEach(group => addGroup(group, stage.name || ""))));
+      if (payload?.finalRace) getFinalGroups(payload.finalRace).forEach(group => addGroup(group, payload.finalRace.name || "최종 결승"));
+      // An applied heat can stay in the live feed for a few seconds; its laps are already counted above.
+      if (live && !laps.some(lap => lap.groupId === String(live.groupId))) (live.rows || []).forEach(row => cleanLapsV465(row).forEach(ms => laps.push({ ms, name: row.name || "", group: live.groupName || "", groupId: String(live.groupId || ""), stageName: "" })));
+      if (laps.length < 3) return { best: null, floorMs: Infinity };
+      const sorted = laps.map(lap => lap.ms).sort((a, b) => a - b);
+      const floorMs = sorted[Math.floor(sorted.length / 2)] * 0.75;
+      const best = laps.reduce((min, lap) => lap.ms >= floorMs && (!min || lap.ms < min.ms) ? lap : min, null);
+      return { best, floorMs };
+    }
+
+    // v465: once the operator has decided the heat being timed, their result stands and the sensor's live rows step back.
+    function raceHeatDecidedV465(payload, groupId) {
+      const match = group => String(group?.id) === String(groupId);
+      const stages = (payload?.qualifierRounds || []).flatMap(round => round?.stages || []);
+      if (stages.some(stage => (stage?.groups || []).some(group => match(group) && isTimingHeatDecidedV460(stage, group)))) return true;
+      return payload?.finalRace ? getFinalGroups(payload.finalRace).some(group => match(group) && isTimingHeatDecidedV460(null, group)) : false;
+    }
+
+    function raceFastestFootV465(best) {
+      return best ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(best.name)}</strong><span>${escapeHtml(raceTimeV317(best.ms))}</span><small>${escapeHtml([best.stageName, best.group].filter(Boolean).join(" · "))}</small></div>` : "";
     }
 
     function raceWrapV317(options, key, inner) {
@@ -17523,9 +17570,9 @@ function normalizePlayerForFinal(player, extra = {}) {
       return `<div class="ovl-ev side-${side}" style="--ev-scale:${evScale}" data-scale="${evScale}" data-side="${side}"><div class="ovl-ev-tag"><i></i>LIVE</div><div class="ovl-ev-main"${evMin ? ` style="min-width:${evMin}px"` : ""}><b>${escapeHtml(name)}</b>${raceBannerInfoV373.sub && options.barSub !== false ? `<small>${escapeHtml(raceBannerInfoV373.sub)}</small>` : ""}</div><div class="ovl-ev-flag"></div></div>`;
     }
 
-    function raceTowerV317(target, group, laneCount, options, mode) {
+    function raceTowerV317(target, group, laneCount, options, mode, lap = { best: null, floorMs: 0 }) {
       const isPoints = target.stageType === "points";
-      const { rows, hasTiming, fastest, laps } = raceHeatRowsV317(group, laneCount, isPoints);
+      const { rows, hasTiming, laps } = raceHeatRowsV317(group, laneCount, isPoints, lap.floorMs);
       const leader = rows[0]?.t?.totalMs || null;
       const isFinalBoard = target.isFinal && (target.groups || []).length === 1;
       const settled = rows.some(row => row.won || row.score != null || row.t);
@@ -17534,13 +17581,13 @@ function normalizePlayerForFinal(player, extra = {}) {
         const team = options.showTeam ? String(player.team || "").trim() : "";
         let val = "";
         if (t && t.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(Number(t.laps) || 0)}${t.coAtMs ? ` · ${escapeHtml(raceTimeV317(t.coAtMs))}` : ""}</em>`;
-        else if (t && t.totalMs) val = (t.estimated ? "약 " : "") + (index === 0 || !leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`);
+        else if (t && t.totalMs) val = (t.estimated ? "약 " : "") + (index === 0 || !leader || t.totalMs < leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`);
         if (row.score != null) val += ` <em>${escapeHtml(row.score)}P</em>`;
         // v375: in a points race, also show the racer's points from today's tournament so far (not the season total).
         // Before anyone has scored it would read 0P for everyone, so it stays hidden until there is a point.
         const total = isPoints ? Number(target.pointTotalsMap?.[player.id]) : NaN;
         if (Number.isFinite(total) && !(row.score != null && total === row.score) && !(row.score == null && total === 0)) val += ` <span class="ovl-rc-total">오늘 ${escapeHtml(total)}P</span>`;
-        if (row.best && fastest && row.best === fastest) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
+        if (lap.best && row.best === lap.best.ms && String(group.id) === lap.best.groupId) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>`;
         if (row.won) val += ` <span class="ovl-rc-adv">${isFinalBoard ? "WIN" : "진출"}</span>`;
         // v438: 출발 전에는 회원의 이 종목 승률을 보여 준다 (&rate=0이면 끔).
         if (!settled && mode === "live" && options.rate && !player.isEmptyLane) {
@@ -17561,9 +17608,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const heatText = isFinalBoard ? "FINAL" : heatIndex >= 0 && (target.groups || []).length > 1 ? `HEAT ${heatIndex + 1}/${target.groups.length}` : "";
       const subRight = raceBannerShownV376(options) ? heatText : target.tournamentName || "";
       const sub = `<div class="ovl-rc-sub"><span>${escapeHtml(state)}</span><span>${escapeHtml(subRight)}</span></div>`;
-      const stageBest = raceStageFastestV317(target, laneCount);
-      const foot = stageBest ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(stageBest.name)}</strong><span>${escapeHtml(raceTimeV317(stageBest.ms))}</span><small>${escapeHtml(stageBest.group)}</small></div>` : "";
-      return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${foot}`;
+      return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${raceFastestFootV465(lap.best)}`;
     }
 
     // v318: live lap data published by the operator while a heat is timed (publicTiming/{venueId}).
@@ -17596,7 +17641,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       return age >= 0 && age < 15000 ? live : age < 0 && age > -60000 ? live : null;
     }
 
-    function raceLiveTowerV318(live, options, group) {
+    function raceLiveTowerV318(live, options, group, lap = raceFastestLapV465(null, live)) {
       const slots = group && String(group.id) === String(live.groupId) && Array.isArray(group.slots) ? group.slots : [];
       // v464: while a finish is unconfirmed the operator's order stands and no winner is named.
       const unsure = live.rows.some(row => row.unsure);
@@ -17606,7 +17651,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         if (a.finished) return (a.place || 99) - (b.place || 99);
         return (b.laps || 0) - (a.laps || 0) || (Number(a.lastAtMs) || Infinity) - (Number(b.lastAtMs) || Infinity) || (Number(a.lane) || 0) - (Number(b.lane) || 0);
       });
-      const best = rows.reduce((min, row) => row.bestMs && (!min || row.bestMs < min) ? row.bestMs : min, null);
+      const best = lap.best && lap.best.groupId === String(live.groupId) ? lap.best.ms : null;
       const leaderTotal = rows.find(row => row.finished)?.totalMs || null;
       const lapNow = Math.min(live.laps || 1, Math.max(1, ...rows.filter(row => !row.co).map(row => (row.laps || 0) + (row.finished ? 0 : 1))));
       const body = rows.map((row, index) => {
@@ -17615,14 +17660,13 @@ function normalizePlayerForFinal(player, extra = {}) {
         else if (row.finished) val = (row.estimated ? "약 " : "") + (!leaderTotal || row.totalMs === leaderTotal ? escapeHtml(raceTimeV317(row.totalMs)) : `+${escapeHtml(((row.totalMs - leaderTotal) / 1000).toFixed(3))}`);
         else if (row.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
         else val = row.laps ? `<em>L${escapeHtml(row.laps)}</em> ${escapeHtml(raceTimeV317(row.lastLapMs))}` : `<em>START</em>`;
-        if (row.bestMs && best && row.bestMs === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.bestMs))}</span>`;
+        if (best && bestCleanLapV465(row, lap.floorMs) === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(best))}</span>`;
         return `<div class="ovl-rc-row${index === 0 && !unsure ? " p1" : ""}${row.co && !row.unsure ? " is-dnf" : ""}" data-lane="${escapeAttr(row.lane)}"><span class="ovl-rc-pos">${row.unsure || unsure && row.finished && !row.place ? "-" : `P${index + 1}`}</span><i class="ovl-rc-bar"></i><span class="ovl-rc-name">${garageSlotV422(slots.find(slot => slot && Number(slot.lane) === Number(row.lane))?.memberNo)}<strong>${escapeHtml(row.name || "")}</strong></span><span class="ovl-rc-val">${val}</span></div>`;
       }).join("");
       const status = live.waiting ? "READY" : live.done ? "CHEQUERED FLAG" : `LAP ${lapNow}/${live.laps || "-"}`;
       const top = `<div class="ovl-rc-top"><b>${escapeHtml(live.groupName || "LIVE")}</b><small>LIVE</small></div>`;
       const sub = `<div class="ovl-rc-sub"><span><i class="ovl-rc-live"></i>${escapeHtml(status)}</span><span>${escapeHtml(raceTimeV317(live.elapsedMs) || "")}</span></div>`;
-      const foot = best ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(rows.find(row => row.bestMs === best)?.name || "")}</strong><span>${escapeHtml(raceTimeV317(best))}</span></div>` : "";
-      return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${foot}`;
+      return `${options.showTitle ? top + sub : ""}<div class="ovl-rc-rows">${body}</div>${raceFastestFootV465(lap.best)}`;
     }
 
     function renderRaceOverlayV317(payload, message, options) {
@@ -17633,16 +17677,17 @@ function normalizePlayerForFinal(player, extra = {}) {
       // v454: while the next heat's players are being introduced, the last heat's finished timing must not cover the new lanes.
       const introducing = entranceShowingV399 || entranceQueueV399.length;
       const nextId = introducing && lastLive?.done ? getBroadcastOverlayGroupV301(payload)?.group?.id : null;
-      const live = nextId && String(nextId) !== String(lastLive.groupId) ? null : lastLive;
+      const live = lastLive && (nextId && String(nextId) !== String(lastLive.groupId) || raceHeatDecidedV465(payload, lastLive.groupId)) ? null : lastLive;
+      const lap = raceFastestLapV465(payload, lastLive);
       if (live && !(overlayResultShowV307 && overlayResultShowV307.until > Date.now())) {
-        app.innerHTML = raceWrapV317(options, `live|${live.groupId}`, raceLiveTowerV318(live, options, getBroadcastOverlayGroupV301(payload)?.group));
+        app.innerHTML = raceWrapV317(options, `live|${live.groupId}`, raceLiveTowerV318(live, options, getBroadcastOverlayGroupV301(payload)?.group, lap));
         fitBroadcastOverlayV309(options);
         return;
       }
       if (overlayResultShowV307 && overlayResultShowV307.until > Date.now()) {
         const { target, group } = overlayResultShowV307;
         const laneCount = Number(target.laneCount || 3) || 3;
-        app.innerHTML = raceWrapV317(options, `result|${overlayResultKeyV307(target, group)}`, raceTowerV317(target, group, laneCount, options, "result")) + overlayWinnerSplashV377(overlayResultShowV307);
+        app.innerHTML = raceWrapV317(options, `result|${overlayResultKeyV307(target, group)}`, raceTowerV317(target, group, laneCount, options, "result", lap)) + overlayWinnerSplashV377(overlayResultShowV307);
         fitBroadcastOverlayV309(options);
         return;
       }
@@ -17656,11 +17701,10 @@ function normalizePlayerForFinal(player, extra = {}) {
       if (options.board && (target.groups || []).length > 1) {
         const groups = target.groups;
         const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(groups.length))));
-        const stageBest = raceStageFastestV317(target, laneCount);
         const heats = groups.map(item => {
-          const { rows } = raceHeatRowsV317(item, laneCount, target.stageType === "points");
+          const { rows } = raceHeatRowsV317(item, laneCount, target.stageType === "points", lap.floorMs);
           const lines = rows.map(row => {
-            const fl = stageBest && row.best === stageBest.ms && row.player.name === stageBest.name;
+            const fl = lap.best && lap.best.groupId === String(item.id || "") && row.best === lap.best.ms && row.player.name === lap.best.name;
             const time = row.t?.co ? "DNF" : row.t?.totalMs ? `${row.t.estimated ? "약 " : ""}${raceTimeV317(row.t.totalMs)}` : row.score != null ? `${row.score}P` : "";
             return `<p data-lane="${escapeAttr(row.player.lane)}" class="${row.won ? "is-win" : ""}"><i></i>${escapeHtml(row.player.name || "")}${time ? `<small>${escapeHtml(time)}</small>` : ""}${fl ? `<span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>` : ""}</p>`;
           }).join("");
@@ -17668,12 +17712,12 @@ function normalizePlayerForFinal(player, extra = {}) {
         }).join("");
         const stageLabel = target.isFinal ? (target.title || "결승") : (target.stageName || target.stage?.name || "");
         const top = `<div class="ovl-rc-top"><b>${escapeHtml(stageLabel)}</b><small>대진표</small></div><div class="ovl-rc-sub"><span>${escapeHtml(groups.length)} HEATS</span><span>${escapeHtml(raceBannerShownV376(options) ? "" : target.tournamentName || "")}</span></div>`;
-        const foot = stageBest ? `<div class="ovl-rc-foot"><b>FASTEST LAP</b><strong>${escapeHtml(stageBest.name)}</strong><span>${escapeHtml(raceTimeV317(stageBest.ms))}</span><small>${escapeHtml(stageBest.group)}</small></div>` : "";
+        const foot = raceFastestFootV465(lap.best);
         app.innerHTML = raceWrapV317(options, `board|${target.title}|${groups.length}`, `${top}<div class="ovl-rc-board" style="--rc-cols:${cols}">${heats}</div>${foot}`);
         fitBroadcastOverlayV309(options);
         return;
       }
-      app.innerHTML = raceWrapV317(options, `group|${target.title}|${group.id || group.name}`, raceTowerV317(target, group, laneCount, options, "live"));
+      app.innerHTML = raceWrapV317(options, `group|${target.title}|${group.id || group.name}`, raceTowerV317(target, group, laneCount, options, "live", lap));
       fitBroadcastOverlayV309(options);
     }
 
