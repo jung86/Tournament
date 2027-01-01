@@ -877,6 +877,31 @@ async function runViewport(browser, viewport) {
           const towerHtml = raceLiveTowerV318({ ...live, at: Date.now() }, { showTitle: true, showTeam: true });
           assert(towerHtml.includes("ovl-rc-fl") && towerHtml.includes("P1"), "live race tower did not render");
           setTimingAssignV318(noiseKey, "");
+          // v458: a running car can be called out by hand and back; earlier passes stay, and other cars are untouched.
+          const allEvents = timingEventsV312;
+          const now = firebaseServerNowV279();
+          timingArmedV312.armedAt = now - 5000;
+          timingEventsV312 = allEvents.map(item => ({ ...item, at: item.at - armedAt + now - 5000 })).filter(item => item.at <= now);
+          const rowOf = id => getArmedTimingResultV312().rows.find(row => row.id === id);
+          assert(!rowOf(cars[0].id).co && rowOf(cars[0].id).laps === 1, "hand course-out setup is wrong");
+          refreshTimingPanelsV312();
+          const outPanel = document.querySelector(`.timing-panel-v312[data-group="${group.id}"]`);
+          const outButton = () => [...outPanel.querySelectorAll(".timing-outs-v458 button")].find(item => item.textContent.startsWith(`${cars[0].lane}레인`));
+          const kept = outButton();
+          refreshTimingPanelsV312();
+          assert(kept && kept === outButton(), "unchanged timing panel was redrawn under the finger");
+          kept.click();
+          assert(rowOf(cars[0].id).co && rowOf(cars[0].id).laps === 1 && !rowOf(cars[1].id).co, "이탈 button did not take out only that car");
+          const savedEvents = timingEventsV312;
+          timingEventsV312 = [...savedEvents, { key: "late", lane: next(next(Number(cars[0].lane))), ms: deviceZero + 6500, at: now + 1500, seq: 99 }];
+          assert(rowOf(cars[0].id).laps === 1, "a pass after the 이탈 button still counted");
+          timingEventsV312 = savedEvents;
+          assert(outButton().textContent.includes("이탈 취소"), "이탈 취소 is missing");
+          outButton().click();
+          assert(!rowOf(cars[0].id).co, "이탈 취소 did not bring the car back");
+          timingArmedV312.armedAt = armedAt;
+          timingEventsV312 = allEvents;
+          algorithmChecks.timingOutButtonV458 = true;
           algorithmChecks.timingAssignV318 = { forced: true, ignored: true, liveRows: live.rows.length };
         }
         applyTimingResultV312();

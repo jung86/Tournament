@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 457,
-    label: "BUILD v457 TV2 WHITE SKIN",
-    title: "MINI4WD TOURNAMENT MAKER - v457 TV2 WHITE SKIN",
+    version: 458,
+    label: "BUILD v458 SENSOR OUT BUTTON",
+    title: "MINI4WD TOURNAMENT MAKER - v458 SENSOR OUT BUTTON",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 457,
-      app: 457,
+      build: 458,
+      app: 458,
       css: 366,
       operatorMobileCss: 358,
       og: 51

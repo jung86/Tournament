@@ -8833,7 +8833,7 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     // Pure: passes -> laps per car. Times are device milliseconds.
-    function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {} }) {
+    function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {}, outs = {} }) {
       const coMs = settings.coSeconds * 1000;
       const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null }));
       const recordPass = (row, event, forced) => {
@@ -8848,7 +8848,11 @@ function parseBooleanCell(value, defaultValue = false) {
       };
       const unmatched = [];
       const markCourseOuts = time => rows.forEach(row => {
-        if (!row.finished && !row.co && time - row.lastMs > coMs) { row.co = true; row.coAtMs = row.lastMs - startMs; }
+        if (row.finished || row.co) return;
+        // v458: the operator can call a car out by hand; passes before that moment still count.
+        const outMs = outs[row.id];
+        if (Number.isFinite(outMs) && time >= outMs) row.outByHand = true;
+        if (row.outByHand || time - row.lastMs > coMs) { row.co = true; row.coAtMs = row.lastMs - startMs; }
       });
       events.forEach(event => {
         if (event.lane === 0 || event.ms < startMs) return;
@@ -8904,7 +8908,8 @@ function parseBooleanCell(value, defaultValue = false) {
       const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane).map(player => ({ id: player.id, name: player.name, lane: player.lane }));
       if (startMs == null) return { heat, settings, rows: cars.map(car => ({ ...car, startLane: car.lane, laps: 0, lapMs: [], lanes: [], finished: false, co: false })), done: false, waiting: true, unmatched: [] };
       const nowMs = offset == null ? null : firebaseServerNowV279() - offset;
-      return { heat, settings, waiting: false, startMs, nowMs, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign: timingArmedV312.assign || {} }) };
+      const outs = offset == null ? {} : Object.fromEntries(Object.entries(timingArmedV312.outs || {}).map(([id, at]) => [id, at - offset]));
+      return { heat, settings, waiting: false, startMs, nowMs, startedByButton: Boolean(startEvent), ...computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign: timingArmedV312.assign || {}, outs }) };
     }
 
     function formatTimingMsV312(ms) {
@@ -8920,7 +8925,7 @@ function parseBooleanCell(value, defaultValue = false) {
     function armTimingV312(roundIndex, stageIndex, groupId) {
       if (!canModifyTournamentAction("센서 기록 시작")) return;
       ensureTimingWatchV312();
-      timingArmedV312 = { roundIndex, stageIndex, groupId: String(groupId), armedAt: firebaseServerNowV279(), assign: {} };
+      timingArmedV312 = { roundIndex, stageIndex, groupId: String(groupId), armedAt: firebaseServerNowV279(), assign: {}, outs: {} };
       liveTimingLastPublishV318 = 0;
       clearTimingSimV312();
       if (timingTickV312) clearInterval(timingTickV312);
@@ -9064,9 +9069,32 @@ function parseBooleanCell(value, defaultValue = false) {
       const head = result.waiting
         ? `<p class="hint">센서 신호를 기다리는 중입니다. 차를 출발시키세요.</p>`
         : `<p class="hint">${result.done ? "모든 차가 완주 또는 이탈했습니다." : "기록 중"}${result.startedByButton ? " · 출발 버튼 기준" : " · 기록 시작 버튼 기준"}${result.unmatched.length ? ` · 맞지 않는 신호 ${result.unmatched.length}개` : ""}</p>`;
-      return `${head}<table class="timing-table-v312"><thead><tr><th>선수</th><th>랩</th><th>최근 랩</th><th>결과</th><th>레인</th></tr></thead><tbody>${lines}</tbody></table>
+      return `${head}${renderTimingOutButtonsV458(result)}<table class="timing-table-v312"><thead><tr><th>선수</th><th>랩</th><th>최근 랩</th><th>결과</th><th>레인</th></tr></thead><tbody>${lines}</tbody></table>
         ${renderTimingCheckV318(result)}
         <div class="btnrow"><button type="button" class="primary" onclick="applyTimingResultV312()">결과 적용</button><button type="button" class="ghost" onclick="simulateTimingV312()">가짜 신호로 시험</button><button type="button" class="ghost" onclick="cancelTimingV312()">취소</button></div>`;
+    }
+
+    // v458: one 이탈 button per car, kept in starting-lane order because the table re-sorts while the cars run.
+    function renderTimingOutButtonsV458(result) {
+      if (result.waiting) return "";
+      const buttons = result.rows.slice().sort((a, b) => a.startLane - b.startLane).map(row => {
+        const text = row.outByHand && row.co ? "이탈 취소" : row.finished ? "완주" : row.co ? "이탈됨" : "이탈";
+        const locked = row.finished || (row.co && !row.outByHand);
+        return `<button type="button" class="${row.co ? "primary" : "ghost"}" aria-pressed="${row.co}" ${locked ? "disabled" : ""} onclick="toggleTimingOutV458('${escapeAttr(row.id)}')"><small>${escapeHtml(row.startLane)}레인 ${escapeHtml(row.name || "")}</small><b>${text}</b></button>`;
+      }).join("");
+      return `<div class="timing-outs-v458" role="group" aria-label="이탈한 차 누르기">${buttons}</div>`;
+    }
+
+    function toggleTimingOutV458(playerId) {
+      if (!canModifyTournamentAction("센서 이탈 처리")) return;
+      const row = getArmedTimingResultV312()?.rows.find(item => samePlayerIdV280(item.id, playerId));
+      if (!row || row.finished) return;
+      const outs = { ...(timingArmedV312.outs || {}) };
+      if (row.outByHand) delete outs[row.id];
+      else if (!row.co) outs[row.id] = firebaseServerNowV279();
+      timingArmedV312.outs = outs;
+      liveTimingLastPublishV318 = 0;
+      refreshTimingPanelsV312();
     }
 
     // v318: passes the sensor could not match, and the latest matched ones, with a racer picker.
@@ -9177,7 +9205,12 @@ function parseBooleanCell(value, defaultValue = false) {
         const groupId = el.dataset.group;
         const heat = getTimingHeatV312({ roundIndex, stageIndex, groupId });
         const busy = document.activeElement && document.activeElement.tagName === "SELECT" && el.contains(document.activeElement);
-        if (heat && !busy) el.innerHTML = renderTimingPanelBodyV312(roundIndex, stageIndex, heat.group);
+        if (!heat || busy) return;
+        // v458: redraw only on a change, so a tap that spans the 0.5 s tick still lands on its button.
+        const html = renderTimingPanelBodyV312(roundIndex, stageIndex, heat.group);
+        if (el.timingHtmlV458 === html) return;
+        el.timingHtmlV458 = html;
+        el.innerHTML = html;
       });
       publishLiveTimingV318();
       const status = document.getElementById("timingStatusV312");
@@ -9213,6 +9246,7 @@ function parseBooleanCell(value, defaultValue = false) {
       const style = document.createElement("style");
       style.id = "timing-style-v312";
       style.textContent = `.timing-panel-v312{margin-top:8px;padding:8px;border:1px dashed rgba(127,127,127,.45);border-radius:10px;font-size:13px}
+.timing-outs-v458{display:flex;gap:6px;margin:6px 0}.timing-outs-v458 button{flex:1 1 0;min-width:0;min-height:52px;padding:4px}.timing-outs-v458 small,.timing-outs-v458 b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.timing-outs-v458 b{font-size:15px}
 .timing-panel-v312 .btnrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .timing-table-v312{width:100%;border-collapse:collapse;font-size:12px;table-layout:auto}.timing-table-v312 td,.timing-table-v312 th{padding:4px 3px;text-align:left;border-bottom:1px solid rgba(127,127,127,.2);white-space:nowrap}.timing-table-v312 th{font-weight:600;opacity:.7}
 .timing-co-v312 td{color:#d9534f}.timing-done-v312 td:first-child{font-weight:700}
