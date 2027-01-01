@@ -647,6 +647,18 @@ async function runViewport(browser, viewport) {
         // One start crossing missed: every first lap still goes to the right car.
         timingEventsV312 = [...wait40.shifted, slow(1, 3600, "k1"), slow(3, 3900, "k3"), slow(2, 14600, "k4"), slow(3, 15100, "k5"), slow(1, 15400, "k6")];
         assert(lapsByLane() === "[[1,1],[2,1],[3,1]]", `a missed start crossing mixed up the cars ${lapsByLane()}`);
+        // v463: the two real runs of 2027-01-01 21:54 and 21:55. Lane 2's sensor missed the lane 1 car each time.
+        const replay = (start, hits, lanes = [1, 2, 3]) => computeHeatTimingV312({ cars: lanes.map(lane => ({ id: `r${lane}`, name: `r${lane}`, lane })), events: hits.map(([lane, ms], index) => ({ lane, ms, key: `h${index}` })), startMs: start, nowMs: hits[hits.length - 1][1] + 100, settings: getTimingSettingsV312() });
+        const car = (result, lane) => result.rows.find(row => row.startLane === lane);
+        const runB = replay(2872117, [[1, 2874851], [2, 2875063], [3, 2884904], [1, 2894445], [3, 2895190]]);
+        const runC = replay(2937701, [[2, 2940196], [1, 2940241], [3, 2951945], [3, 2960812], [1, 2961692], [2, 2971644]]);
+        assert(car(runB, 1).laps === 2 && car(runB, 2).laps === 2 && !runB.unmatched.length, "real run B was not followed");
+        assert(car(runC, 2).finished && car(runC, 2).totalMs === 33943 && !car(runC, 2).estimated && car(runC, 1).laps === 2 && !car(runC, 1).co && !runC.unmatched.length, "real run C was not followed");
+        // Its finish on lane 1 missed too, then seen on lane 2 one lap later: an estimated finish, never a real time.
+        const late = replay(2937701, [[2, 2940196], [1, 2940241], [3, 2951945], [3, 2960812], [1, 2961692], [2, 2971644], [3, 2981600], [2, 2981400]]);
+        assert(car(late, 1).finished && car(late, 1).estimated && car(late, 1).totalMs === 33405 && timingRowLabelV312(car(late, 1)).includes("약 33.405초 (추정)") && buildTimingRecordV460({ settings: { laps: 3 }, rows: late.rows }).rows.filter(row => row.estimated).length === 1, `a missed finish ${JSON.stringify(car(late, 1))}`);
+        // A single noise hit two lanes on, soon after the start, is no missed pass.
+        assert(replay(0, [[1, 3000], [3, 9000]], [1]).rows.every(row => row.laps === 0), "noise counted as a missed pass");
         wait40.back();
 
         // Scores typed by hand without 결과 적용 must not lock the sensor for the next heat.

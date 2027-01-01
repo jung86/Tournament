@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MINI4WD TOURNAMENT MAKER - v462 ONE PASS PER CAR</title>
+  <title>MINI4WD TOURNAMENT MAKER - v463 MISSED PASS RECOVERY</title>
+  <!-- BUILD v463 MISSED PASS RECOVERY - 센서가 차를 한 번 놓쳐도 이탈로 처리하지 않고 다음 통과에서 두 바퀴로 이어 셈. 마지막 통과를 놓쳤다가 그 뒤에 잡히면 기록 앞에 '약'을 붙임. 완주한 뒤 더 도는 차의 신호는 다른 차에 넣지 않음 -->
   <!-- BUILD v462 ONE PASS PER CAR - 출발하며 자기 레인 센서를 처음 지나는 것은 바퀴로 세지 않음(전에는 옆 레인 차의 한 바퀴로 셈). 차 한 대가 센서에 두 번 찍혀도(0.8초 안) 한 번만 지나간 것으로 셈 -->
   <!-- BUILD v461 NOT OUT BEFORE FIRST LAP - 리모컨을 누르고 차를 늦게 출발시켜도 첫 차가 한 바퀴 돌기 전에는 이탈로 처리하지 않음. 전선 접촉불량으로 전 레인이 동시에 찍힌 신호는 무시. 재경기를 누르면 재던 기록도 취소 -->
   <!-- BUILD v460 REMOTE STARTS TIMING - 출발 리모컨만 눌러도 지금 조의 센서 기록이 바로 시작됨. 첫 바퀴 전에 다시 누르면 처음부터, 그 뒤에는 무시. 결과를 손으로 넣었거나 지난 대회에 남은 기록이 다음 조의 센서 기록 시작을 막지 않음 -->
@@ -115,10 +116,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js" crossorigin="anonymous"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js" crossorigin="anonymous"></script>
   <script src="src/core/config.js?v=157"></script>
-  <script src="src/core/build.js?v=462"></script>
+  <script src="src/core/build.js?v=463"></script>
   <script src="src/core/race-stats.js?v=438"></script>
   <script src="src/core/tv-bracket.js?v=459"></script>
-  <script src="src/app.js?v=462"></script>
+  <script src="src/app.js?v=463"></script>
   <script src="install.js?v=348"></script>
 </body>
 </html>

@@ -8836,6 +8836,8 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     const START_CROSS_SPREAD_MS_V462 = 2000;
+    // v463: with no lap time known yet, a car seen two lanes on after this long has been missed once.
+    const MISSED_PASS_MIN_MS_V463 = 12000;
 
     // Pure: passes -> laps per car. Times are device milliseconds.
     function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {}, outs = {} }) {
@@ -8843,13 +8845,38 @@ function parseBooleanCell(value, defaultValue = false) {
       // v461: until one car has finished a lap nobody is out: the remote may be pressed well before the cars are let go.
       let firstLapMs = null;
       let firstCrossMs = null;
-      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null, crossMs: null }));
+      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null, crossMs: null, paceMs: [], estimated: false, coast: null }));
       // v462: one car often trips a sensor twice, 0.4-0.7 s apart (seen on the real gate 2027-01-01). A hit right after a
       // counted pass on the same lane is that car again, and must not go to another car waiting for the lane.
       const countedMs = {};
+      // v463: where a car's present lap began: its last pass, or its start crossing (the others' if its own was missed).
+      const lapFrom = row => row.laps ? row.lastMs : row.crossMs ?? firstCrossMs ?? row.lastMs;
+      const averageLap = list => list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null;
+      const usualLap = row => averageLap(row.paceMs) ?? averageLap(rows.flatMap(item => item.paceMs));
+      // v463: a pass the sensor missed, found out one lap later: put it halfway and mark it as an estimate.
+      const recordMissedPass = (row, event) => {
+        const lane = timingNextLaneV312(row.lane, settings);
+        const ms = Math.round((lapFrom(row) + event.ms) / 2);
+        row.lapMs.push(ms - row.lastMs);
+        row.lane = lane;
+        row.lanes.push(lane);
+        row.passes.push({ key: "", ms: ms - startMs, lane, forced: false, estimated: true });
+        row.laps += 1;
+        row.lastMs = ms;
+        if (firstLapMs == null) firstLapMs = ms;
+        if (row.laps >= settings.laps) {
+          row.finished = true;
+          row.estimated = true;
+          row.totalMs = ms - startMs;
+          row.paceMs.push(event.ms - ms);
+          row.coast = { lane: event.lane, ms: event.ms };
+          countedMs[event.lane] = event.ms;
+        }
+      };
       const recordPass = (row, event, forced) => {
+        row.paceMs.push(event.ms - lapFrom(row));
         countedMs[event.lane] = event.ms;
-        if (forced && row.co) { row.co = false; row.coAtMs = null; }
+        if (forced && row.co) { row.co = false; row.coAtMs = null; row.lastPassUnseen = false; }
         row.lapMs.push(event.ms - row.lastMs);
         row.lane = event.lane;
         row.lanes.push(event.lane);
@@ -8857,7 +8884,7 @@ function parseBooleanCell(value, defaultValue = false) {
         row.laps += 1;
         row.lastMs = event.ms;
         if (firstLapMs == null) firstLapMs = event.ms;
-        if (row.laps >= settings.laps) { row.finished = true; row.totalMs = event.ms - startMs; }
+        if (row.laps >= settings.laps) { row.finished = true; row.totalMs = event.ms - startMs; row.coast = { lane: event.lane, ms: event.ms }; }
       };
       const unmatched = [];
       const markCourseOuts = time => rows.forEach(row => {
@@ -8866,7 +8893,13 @@ function parseBooleanCell(value, defaultValue = false) {
         const outMs = outs[row.id];
         if (Number.isFinite(outMs) && time >= outMs) row.outByHand = true;
         const waitingFrom = row.laps ? row.lastMs : firstLapMs;
-        if (row.outByHand || (waitingFrom != null && time - waitingFrom > coMs)) { row.co = true; row.coAtMs = row.lastMs - startMs; }
+        // v463: one missed pass must not put a car out before its next one, two laps after the last it was seen.
+        const waitMs = Math.max(coMs, (usualLap(row) || 0) * 2.4);
+        if (row.outByHand || (waitingFrom != null && time - waitingFrom > waitMs)) {
+          row.co = true;
+          row.coAtMs = row.lastMs - startMs;
+          row.lastPassUnseen = !row.outByHand && row.laps > 0 && row.laps === settings.laps - 1;
+        }
       });
       events.forEach(event => {
         if (event.lane === 0 || event.ms < startMs) return;
@@ -8889,21 +8922,32 @@ function parseBooleanCell(value, defaultValue = false) {
           if (firstCrossMs == null) firstCrossMs = event.ms;
           return;
         }
-        const candidates = rows.filter(row => !row.finished && !row.co
-          && timingNextLaneV312(row.lane, settings) === event.lane
-          && event.ms - Math.max(row.lastMs, row.crossMs ?? row.lastMs) >= settings.minLapMs);
-        if (!candidates.length) { unmatched.push(event); return; }
-        // Two cars can expect the same lane (e.g. a car that just left the track); pick the one whose
-        // usual lap time fits this pass best, then the one with fewer laps.
-        const allLaps = rows.flatMap(row => row.lapMs);
-        const averageLap = list => list.length ? list.reduce((sum, value) => sum + value, 0) / list.length : null;
-        const fallbackLap = averageLap(allLaps);
-        const cost = row => {
-          const lap = averageLap(row.lapMs) ?? fallbackLap;
-          return lap == null ? 0 : Math.abs(event.ms - (row.lastMs + lap));
-        };
-        candidates.sort((a, b) => cost(a) - cost(b) || a.laps - b.laps || a.lastMs - b.lastMs);
-        recordPass(candidates[0], event, false);
+        // Two cars can expect the same lane (e.g. a car that just left the track); pick the one whose usual lap time
+        // fits this pass best, then the one with fewer laps. v463: a car may also have been missed once (two laps since
+        // it was last seen), and a car that has finished keeps rolling until it is picked up.
+        const nextLane = lane => timingNextLaneV312(lane, settings);
+        const options = [];
+        rows.forEach(row => {
+          const lap = usualLap(row);
+          if (row.finished) {
+            const elapsed = event.ms - row.coast.ms;
+            if (nextLane(row.coast.lane) === event.lane && lap && Math.abs(elapsed - lap) <= lap * 0.2) options.push({ row, type: "coast", cost: Math.abs(elapsed - lap) });
+            return;
+          }
+          if (row.co) return;
+          const elapsed = event.ms - lapFrom(row);
+          if (elapsed < settings.minLapMs) return;
+          if (nextLane(row.lane) === event.lane) options.push({ row, type: "pass", cost: lap == null ? 0 : Math.abs(elapsed - lap) });
+          else if (nextLane(nextLane(row.lane)) === event.lane) {
+            if (lap == null ? elapsed >= MISSED_PASS_MIN_MS_V463 : Math.abs(elapsed - lap * 2) <= lap * 0.3) options.push({ row, type: "missed", cost: lap == null ? Infinity : Math.abs(elapsed - lap * 2) + lap * 0.1 });
+          }
+        });
+        if (!options.length) { unmatched.push(event); return; }
+        options.sort((a, b) => (a.cost === b.cost ? 0 : a.cost - b.cost) || a.row.laps - b.row.laps || a.row.lastMs - b.row.lastMs);
+        const { row, type } = options[0];
+        if (type === "coast") { row.coast = { lane: event.lane, ms: event.ms }; countedMs[event.lane] = event.ms; return; }
+        if (type === "missed") recordMissedPass(row, event);
+        if (!row.finished) recordPass(row, event, false);
       });
       if (Number.isFinite(nowMs)) markCourseOuts(nowMs);
       const order = rows.slice().sort((a, b) => {
@@ -9038,8 +9082,9 @@ function parseBooleanCell(value, defaultValue = false) {
     }
 
     function timingRowLabelV312(row) {
-      if (row.finished) return `${row.place}위 · ${formatTimingMsV312(row.totalMs)}`;
-      if (row.co) return `이탈 · ${row.laps}랩 · ${formatTimingMsV312(row.coAtMs)}`;
+      if (row.finished) return `${row.place}위 · ${row.estimated ? "약 " : ""}${formatTimingMsV312(row.totalMs)}${row.estimated ? " (추정)" : ""}`;
+      // v463: out with one lap to go may just be a finish the sensor missed; the operator saw the race, so say it.
+      if (row.co) return `이탈 · ${row.laps}랩 · ${formatTimingMsV312(row.coAtMs)}${row.lastPassUnseen ? " · 마지막 통과 신호 없음, 완주했는지 확인" : ""}`;
       return `${row.laps}랩 주행 중`;
     }
 
@@ -9174,14 +9219,14 @@ function parseBooleanCell(value, defaultValue = false) {
       return {
         at: firebaseServerNowV279(),
         laps: result.settings.laps,
-        rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), lanes: row.lanes }))
+        rows: result.rows.map(row => ({ id: row.id, startLane: row.startLane, laps: row.laps, finished: row.finished, place: row.place || null, totalMs: row.totalMs ?? null, co: row.co, coAtMs: row.coAtMs ?? null, lapMs: row.lapMs.map(Math.round), lanes: row.lanes, ...(row.estimated ? { estimated: true } : {}) }))
       };
     }
 
     function timingRecordTextV312(group, playerId) {
       const row = (group?.timing?.rows || []).find(item => samePlayerIdV280(item.id, playerId));
       if (!row) return "";
-      if (row.finished) return formatTimingMsV312(row.totalMs);
+      if (row.finished) return `${row.estimated ? "약 " : ""}${formatTimingMsV312(row.totalMs)}`;
       if (row.co) return `이탈 ${row.laps}랩 ${formatTimingMsV312(row.coAtMs)}`;
       return "";
     }
@@ -9297,7 +9342,7 @@ function parseBooleanCell(value, defaultValue = false) {
           name: String(row.name || ""), lane: Number(row.startLane) || null, laps: Number(row.laps) || 0,
           lastLapMs: laps.length ? Math.round(laps[laps.length - 1]) : null, bestMs: laps.length ? Math.round(Math.min(...laps)) : null,
           totalMs: Number.isFinite(row.totalMs) ? Math.round(row.totalMs) : null, co: !!row.co, coAtMs: Number.isFinite(row.coAtMs) ? Math.round(row.coAtMs) : null,
-          finished: !!row.finished, place: Number(row.place) || null,
+          finished: !!row.finished, place: Number(row.place) || null, ...(row.estimated ? { estimated: true } : {}),
           lastAtMs: Array.isArray(row.passes) && row.passes.length ? Math.round(row.passes[row.passes.length - 1].ms) : null
         };
       });
@@ -16610,7 +16655,7 @@ function normalizePlayerForFinal(player, extra = {}) {
             laps: Number(group.timing.laps) || 0,
             rows: group.timing.rows.map(row => {
               const laps = (Array.isArray(row?.lapMs) ? row.lapMs : []).map(Number).filter(v => Number.isFinite(v) && v > 0).slice(0, 50).map(Math.round);
-              return { id: idMap.get(String(row?.id)) || publicId(row?.id), place: Number(row?.place) || null, laps: Number(row?.laps) || 0, totalMs: Number.isFinite(Number(row?.totalMs)) && row?.totalMs != null ? Math.round(Number(row.totalMs)) : null, co: row?.co === true, coAtMs: Number.isFinite(Number(row?.coAtMs)) && row?.coAtMs != null ? Math.round(Number(row.coAtMs)) : null, lapMs: laps };
+              return { id: idMap.get(String(row?.id)) || publicId(row?.id), place: Number(row?.place) || null, laps: Number(row?.laps) || 0, totalMs: Number.isFinite(Number(row?.totalMs)) && row?.totalMs != null ? Math.round(Number(row.totalMs)) : null, co: row?.co === true, coAtMs: Number.isFinite(Number(row?.coAtMs)) && row?.coAtMs != null ? Math.round(Number(row.coAtMs)) : null, lapMs: laps, ...(row?.estimated === true ? { estimated: true } : {}) };
             })
           };
         }
@@ -17438,7 +17483,7 @@ function normalizePlayerForFinal(player, extra = {}) {
         const team = options.showTeam ? String(player.team || "").trim() : "";
         let val = "";
         if (t && t.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(Number(t.laps) || 0)}${t.coAtMs ? ` · ${escapeHtml(raceTimeV317(t.coAtMs))}` : ""}</em>`;
-        else if (t && t.totalMs) val = index === 0 || !leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`;
+        else if (t && t.totalMs) val = (t.estimated ? "약 " : "") + (index === 0 || !leader ? escapeHtml(raceTimeV317(t.totalMs)) : `+${escapeHtml(((Number(t.totalMs) - leader) / 1000).toFixed(3))}`);
         if (row.score != null) val += ` <em>${escapeHtml(row.score)}P</em>`;
         // v375: in a points race, also show the racer's points from today's tournament so far (not the season total).
         // Before anyone has scored it would read 0P for everyone, so it stays hidden until there is a point.
@@ -17513,7 +17558,7 @@ function normalizePlayerForFinal(player, extra = {}) {
       const lapNow = Math.min(live.laps || 1, Math.max(1, ...rows.filter(row => !row.co).map(row => (row.laps || 0) + (row.finished ? 0 : 1))));
       const body = rows.map((row, index) => {
         let val = "";
-        if (row.finished) val = !leaderTotal || row.totalMs === leaderTotal ? escapeHtml(raceTimeV317(row.totalMs)) : `+${escapeHtml(((row.totalMs - leaderTotal) / 1000).toFixed(3))}`;
+        if (row.finished) val = (row.estimated ? "약 " : "") + (!leaderTotal || row.totalMs === leaderTotal ? escapeHtml(raceTimeV317(row.totalMs)) : `+${escapeHtml(((row.totalMs - leaderTotal) / 1000).toFixed(3))}`);
         else if (row.co) val = `<span class="ovl-rc-out">DNF</span><em>L${escapeHtml(row.laps || 0)}${row.coAtMs ? ` · ${escapeHtml(raceTimeV317(row.coAtMs))}` : ""}</em>`;
         else val = row.laps ? `<em>L${escapeHtml(row.laps)}</em> ${escapeHtml(raceTimeV317(row.lastLapMs))}` : `<em>START</em>`;
         if (row.bestMs && best && row.bestMs === best) val += ` <span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.bestMs))}</span>`;
@@ -17562,7 +17607,7 @@ function normalizePlayerForFinal(player, extra = {}) {
           const { rows } = raceHeatRowsV317(item, laneCount, target.stageType === "points");
           const lines = rows.map(row => {
             const fl = stageBest && row.best === stageBest.ms && row.player.name === stageBest.name;
-            const time = row.t?.co ? "DNF" : row.t?.totalMs ? raceTimeV317(row.t.totalMs) : row.score != null ? `${row.score}P` : "";
+            const time = row.t?.co ? "DNF" : row.t?.totalMs ? `${row.t.estimated ? "약 " : ""}${raceTimeV317(row.t.totalMs)}` : row.score != null ? `${row.score}P` : "";
             return `<p data-lane="${escapeAttr(row.player.lane)}" class="${row.won ? "is-win" : ""}"><i></i>${escapeHtml(row.player.name || "")}${time ? `<small>${escapeHtml(time)}</small>` : ""}${fl ? `<span class="ovl-rc-fl">${escapeHtml(raceTimeV317(row.best))}</span>` : ""}</p>`;
           }).join("");
           return `<div class="ovl-rc-heat${item === group ? " is-now" : ""}"><h4>${escapeHtml(item.name || "")}</h4>${lines}</div>`;
