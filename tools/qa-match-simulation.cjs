@@ -619,7 +619,7 @@ async function runViewport(browser, viewport) {
         const at = (lane, later) => ({ key: `x${lane}-${later}`, lane, ms: firstStart - zero + later, at: firstStart + later, seq: 500 });
         timingEventsV312 = [...base, at(0, 4000)];
         assert(Math.abs(startOf() - firstStart - 4000) < 5, "a second press before the first lap did not restart the clock");
-        timingEventsV312 = [...base, at(2, 11000), at(0, 14000)];
+        timingEventsV312 = [...base, at(1, 3600), at(2, 14600), at(0, 17000)];
         assert(startOf() === firstStart, "a press after the first lap wiped the running heat");
         timingEventsV312 = base;
 
@@ -629,13 +629,24 @@ async function runViewport(browser, viewport) {
         timingEventsV312 = wait40.shifted;
         assert(getArmedTimingResultV312().rows.every(row => !row.co), "cars were called out before the first lap");
         const slow = (lane, ms, key) => ({ key, lane, ms: firstStart - zero + ms, at: firstStart - 40000 + ms, seq: 600 });
-        timingEventsV312 = [...wait40.shifted, slow(2, 33000, "s1")];
+        timingEventsV312 = [...wait40.shifted, slow(1, 22000, "s0"), slow(2, 33000, "s1")];
         assert(getArmedTimingResultV312().rows.filter(row => row.laps === 1).length === 1 && getArmedTimingResultV312().rows.every(row => !row.co), "a late first lap was not counted");
         // A loose wire firing every lane together is no pass.
         timingEventsV312 = [...wait40.shifted, slow(1, 20000, "w1"), slow(2, 20000, "w2"), slow(3, 20004, "w3")];
         assert(getArmedTimingResultV312().rows.every(row => row.laps === 0), "a loose-wire signal counted as laps");
-        timingEventsV312 = [...wait40.shifted, slow(2, 11000, "d1"), slow(2, 11600, "d2"), slow(2, 12200, "d3")];
+        timingEventsV312 = [...wait40.shifted, slow(1, 3600, "d0"), slow(1, 4200, "d01"), slow(2, 15000, "d1"), slow(2, 15600, "d2"), slow(2, 16200, "d3")];
         assert(getArmedTimingResultV312().rows.reduce((sum, row) => sum + row.laps, 0) === 1 && !getArmedTimingResultV312().unmatched.length, "one car tripping a sensor twice counted twice");
+        // v462: the real gate on 2027-01-01: a car's first hit, 3.6 s after the press, is in its own starting lane.
+        const lapsByLane = () => JSON.stringify(getArmedTimingResultV312().rows.map(row => [row.startLane, row.laps]).sort());
+        for (const lane of [1, 2, 3]) {
+          timingEventsV312 = [...wait40.shifted, slow(lane, 3600, "c1")];
+          assert(lapsByLane() === "[[1,0],[2,0],[3,0]]", `a start from lane ${lane} counted as a lap`);
+          timingEventsV312 = [...wait40.shifted, slow(lane, 3600, "c1"), slow((lane % 3) + 1, 14600, "c2")];
+          assert(lapsByLane() === JSON.stringify([1, 2, 3].map(item => [item, item === lane ? 1 : 0])), `lane ${lane}'s first lap went to another car ${lapsByLane()}`);
+        }
+        // One start crossing missed: every first lap still goes to the right car.
+        timingEventsV312 = [...wait40.shifted, slow(1, 3600, "k1"), slow(3, 3900, "k3"), slow(2, 14600, "k4"), slow(3, 15100, "k5"), slow(1, 15400, "k6")];
+        assert(lapsByLane() === "[[1,1],[2,1],[3,1]]", `a missed start crossing mixed up the cars ${lapsByLane()}`);
         wait40.back();
 
         // Scores typed by hand without 결과 적용 must not lock the sensor for the next heat.
@@ -947,6 +958,7 @@ async function runViewport(browser, viewport) {
         const paceByIndex = [3000, 2800, 3300];
         cars.forEach((car, index) => {
           let lane = Number(car.lane);
+          events.push({ lane, ms: deviceZero + 300 + index * 50, at: armedAt + 310 + index * 50 }); // start crossing, not a lap
           const laps = index === 2 ? 1 : 3; // third car leaves the track after one lap
           for (let lap = 1; lap <= laps; lap += 1) {
             lane = next(lane);
@@ -954,7 +966,7 @@ async function runViewport(browser, viewport) {
             events.push({ lane, ms, at: armedAt + 10 + (ms - deviceZero) });
           }
         });
-        events.push({ lane: 2, ms: deviceZero + 500, at: armedAt + 510 }); // noise right after start
+        events.push({ lane: 2, ms: deviceZero + 1800, at: armedAt + 1810 }); // noise right after start
         timingEventsV312 = events.sort((a, b) => a.at - b.at).map((item, i) => ({ ...item, seq: i, key: `e${i}` }));
         const result = getArmedTimingResultV312();
         const byId = id => result.rows.find(row => row.id === id);

@@ -8835,13 +8835,20 @@ function parseBooleanCell(value, defaultValue = false) {
       return index < 0 ? lane : order[(index + 1) % order.length];
     }
 
+    const START_CROSS_SPREAD_MS_V462 = 2000;
+
     // Pure: passes -> laps per car. Times are device milliseconds.
     function computeHeatTimingV312({ cars, events, startMs, nowMs, settings, assign = {}, outs = {} }) {
       const coMs = settings.coSeconds * 1000;
       // v461: until one car has finished a lap nobody is out: the remote may be pressed well before the cars are let go.
       let firstLapMs = null;
-      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null }));
+      let firstCrossMs = null;
+      const rows = cars.map(car => ({ id: car.id, name: car.name, startLane: Number(car.lane), lane: Number(car.lane), laps: 0, lastMs: startMs, lapMs: [], lanes: [], passes: [], finished: false, co: false, coAtMs: null, totalMs: null, crossMs: null }));
+      // v462: one car often trips a sensor twice, 0.4-0.7 s apart (seen on the real gate 2027-01-01). A hit right after a
+      // counted pass on the same lane is that car again, and must not go to another car waiting for the lane.
+      const countedMs = {};
       const recordPass = (row, event, forced) => {
+        countedMs[event.lane] = event.ms;
         if (forced && row.co) { row.co = false; row.coAtMs = null; }
         row.lapMs.push(event.ms - row.lastMs);
         row.lane = event.lane;
@@ -8871,9 +8878,20 @@ function parseBooleanCell(value, defaultValue = false) {
           if (target && !target.finished) { recordPass(target, event, true); markCourseOuts(event.ms); return; }
         }
         markCourseOuts(event.ms);
+        if (event.ms - countedMs[event.lane] <= 800) { countedMs[event.lane] = event.ms; return; }
+        // v462: cars start behind the gate, so each one first crosses it in its own starting lane. That is not a lap.
+        // All cars cross within about a second of each other; a hit on that lane later on is the next car's first lap.
+        if (firstCrossMs == null || event.ms - firstCrossMs <= START_CROSS_SPREAD_MS_V462) {
+          const starter = rows.find(row => row.crossMs == null && !row.laps && !row.co && row.startLane === event.lane);
+          if (!starter) { unmatched.push(event); return; }
+          starter.crossMs = event.ms;
+          countedMs[event.lane] = event.ms;
+          if (firstCrossMs == null) firstCrossMs = event.ms;
+          return;
+        }
         const candidates = rows.filter(row => !row.finished && !row.co
           && timingNextLaneV312(row.lane, settings) === event.lane
-          && event.ms - row.lastMs >= settings.minLapMs);
+          && event.ms - Math.max(row.lastMs, row.crossMs ?? row.lastMs) >= settings.minLapMs);
         if (!candidates.length) { unmatched.push(event); return; }
         // Two cars can expect the same lane (e.g. a car that just left the track); pick the one whose
         // usual lap time fits this pass best, then the one with fewer laps.
@@ -8990,18 +9008,6 @@ function parseBooleanCell(value, defaultValue = false) {
       return glitch.size ? events.filter(event => !glitch.has(event)) : events;
     }
 
-    // v462: one car often trips a sensor twice, 0.4-0.7 s apart (seen on the real gate 2027-01-01). Hits on one lane
-    // that follow each other within a second are one pass, or the second could be handed to another car.
-    function dropDoubleHitsV462(events) {
-      const lastMs = {};
-      return events.slice().sort((a, b) => a.ms - b.ms).filter(event => {
-        if (event.lane === 0) return true;
-        const repeat = lastMs[event.lane] != null && event.ms - lastMs[event.lane] <= 1000;
-        lastMs[event.lane] = event.ms;
-        return !repeat;
-      });
-    }
-
     function armedTimingEventsV460() {
       const from = timingArmedV312.armedAt - (timingArmedV312.byRemote ? 0 : 1500);
       return timingEventsV312.filter(event => event.at >= from);
@@ -9012,7 +9018,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!heat) return null;
       const settings = getTimingSettingsV312();
       const raw = armedTimingEventsV460();
-      const events = dropDoubleHitsV462(dropWireGlitchesV461(raw));
+      const events = dropWireGlitchesV461(raw);
       const offset = timingClockOffsetV312(events.length ? events : timingEventsV312);
       const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane).map(player => ({ id: player.id, name: player.name, lane: player.lane }));
       const assign = timingArmedV312.assign || {};
@@ -9091,7 +9097,8 @@ function parseBooleanCell(value, defaultValue = false) {
       send(0, 0, seq++);
       const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane);
       const passes = [];
-      cars.forEach(car => {
+      cars.forEach((car, index) => {
+        send(300 + index * 50, Number(car.lane), seq++);
         const pace = 2600 + Math.random() * 1400;
         const outAfter = Math.random() < 0.2 ? Math.floor(Math.random() * settings.laps) : null;
         let lane = Number(car.lane);
