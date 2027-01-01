@@ -634,6 +634,8 @@ async function runViewport(browser, viewport) {
         // A loose wire firing every lane together is no pass.
         timingEventsV312 = [...wait40.shifted, slow(1, 20000, "w1"), slow(2, 20000, "w2"), slow(3, 20004, "w3")];
         assert(getArmedTimingResultV312().rows.every(row => row.laps === 0), "a loose-wire signal counted as laps");
+        timingEventsV312 = [...wait40.shifted, slow(2, 11000, "d1"), slow(2, 11600, "d2"), slow(2, 12200, "d3")];
+        assert(getArmedTimingResultV312().rows.reduce((sum, row) => sum + row.laps, 0) === 1 && !getArmedTimingResultV312().unmatched.length, "one car tripping a sensor twice counted twice");
         wait40.back();
 
         // Scores typed by hand without 결과 적용 must not lock the sensor for the next heat.

@@ -8990,6 +8990,18 @@ function parseBooleanCell(value, defaultValue = false) {
       return glitch.size ? events.filter(event => !glitch.has(event)) : events;
     }
 
+    // v462: one car often trips a sensor twice, 0.4-0.7 s apart (seen on the real gate 2027-01-01). Hits on one lane
+    // that follow each other within a second are one pass, or the second could be handed to another car.
+    function dropDoubleHitsV462(events) {
+      const lastMs = {};
+      return events.slice().sort((a, b) => a.ms - b.ms).filter(event => {
+        if (event.lane === 0) return true;
+        const repeat = lastMs[event.lane] != null && event.ms - lastMs[event.lane] <= 1000;
+        lastMs[event.lane] = event.ms;
+        return !repeat;
+      });
+    }
+
     function armedTimingEventsV460() {
       const from = timingArmedV312.armedAt - (timingArmedV312.byRemote ? 0 : 1500);
       return timingEventsV312.filter(event => event.at >= from);
@@ -9000,7 +9012,7 @@ function parseBooleanCell(value, defaultValue = false) {
       if (!heat) return null;
       const settings = getTimingSettingsV312();
       const raw = armedTimingEventsV460();
-      const events = dropWireGlitchesV461(raw);
+      const events = dropDoubleHitsV462(dropWireGlitchesV461(raw));
       const offset = timingClockOffsetV312(events.length ? events : timingEventsV312);
       const cars = (heat.group.slots || []).filter(player => player && !player.isEmptyLane).map(player => ({ id: player.id, name: player.name, lane: player.lane }));
       const assign = timingArmedV312.assign || {};

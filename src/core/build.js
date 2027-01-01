@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 461,
-    label: "BUILD v461 NOT OUT BEFORE FIRST LAP",
-    title: "MINI4WD TOURNAMENT MAKER - v461 NOT OUT BEFORE FIRST LAP",
+    version: 462,
+    label: "BUILD v462 ONE PASS PER CAR",
+    title: "MINI4WD TOURNAMENT MAKER - v462 ONE PASS PER CAR",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 461,
-      app: 461,
+      build: 462,
+      app: 462,
       css: 366,
       operatorMobileCss: 358,
       og: 51
