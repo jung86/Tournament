@@ -54,14 +54,14 @@
   ];
 
   const meta = Object.freeze({
-    version: 465,
-    label: "BUILD v465 FASTEST LAP AND NO DNF WINNER",
-    title: "MINI4WD TOURNAMENT MAKER - v465 FASTEST LAP AND NO DNF WINNER",
+    version: 466,
+    label: "BUILD v466 TV2 FOLLOWS POSTPONED HEATS",
+    title: "MINI4WD TOURNAMENT MAKER - v466 TV2 FOLLOWS POSTPONED HEATS",
     rulesChanged: false,
     assets: Object.freeze({
       config: 157,
-      build: 465,
-      app: 465,
+      build: 466,
+      app: 466,
       css: 366,
       operatorMobileCss: 358,
       og: 51

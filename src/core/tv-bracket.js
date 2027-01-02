@@ -69,7 +69,8 @@
 
   function nodeFrom(group, index, extra = {}) {
     const advanceIds = list(group.advanceIds);
-    return { label: String(group.name || `${index + 1}조`), players: racers(group).map((player, i) => ({ id: player.id, lane: Number(player.lane) || i + 1, name: nameOf(player), won: advanceIds.some(id => same(id, player.id)) })), decided: advanceIds.length > 0 || group.ggpResultConfirmed === true, ...extra };
+    // order: 운영자가 정한 경기 순서. 조를 미루면 이름은 그대로고 이 순서만 바뀐다.
+    return { order: index, label: String(group.name || `${index + 1}조`), players: racers(group).map((player, i) => ({ id: player.id, lane: Number(player.lane) || i + 1, name: nameOf(player), won: advanceIds.some(id => same(id, player.id)) })), decided: advanceIds.length > 0 || group.ggpResultConfirmed === true, ...extra };
   }
 
   /* 진행한 단계는 실제 조, 남은 단계는 예상 조 수(planGroups)로 열(column)을 만든다. */
@@ -292,7 +293,7 @@
     for (let c = 0; c < depth; c += 1) { mirror -= unit * weight(c); xs.R[c] = mirror; mirror -= gap; }
 
     const waiting = (model.columns.find(column => column.current)?.nodes || []).filter(node => !node.decided && node.players.length)
-      .sort((a, b) => (parseInt(a.label, 10) || 0) - (parseInt(b.label, 10) || 0));
+      .sort((a, b) => a.order - b.order);
     const now = waiting[0];
     model.focus = waiting.slice(0, 2).map(node => ({ label: node.label, players: node.players }));
     const out = [];

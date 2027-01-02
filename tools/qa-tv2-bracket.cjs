@@ -44,6 +44,14 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
       const out = {};
       const first = won => ({ id: "s1", name: "예선", groups: chunk(27, 3).map((ids, i) => heat(i, ids, won ? ids[1] : null)) });
       out.first = show(payload([first(false)]));
+      // 조 미루기: 1조는 끝났고 2조를 맨 뒤로 보냈다. 이름은 그대로고 순서만 바뀐다.
+      const moved = first(false);
+      moved.groups[0].advanceIds = ["p1"];
+      moved.groups.push(moved.groups.splice(1, 1)[0]);
+      out.postponed = show(payload([moved]));
+      const movedPoints = [heat(0, [1, 2, 3]), heat(1, [4, 5, 6]), heat(2, [7, 8, 9])];
+      movedPoints.push(movedPoints.shift());
+      out.postponedPoints = show(payload([{ id: "s1", name: "포인트 1차전", type: "points", groups: movedPoints }]));
       // 다시 추첨된 준결승: 1조가 앞 단계 1·2·3조가 아닌 1·5·9조 승자로 짜인 경우.
       out.redrawn = show(payload([first(true), { id: "s2", name: "준결승", groups: [[1, 13, 25], [4, 16, 19], [7, 10, 22]].map((ids, i) => heat(i, ids)) }]));
       out.twoAdvance = show(payload([{ id: "s1", name: "준결승", groups: [heat(0, [1, 2, 3], [1, 2]), heat(1, [4, 5, 6], [4, 5])] }, { id: "s2", name: "준결승", groups: [heat(0, [1, 4]), heat(1, [2, 5])] }]));
@@ -85,6 +93,9 @@ const root = path.resolve(process.env.QA_ROOT || path.join(__dirname, ".."));
     assert.deepEqual([result.first.drawn, result.first.planned, result.first.now, result.first.real], [9, 4, 1, 0], "first stage: 9 heats, 3 semis + 1 final still to be drawn");
     assert.match(result.first.focus[0], /지금 경기1조.*선수0.*선수1.*선수2/, "the bottom bar must name the heat to run now");
     assert.match(result.first.focus[1], /다음2조.*선수3/, "the bottom bar must name the next heat");
+    assert.match(result.postponed.focus[0], /지금 경기3조/, "a postponed heat must not be shown as the one to run now");
+    assert.match(result.postponed.focus[1], /다음4조/);
+    assert.match(result.postponedPoints.focus[0], /지금 경기2조/);
     assert.match(result.points.focus[0], /지금 경기2조.*선수4/);
     assert.equal(result.crowFinal.focus.length, 0, "a decided final has no heat waiting");
     for (let n = 0; n < 27; n += 1) assert.ok(result.first.text.includes(`선수${n}`), `first stage hides 선수${n}`);
